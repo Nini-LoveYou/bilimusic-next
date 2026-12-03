@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import "./App.css";
+import { AccountPanel } from "./components/AccountPanel";
+import { BilibiliView } from "./components/BilibiliView";
+import { FavoritesView } from "./components/FavoritesView";
+import { HomeView } from "./components/HomeView";
+import { IconSprite } from "./components/Icon";
+import { LocalImportView } from "./components/LocalImportView";
+import { Player } from "./components/Player";
+import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
+import { PlaylistsView } from "./components/PlaylistsView";
+import { SideRail } from "./components/SideRail";
+import { SourceView } from "./components/SourceView";
+import { Topbar } from "./components/Topbar";
+import { WindowResizeHandles } from "./components/WindowResizeHandles";
+import { usePlayerStore, type PlayerTrack } from "./playerStore";
+import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
+
+function getInitialTheme(): Theme {
+  const saved = localStorage.getItem("bilimusic-theme");
+  return saved === "dark" ? "dark" : "light";
+}
+
+function App() {
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [activeSource, setActiveSource] = useState<SourceKey>("home");
+  const [activeRail, setActiveRail] = useState<RailKey>("now-playing");
+  const [bilibiliSearch, setBilibiliSearch] = useState<GlobalSearchRequest>({
+    query: "",
+    requestId: 0,
+  });
+  const [liked, setLiked] = useState(false);
+  const [toast, setToast] = useState("");
+  const [runtimeLabel, setRuntimeLabel] = useState("正在启动本地服务");
+  const [account, setAccount] = useState<BiliAccount | null>(null);
+  const [accountPanelOpen, setAccountPanelOpen] = useState(false);
+  const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
+  const playerError = usePlayerStore((state) => state.error);
+  const clearPlayerError = usePlayerStore((state) => state.clearError);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("bilimusic-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    invoke<{ name: string; version: string }>("app_meta")
+      .then((meta) => setRuntimeLabel(`本地客户端 v${meta.version}`))
+      .catch(() => setRuntimeLabel("浏览器预览模式"));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void invoke<BiliAccount>("get_bilibili_account")
+      .then((nextAccount) => {
+        if (!cancelled) setAccount(nextAccount);
+      })
+      .catch(() => {
+        // The account area remains available for retrying from the login panel.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.body.classList.toggle("is-paused", !isPlaying);
+    return () => document.body.classList.remove("is-paused");
+  }, [isPlaying]);
+
+  useEffect(() => {
+    const handleKeydown = (event: KeyboardEvent) => {
+      const searchInput = document.querySelector<HTMLInputElement>("#global-search");
+      if (
+        event.key === "/" &&
+        searchInput &&
+        document.activeElement !== searchInput &&
+        !["INPUT", "TEXTAREA"].includes((document.activeElement as HTMLElement | null)?.tagName ?? "")
+      ) {
+        event.preventDefault();
+        searchInput.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1800);
+  }, []);
+
+  const closeAccountPanel = useCallback(() => setAccountPanelOpen(false), []);
+
+  const toggleTheme = () => {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    showToast(next === "dark" ? "已切换到黑色主题" : "已切换到白色主题");
+  };
+
+  const changeSource = (source: SourceKey) => {
+    setActiveSource(source);
+    setActiveRail("now-playing");
+  };
+
+  const changeRail = (rail: RailKey) => {
+    setActiveRail(rail);
+    if (rail === "favorites" || rail === "playlists") return;
+    const labels: Record<RailKey, string> = {
+      "now-playing": "当前播放",
+      playlists: "歌单",
+      favorites: "B站收藏夹",
+      history: "历史",
+      downloads: "下载内容",
+      settings: "设置",
+    };
+    showToast(`已切换到「${labels[rail]}」`);
+  };
+
+  const toggleLike = () => {
+    setLiked((current) => {
+      showToast(current ? "已取消收藏" : "已收藏当前歌曲");
+      return !current;
+    });
+  };
+
+  const searchBilibili = (query: string) => {
+    const nextQuery = query.trim();
+    if (!nextQuery) return;
+    setBilibiliSearch((current) => ({
+      query: nextQuery,
+      requestId: current.requestId + 1,
+    }));
+    setActiveSource("bilibili");
+  };
+
+  useEffect(() => {
+    if (!playerError) return;
+    showToast(playerError);
+    clearPlayerError();
+  }, [playerError, clearPlayerError]);
+
+  return (
+    <>
+      <IconSprite />
+      <div className="app-window">
+        <Topbar
+          activeSource={activeSource}
+          theme={theme}
+          onSourceChange={changeSource}
+          onSearch={searchBilibili}
+          onThemeToggle={toggleTheme}
+          account={account}
+          onAccountClick={() => setAccountPanelOpen(true)}
+        />
+
+        <main className="workspace">
+          <SideRail activeRail={activeRail} onRailChange={changeRail} />
+          <section className="main-panel" aria-live="polite">
+            {activeRail === "playlists" ? (
+              <PlaylistsView onNotify={showToast} />
+            ) : activeRail === "favorites" ? (
+              <FavoritesView
+                account={account}
+                onOpenAccount={() => setAccountPanelOpen(true)}
+                onNotify={showToast}
+              />
+            ) : activeSource === "home" ? (
+              <HomeView
+                liked={liked}
+                runtimeLabel={runtimeLabel}
+                onLikeToggle={toggleLike}
+                onNotify={showToast}
+                onOpenLocal={() => setActiveSource("local")}
+              />
+            ) : activeSource === "bilibili" ? (
+              <BilibiliView
+                searchRequest={bilibiliSearch}
+                account={account}
+                onNotify={showToast}
+              />
+            ) : activeSource === "local" ? (
+              <LocalImportView onNotify={showToast} />
+            ) : (
+              <SourceView source={activeSource} onNotify={showToast} />
+            )}
+          </section>
+        </main>
+
+        <Player
+          liked={liked}
+          onLikeToggle={toggleLike}
+          onNotify={showToast}
+          onAddToPlaylist={() => {
+            if (currentTrack) setPlaylistPickerTracks([currentTrack]);
+          }}
+        />
+        <WindowResizeHandles />
+      </div>
+
+      <AccountPanel
+        open={accountPanelOpen}
+        account={account}
+        onClose={closeAccountPanel}
+        onAccountChange={setAccount}
+        onNotify={showToast}
+      />
+
+      <PlaylistPickerDialog
+        open={Boolean(playlistPickerTracks)}
+        tracks={playlistPickerTracks ?? []}
+        onClose={() => setPlaylistPickerTracks(null)}
+        onNotify={showToast}
+      />
+
+      <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
+        {toast}
+      </div>
+    </>
+  );
+}
+
+export default App;

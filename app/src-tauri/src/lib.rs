@@ -1,0 +1,54 @@
+mod bilibili;
+mod local_media;
+
+use tauri::Manager;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppMeta {
+    name: String,
+    version: String,
+}
+
+#[tauri::command]
+fn app_meta(app: tauri::AppHandle) -> AppMeta {
+    let package = app.package_info();
+    AppMeta {
+        name: package.name.clone(),
+        version: package.version.to_string(),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let media = tauri::async_runtime::block_on(local_media::LocalMedia::start())?;
+            app.manage(media);
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let bilibili = bilibili::BilibiliClient::new(data_dir.join("account-session.json"))
+                .map_err(std::io::Error::other)?;
+            app.manage(bilibili);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_meta,
+            local_media::register_local_tracks,
+            local_media::register_local_folder,
+            local_media::cache_remote_image,
+            bilibili::search_bilibili,
+            bilibili::get_bilibili_login_qr,
+            bilibili::poll_bilibili_login,
+            bilibili::get_bilibili_account,
+            bilibili::logout_bilibili,
+            bilibili::get_bilibili_parts,
+            bilibili::get_bilibili_playback,
+            bilibili::get_bilibili_favorite_folders,
+            bilibili::get_bilibili_favorite_items
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
