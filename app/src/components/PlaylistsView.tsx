@@ -99,16 +99,6 @@ function SortablePlaylistCard({
         isDragging ? " is-dragging" : ""
       }`}
     >
-      <button
-        className="collection-card-drag"
-        type="button"
-        aria-label={`拖动调整「${playlist.title}」的位置`}
-        title="拖动调整位置"
-        {...attributes}
-        {...listeners}
-      >
-        <Icon name="grip" />
-      </button>
       {isLikedPlaylist(playlist) ? (
         <button
           className="collection-card-visibility"
@@ -121,7 +111,19 @@ function SortablePlaylistCard({
           <Icon name={hidden ? "eye-off" : "eye"} />
         </button>
       ) : null}
-      <PlaylistArtwork playlist={playlist} className="collection-card-cover" />
+      <div className="collection-card-cover-frame">
+        <PlaylistArtwork playlist={playlist} className="collection-card-cover" />
+        <button
+          className="collection-card-drag"
+          type="button"
+          aria-label={`拖动调整「${playlist.title}」的位置`}
+          title="拖动调整位置"
+          {...attributes}
+          {...listeners}
+        >
+          <Icon name="move" />
+        </button>
+      </div>
       <span className="collection-card-copy">
         <strong>{playlist.title}</strong>
         <span>
@@ -160,16 +162,6 @@ function SortablePlaylistTrackRow({
       }}
       className={`playlist-track-manage-row${isDragging ? " is-dragging" : ""}`}
     >
-      <button
-        className="playlist-track-manage-drag"
-        type="button"
-        aria-label={`拖动调整「${track.title}」的位置`}
-        title="拖动调整顺序"
-        {...attributes}
-        {...listeners}
-      >
-        <Icon name="grip" />
-      </button>
       <span className="playlist-track-index">
         {String(index + 1).padStart(2, "0")}
       </span>
@@ -197,6 +189,16 @@ function SortablePlaylistTrackRow({
         onClick={() => onRemove(track)}
       >
         <Icon name="trash" />
+      </button>
+      <button
+        className="playlist-track-manage-drag"
+        type="button"
+        aria-label={`拖动调整「${track.title}」的位置`}
+        title="拖动调整顺序"
+        {...attributes}
+        {...listeners}
+      >
+        <Icon name="menu" />
       </button>
     </article>
   );
@@ -354,7 +356,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             <h1>{selected.title}</h1>
             <p>
               {managingTracks
-                ? "拖动歌曲左侧手柄调整顺序，其他歌曲会自动补位；垃圾桶按钮从歌单移除。"
+                ? "拖动歌曲右侧手柄调整顺序，其他歌曲会自动补位；手柄左侧的垃圾桶按钮从歌单移除。"
                 : selected.description || "还没有描述，给这个歌单写一句话吧。"}
             </p>
             <small>

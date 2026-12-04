@@ -63,6 +63,12 @@ export function IconSprite() {
           <circle cx="8" cy="17" r="1.2" fill="currentColor" stroke="none" />
           <circle cx="16" cy="17" r="1.2" fill="currentColor" stroke="none" />
         </symbol>
+        <symbol id="i-move" viewBox="0 0 24 24">
+          <path d="M12 3.5v17M3.5 12h17M9.2 6.3 12 3.5l2.8 2.8M9.2 17.7 12 20.5l2.8-2.8M6.3 9.2 3.5 12l2.8 2.8M17.7 9.2 20.5 12l-2.8 2.8" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M5 7h14M5 12h14M5 17h14" />
+        </symbol>
         <symbol id="i-eye" viewBox="0 0 24 24">
           <path d="M2.8 12s3.4-5.5 9.2-5.5 9.2 5.5 9.2 5.5-3.4 5.5-9.2 5.5S2.8 12 2.8 12Z" />
           <circle cx="12" cy="12" r="2.6" />

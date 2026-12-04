@@ -58,6 +58,8 @@ export type IconName =
   | "heart"
   | "bookmark"
   | "grip"
+  | "move"
+  | "menu"
   | "eye"
   | "eye-off"
   | "clock"
