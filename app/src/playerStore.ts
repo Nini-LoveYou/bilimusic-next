@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { resolveLocalTrackCovers } from "./localLibrary";
 
 export type PlayMode = "repeat" | "shuffle";
 
@@ -33,7 +34,7 @@ interface PlayerStore {
   error: string | null;
   playQueue: (tracks: PlayerTrack[], startIndex?: number) => Promise<void>;
   enqueueTracks: (tracks: PlayerTrack[]) => void;
-  resumeSession: () => Promise<void>;
+  refreshSessionCovers: () => Promise<void>;
   playTrackAt: (index: number, startAt?: number) => Promise<void>;
   toggle: () => Promise<void>;
   next: () => Promise<void>;
@@ -68,7 +69,6 @@ interface PersistedPlayerSession {
   currentIndex: number;
   volume: number;
   playMode: PlayMode;
-  wasPlaying: boolean;
   savedAt: number;
 }
 
@@ -87,7 +87,6 @@ interface RestoredPlayerSession {
   duration: number;
   volume: number;
   playMode: PlayMode;
-  wasPlaying: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -141,11 +140,7 @@ function restoreTrack(value: unknown): PlayerTrack | null {
   const usesTransientCover =
     storedCoverUrl?.startsWith("http://127.0.0.1:") === true ||
     storedCoverUrl?.startsWith("http://localhost:") === true;
-  const coverUrl = usesTransientCover
-    ? sourceCoverUrl?.startsWith("https://")
-      ? sourceCoverUrl
-      : null
-    : (storedCoverUrl ?? sourceCoverUrl);
+  const coverUrl = usesTransientCover ? null : (storedCoverUrl ?? sourceCoverUrl);
 
   if (source === "local" && !localPath) return null;
   if (source === "bilibili" && !bilibili) return null;
@@ -237,14 +232,11 @@ function loadPlayerSession(): RestoredPlayerSession | null {
         ? clamp(stored.volume, 0, 1)
         : 0.72,
     playMode: stored.playMode === "shuffle" ? "shuffle" : "repeat",
-    wasPlaying: queue.length > 0 && stored.wasPlaying === true,
   };
 }
 
 const restoredSession = loadPlayerSession();
 audio.volume = restoredSession?.volume ?? 0.72;
-
-let shouldResumeOnStart = restoredSession?.wasPlaying ?? false;
 
 interface BilibiliPlaybackResponse {
   streamUrl: string;
@@ -333,7 +325,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   let progressTimer: number | null = null;
   let sessionSaveTimer: number | null = null;
   let lastProgressSavedAt = 0;
-  let intendedPlaying = restoredSession?.wasPlaying ?? false;
 
   const persistProgressNow = () => {
     if (progressTimer !== null) {
@@ -370,7 +361,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       currentIndex,
       volume,
       playMode,
-      wasPlaying: intendedPlaying && queue.length > 0,
       savedAt: Date.now(),
     } satisfies PersistedPlayerSession);
     persistProgressNow();
@@ -403,7 +393,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   };
 
   audio.addEventListener("play", () => {
-    intendedPlaying = true;
     set({ isPlaying: true, isLoading: false, error: null });
     persistSessionNow();
   });
@@ -428,7 +417,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   });
   audio.addEventListener("error", () => {
     if (!audio.src) return;
-    intendedPlaying = false;
     const track = get().queue[get().currentIndex];
     set({
       isPlaying: false,
@@ -463,7 +451,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
     playQueue: async (tracks, startIndex = 0) => {
       if (tracks.length === 0) {
-        intendedPlaying = false;
         set({
           queue: [],
           currentIndex: 0,
@@ -481,12 +468,61 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       await get().playTrackAt(nextIndex);
     },
 
-    resumeSession: async () => {
-      if (!shouldResumeOnStart) return;
-      shouldResumeOnStart = false;
-      const { queue, currentIndex, currentTime } = get();
+    refreshSessionCovers: async () => {
+      const { queue } = get();
       if (queue.length === 0) return;
-      await get().playTrackAt(currentIndex, currentTime);
+
+      const localPaths = Array.from(
+        new Set(
+          queue
+            .filter((track) => track.source === "local" && track.localPath && !track.coverUrl)
+            .map((track) => track.localPath as string),
+        ),
+      );
+      if (localPaths.length > 0) {
+        try {
+          const covers = await resolveLocalTrackCovers(localPaths);
+          set((state) => ({
+            queue: state.queue.map((track) => {
+              if (!track.localPath || !(track.localPath in covers)) return track;
+              const coverUrl = covers[track.localPath];
+              return coverUrl ? { ...track, coverUrl } : track;
+            }),
+          }));
+        } catch {}
+      }
+
+      const bilibiliTracks = queue.filter(
+        (track) =>
+          track.source === "bilibili" &&
+          track.sourceCoverUrl?.startsWith("https://") &&
+          (!track.coverUrl ||
+            (!track.coverUrl.startsWith("http://127.0.0.1:") &&
+              !track.coverUrl.startsWith("http://localhost:"))),
+      );
+      if (bilibiliTracks.length > 0) {
+        for (let index = 0; index < bilibiliTracks.length; index += 8) {
+          await Promise.all(
+            bilibiliTracks.slice(index, index + 8).map(async (track) => {
+              const sourceCoverUrl = track.sourceCoverUrl;
+              if (!sourceCoverUrl) return;
+              try {
+                const coverUrl = await invoke<string>("cache_remote_image", {
+                  url: sourceCoverUrl,
+                });
+                if (!coverUrl) return;
+                set((state) => ({
+                  queue: state.queue.map((item) =>
+                    item.id === track.id ? { ...item, coverUrl } : item,
+                  ),
+                }));
+              } catch {}
+            }),
+          );
+        }
+      }
+
+      persistSessionNow();
     },
 
     enqueueTracks: (tracks) => {
@@ -513,7 +549,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
             ? Math.min(requestedTime, trackDuration)
             : requestedTime;
 
-      intendedPlaying = true;
       set({
         currentIndex: index,
         currentTime: resumeTime,
@@ -560,7 +595,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       } catch (error) {
         if (request !== playRequest) return;
         const errorName = error instanceof DOMException ? error.name : "";
-        intendedPlaying = false;
         if (errorName === "NotAllowedError" || errorName === "AbortError") {
           set({ isPlaying: false, isLoading: false, error: null });
           persistSessionNow();
@@ -586,7 +620,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         return;
       }
       if (audio.paused) {
-        intendedPlaying = true;
         const target =
           duration > 0 && currentTime >= duration - 0.5 ? 0 : Math.max(0, currentTime);
         try {
@@ -604,12 +637,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
             duration: safeDuration(audio.duration, duration),
           });
         } catch {
-          intendedPlaying = false;
           set({ isPlaying: false, isLoading: false, error: "无法继续播放当前音频。" });
           persistSessionNow();
         }
       } else {
-        intendedPlaying = false;
         audio.pause();
         persistSessionNow();
       }
