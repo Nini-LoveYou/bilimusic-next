@@ -3661,12 +3661,18 @@
       flex-direction: column;
       padding: 20px 18px 14px;
       overflow: hidden;
-      border: 1px solid var(--line);
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
       border-radius: 26px;
       background:
-        radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 38%),
+        radial-gradient(
+          125% 78% at 100% 0%,
+          color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+          transparent 58%
+        ),
         var(--panel-raised);
-      box-shadow: var(--shadow-lg);
+      box-shadow:
+        var(--shadow-lg),
+        0 0 54px color-mix(in srgb, var(--accent) 9%, transparent);
       animation: queue-drawer-in .3s cubic-bezier(.22, .8, .28, 1) both;
     }
     @keyframes queue-drawer-in {
@@ -3749,12 +3755,19 @@
       background: transparent;
       text-align: left;
       cursor: pointer;
-      transition: border-color .18s ease, background .18s ease;
+      transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
     }
     .queue-drawer-row:hover { border-color: var(--line); background: var(--panel-soft); }
     .queue-drawer-row.is-current {
-      border-color: var(--line);
-      background: color-mix(in srgb, var(--accent-soft) 62%, var(--panel));
+      border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+      background:
+        radial-gradient(
+          90% 130% at 0% 50%,
+          color-mix(in srgb, var(--accent) 14%, transparent),
+          transparent 72%
+        ),
+        color-mix(in srgb, var(--accent-soft) 62%, var(--panel));
+      box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 12%, transparent);
     }
     .queue-drawer-position {
       display: grid;
@@ -3797,6 +3810,7 @@
     .queue-drawer-row.is-current .queue-drawer-row-icon {
       color: var(--accent);
       background: var(--accent-soft);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 16%, transparent);
     }
     .queue-drawer-row.is-current .queue-drawer-row-icon .icon { fill: none; }
     .queue-drawer-empty {
