@@ -4,6 +4,7 @@ import "./App.css";
 import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
 import { DownloadsView } from "./components/DownloadsView";
+import { DownloadTasksPanel } from "./components/DownloadTasksPanel";
 import { FavoritesView } from "./components/FavoritesView";
 import { HomeView } from "./components/HomeView";
 import { HistoryView } from "./components/HistoryView";
@@ -247,6 +248,7 @@ function App() {
           }}
           onOpenQueue={() => setQueueOpen(true)}
         />
+        <DownloadTasksPanel />
         <WindowResizeHandles />
       </div>
 

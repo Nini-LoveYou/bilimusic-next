@@ -1,4 +1,8 @@
-use crate::{audio_convert, downloads, local_media::LocalMedia};
+use crate::{
+    audio_convert,
+    downloads::{self, DownloadProgress, DownloadStage},
+    local_media::LocalMedia,
+};
 use futures_util::{StreamExt, future::join_all};
 use reqwest::{
     Client, Url,
@@ -11,7 +15,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{io::AsyncWriteExt, sync::OnceCell};
 
@@ -989,40 +993,96 @@ pub async fn download_bilibili_audio(
     artist: String,
     cover_url: Option<String>,
     album: Option<String>,
+    download_id: Option<String>,
 ) -> Result<BiliDownload, String> {
-    let source = client
-        .audio_source(&bvid, cid, quality_id.unwrap_or(0))
-        .await?;
-    let source_extension = audio_download_extension(&source.mime_type);
-    let output_extension = if source.lossless { "flac" } else { "mp3" };
-    let title = title.trim();
-    let artist = artist.trim();
-    let requested_name = if title.is_empty() {
+    let task_id = download_id
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty() && value.len() <= 128)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let title = title.trim().to_owned();
+    let artist = artist.trim().to_owned();
+    let task_title = if title.is_empty() {
         bvid.clone()
-    } else if artist.is_empty() || artist == "未知艺术家" || artist == "未知艺人" {
-        title.to_owned()
     } else {
-        format!("{artist} - {title}")
+        title.clone()
     };
-    let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
-    let directory = downloads::download_directory(&app)?;
-    let target = downloads::unique_download_path(&directory, &stem, output_extension);
-    let temporary_source = target.with_extension(format!("source.{source_extension}"));
-    let temporary_flac = target.with_extension("tmp.flac");
-    let temporary_mp3 = target.with_extension("tmp.mp3");
+    downloads::emit_download_progress(
+        &app,
+        DownloadProgress::new(&task_id, &task_title, DownloadStage::Downloading)
+            .with_message("正在获取音频地址"),
+    );
 
+    let mut temporary_paths = None;
     let result = async {
+        let source = client
+            .audio_source(&bvid, cid, quality_id.unwrap_or(0))
+            .await?;
+        let source_extension = audio_download_extension(&source.mime_type);
+        let output_extension = if source.lossless { "flac" } else { "mp3" };
+        let requested_name = if title.is_empty() {
+            bvid.clone()
+        } else if artist.is_empty() || artist == "未知艺术家" || artist == "未知艺人" {
+            title.clone()
+        } else {
+            format!("{artist} - {title}")
+        };
+        let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
+        let directory = downloads::download_directory(&app)?;
+        let target = downloads::unique_download_path(&directory, &stem, output_extension);
+        let temporary_source = target.with_extension(format!("source.{source_extension}"));
+        let temporary_flac = target.with_extension("tmp.flac");
+        let temporary_mp3 = target.with_extension("tmp.mp3");
+        temporary_paths = Some((
+            temporary_source.clone(),
+            temporary_flac.clone(),
+            temporary_mp3.clone(),
+        ));
+
         let mut last_error = String::new();
         let mut downloaded = false;
-        for url in &source.urls {
+        let mut last_total_bytes = None;
+        for (index, url) in source.urls.iter().enumerate() {
             let _ = tokio::fs::remove_file(&temporary_source).await;
-            match download_audio_url(&client.client, url, &temporary_source).await {
+            last_total_bytes = None;
+            let attempt = download_audio_url(
+                &client.client,
+                url,
+                &temporary_source,
+                |downloaded_bytes, total_bytes, speed_bytes_per_second| {
+                    last_total_bytes = total_bytes;
+                    downloads::emit_download_progress(
+                        &app,
+                        DownloadProgress::new(&task_id, &task_title, DownloadStage::Downloading)
+                            .with_download_stats(
+                                downloaded_bytes,
+                                total_bytes,
+                                Some(speed_bytes_per_second),
+                            )
+                            .with_message("正在下载音频流"),
+                    );
+                },
+            )
+            .await;
+            match attempt {
                 Ok(()) => {
                     downloaded = true;
                     last_error.clear();
                     break;
                 }
-                Err(error) => last_error = error,
+                Err(error) => {
+                    last_error = error;
+                    if index + 1 < source.urls.len() {
+                        downloads::emit_download_progress(
+                            &app,
+                            DownloadProgress::new(
+                                &task_id,
+                                &task_title,
+                                DownloadStage::Downloading,
+                            )
+                            .with_message("下载线路不可用，正在重试"),
+                        );
+                    }
+                }
             }
         }
         if !downloaded {
@@ -1033,24 +1093,112 @@ pub async fn download_bilibili_audio(
             });
         }
 
+        let downloaded_size = tokio::fs::metadata(&temporary_source)
+            .await
+            .map_err(|error| format!("读取下载文件大小失败：{error}"))?
+            .len();
+        downloads::emit_download_progress(
+            &app,
+            DownloadProgress::new(&task_id, &task_title, DownloadStage::Transcoding)
+                .with_download_stats(downloaded_size, last_total_bytes, None)
+                .with_message(if source.lossless {
+                    "正在整理 FLAC 无损音频"
+                } else {
+                    "正在转码为 MP3 320K"
+                }),
+        );
+
+        let (processed_path, _extracted) = if source.lossless {
+            let input = temporary_source.clone();
+            let flac_output = temporary_flac.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if audio_convert::is_native_flac(&input)? {
+                    Ok::<_, String>((input, false))
+                } else {
+                    audio_convert::extract_flac_from_mp4(&input, &flac_output)?;
+                    Ok((flac_output, true))
+                }
+            })
+            .await
+            .map_err(|error| format!("FLAC 整理任务失败：{error}"))??
+        } else {
+            let input = temporary_source.clone();
+            let output = temporary_mp3.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                audio_convert::transcode_to_mp3(&input, &output)?;
+                Ok::<_, String>((output, false))
+            })
+            .await
+            .map_err(|error| format!("MP3 转码任务失败：{error}"))??
+        };
+
+        downloads::emit_download_progress(
+            &app,
+            DownloadProgress::new(&task_id, &task_title, DownloadStage::Embedding)
+                .with_download_stats(downloaded_size, last_total_bytes, None)
+                .with_message("正在获取并嵌入封面"),
+        );
+
+        let mut cover_warning = None;
         let mut cover_url = cover_url
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
-        if cover_url.is_none()
-            && let Ok(video) = client.video_parts(&bvid).await
-            && !video.source_cover_url.is_empty()
-        {
-            cover_url = Some(video.source_cover_url);
+        if cover_url.is_none() {
+            match client.video_parts(&bvid).await {
+                Ok(video) if !video.source_cover_url.is_empty() => {
+                    cover_url = Some(video.source_cover_url);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    cover_warning = Some(format!("无法获取封面信息：{error}"));
+                }
+            }
         }
         let cover = match cover_url.as_deref() {
-            Some(url) => download_cover_url(&client.client, url)
-                .await
-                .ok()
-                .and_then(|data| audio_convert::square_cover_jpeg(&data).ok()),
-            None => None,
+            Some(url) => match download_cover_url(&client.client, url).await {
+                Ok(data) => match audio_convert::square_cover_jpeg(&data) {
+                    Ok(cover) => Some(cover),
+                    Err(error) => {
+                        cover_warning = Some(format!("封面处理失败：{error}"));
+                        None
+                    }
+                },
+                Err(error) => {
+                    cover_warning = Some(format!("封面下载失败：{error}"));
+                    None
+                }
+            },
+            None => {
+                cover_warning.get_or_insert_with(|| "没有找到可用的封面。".into());
+                None
+            }
         };
+
+        let tag_path = processed_path.clone();
+        let tag_title = title.clone();
+        let tag_artist = artist.clone();
+        let tag_album = album.clone();
+        let tag_cover = cover.clone();
+        let tag_result = tauri::async_runtime::spawn_blocking(move || {
+            write_download_tags(
+                &tag_path,
+                &tag_title,
+                &tag_artist,
+                tag_album.as_deref(),
+                tag_cover.as_deref(),
+            )
+        })
+        .await
+        .map_err(|error| format!("封面嵌入任务失败：{error}"))?;
+
+        tokio::fs::rename(&processed_path, &target)
+            .await
+            .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+        let _ = tokio::fs::remove_file(&temporary_source).await;
+        let _ = tokio::fs::remove_file(&temporary_flac).await;
+        let _ = tokio::fs::remove_file(&temporary_mp3).await;
 
         let (format, quality_label) = if source.lossless {
             ("FLAC".to_string(), "FLAC 无损".to_string())
@@ -1060,67 +1208,15 @@ pub async fn download_bilibili_audio(
                 format!("MP3 {}K", audio_convert::MP3_BITRATE_KBPS),
             )
         };
-
-        let cover_embedded = if source.lossless {
-            let input = temporary_source.clone();
-            let flac_output = temporary_flac.clone();
-            let title = title.to_owned();
-            let artist = artist.to_owned();
-            let album = album.clone();
-            let cover = cover.clone();
-            let (finished_path, extracted, embedded) =
-                tauri::async_runtime::spawn_blocking(move || {
-                    let (flac_path, extracted) = if audio_convert::is_native_flac(&input)? {
-                        (input, false)
-                    } else {
-                        audio_convert::extract_flac_from_mp4(&input, &flac_output)?;
-                        (flac_output, true)
-                    };
-                    let embedded = write_download_tags(
-                        &flac_path,
-                        &title,
-                        &artist,
-                        album.as_deref(),
-                        cover.as_deref(),
-                    );
-                    Ok::<_, String>((flac_path, extracted, embedded))
-                })
-                .await
-                .map_err(|error| format!("FLAC 整理任务失败：{error}"))??;
-            tokio::fs::rename(&finished_path, &target)
-                .await
-                .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
-            if extracted {
-                let _ = tokio::fs::remove_file(&temporary_source).await;
-            }
-            embedded
-        } else {
-            let input = temporary_source.clone();
-            let output = temporary_mp3.clone();
-            let title = title.to_owned();
-            let artist = artist.to_owned();
-            let album = album.clone();
-            let cover = cover.clone();
-            let embedded = tauri::async_runtime::spawn_blocking(move || {
-                audio_convert::transcode_to_mp3(&input, &output)?;
-                Ok::<bool, String>(write_download_tags(
-                    &output,
-                    &title,
-                    &artist,
-                    album.as_deref(),
-                    cover.as_deref(),
-                ))
-            })
-            .await
-            .map_err(|error| format!("MP3 转码任务失败：{error}"))??;
-            tokio::fs::rename(&temporary_mp3, &target)
-                .await
-                .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
-            let _ = tokio::fs::remove_file(&temporary_source).await;
-            embedded
-        };
-
-        Ok(BiliDownload {
+        let mut warnings = Vec::new();
+        if let Some(warning) = cover_warning {
+            warnings.push(warning);
+        }
+        if let Some(warning) = tag_result.warning {
+            warnings.push(warning);
+        }
+        let warning = (!warnings.is_empty()).then(|| warnings.join("；"));
+        let download = BiliDownload {
             file_name: target
                 .file_name()
                 .and_then(|value| value.to_str())
@@ -1128,17 +1224,53 @@ pub async fn download_bilibili_audio(
                 .to_owned(),
             quality_label,
             format,
-            cover_embedded,
-        })
+            cover_embedded: tag_result.cover_embedded,
+        };
+        let final_size = tokio::fs::metadata(&target)
+            .await
+            .map_err(|error| format!("读取下载歌曲大小失败：{error}"))?
+            .len();
+        Ok::<_, String>((download, warning, final_size))
     }
     .await;
 
-    if result.is_err() {
-        let _ = tokio::fs::remove_file(&temporary_source).await;
-        let _ = tokio::fs::remove_file(&temporary_flac).await;
-        let _ = tokio::fs::remove_file(&temporary_mp3).await;
+    if result.is_err()
+        && let Some((temporary_source, temporary_flac, temporary_mp3)) = &temporary_paths
+    {
+        let _ = tokio::fs::remove_file(temporary_source).await;
+        let _ = tokio::fs::remove_file(temporary_flac).await;
+        let _ = tokio::fs::remove_file(temporary_mp3).await;
     }
-    result
+    match result {
+        Ok((download, warning, final_size)) => {
+            let message = warning.unwrap_or_else(|| "已保存到下载目录".into());
+            let progress = DownloadProgress::new(&task_id, &task_title, DownloadStage::Completed)
+                .with_download_stats(final_size, Some(final_size), None)
+                .with_output(
+                    &download.file_name,
+                    &download.format,
+                    &download.quality_label,
+                    download.cover_embedded,
+                )
+                .with_message(message);
+            downloads::emit_download_progress(&app, progress);
+            Ok(download)
+        }
+        Err(error) => {
+            downloads::emit_download_progress(
+                &app,
+                DownloadProgress::new(&task_id, &task_title, DownloadStage::Failed)
+                    .with_error(&error)
+                    .with_message("下载失败"),
+            );
+            Err(error)
+        }
+    }
+}
+
+struct DownloadTagResult {
+    cover_embedded: bool,
+    warning: Option<String>,
 }
 
 fn write_download_tags(
@@ -1147,11 +1279,20 @@ fn write_download_tags(
     artist: &str,
     album: Option<&str>,
     cover: Option<&[u8]>,
-) -> bool {
-    audio_convert::write_audio_tags(path, title, artist, album, cover).unwrap_or_else(|error| {
-        eprintln!("写入下载歌曲标签失败：{error}");
-        false
-    })
+) -> DownloadTagResult {
+    match audio_convert::write_audio_tags(path, title, artist, album, cover) {
+        Ok(cover_embedded) => DownloadTagResult {
+            cover_embedded,
+            warning: None,
+        },
+        Err(error) => {
+            eprintln!("写入下载歌曲标签失败：{error}");
+            DownloadTagResult {
+                cover_embedded: false,
+                warning: Some(format!("标签写入失败：{error}")),
+            }
+        }
+    }
 }
 
 async fn download_cover_url(client: &Client, url: &str) -> Result<Vec<u8>, String> {
@@ -1201,7 +1342,15 @@ fn is_allowed_cover_host(host: &str) -> bool {
         .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
 }
 
-async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> Result<(), String> {
+async fn download_audio_url<F>(
+    client: &Client,
+    url: &str,
+    destination: &Path,
+    mut on_progress: F,
+) -> Result<(), String>
+where
+    F: FnMut(u64, Option<u64>, f64),
+{
     let response = client
         .get(url)
         .header(REFERER, WEB_BASE)
@@ -1213,10 +1362,8 @@ async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> R
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
-    if response
-        .content_length()
-        .is_some_and(|length| length > 512 * 1024 * 1024)
-    {
+    let total = response.content_length();
+    if total.is_some_and(|length| length > 512 * 1024 * 1024) {
         return Err("音频文件超过 512 MB 限制。".into());
     }
 
@@ -1225,6 +1372,10 @@ async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> R
         .map_err(|error| format!("无法写入下载文件：{error}"))?;
     let mut stream = response.bytes_stream();
     let mut written = 0_u64;
+    let download_started_at = Instant::now();
+    let mut last_report_at = Instant::now();
+    let mut last_report_bytes = 0_u64;
+    let mut last_speed = 0.0;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(network_error)?;
         written += chunk.len() as u64;
@@ -1234,6 +1385,21 @@ async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> R
         file.write_all(&chunk)
             .await
             .map_err(|error| format!("无法写入下载文件：{error}"))?;
+        let first_chunk = written == chunk.len() as u64;
+        if first_chunk || last_report_at.elapsed() >= Duration::from_millis(200) {
+            let elapsed = last_report_at.elapsed().as_secs_f64();
+            if elapsed > 0.0 {
+                let current_speed = (written - last_report_bytes) as f64 / elapsed;
+                last_speed = if last_speed > 0.0 {
+                    last_speed * 0.65 + current_speed * 0.35
+                } else {
+                    current_speed
+                };
+            }
+            on_progress(written, total, last_speed);
+            last_report_at = Instant::now();
+            last_report_bytes = written;
+        }
     }
     file.flush()
         .await
@@ -1241,6 +1407,12 @@ async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> R
     if written == 0 {
         return Err("B站返回了空音频文件。".into());
     }
+    let final_speed = if last_speed > 0.0 {
+        last_speed
+    } else {
+        written as f64 / download_started_at.elapsed().as_secs_f64().max(0.001)
+    };
+    on_progress(written, total, final_speed);
     Ok(())
 }
 
@@ -2230,6 +2402,49 @@ mod tests {
         assert!(fallback.fallback_message.contains("Hi-Res"));
     }
 
+    #[tokio::test]
+    async fn reports_stream_download_progress() {
+        let payload = vec![7_u8; 300_000];
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = axum::Router::new().route(
+            "/audio",
+            axum::routing::get(move || {
+                let payload = payload.clone();
+                async move { payload }
+            }),
+        );
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let directory = std::env::temp_dir().join(format!(
+            "bilimusic-next-progress-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let destination = directory.join("audio.m4a");
+        let client = reqwest::Client::new();
+        let mut reports = Vec::new();
+
+        download_audio_url(
+            &client,
+            &format!("http://{address}/audio"),
+            &destination,
+            |downloaded, total, speed| reports.push((downloaded, total, speed)),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(fs::metadata(&destination).unwrap().len(), 300_000);
+        let (downloaded, total, speed) = reports.last().copied().unwrap();
+        assert_eq!(downloaded, 300_000);
+        assert_eq!(total, Some(300_000));
+        assert!(speed > 0.0);
+
+        server.abort();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn keeps_music_results_and_filters_lessons() {
         assert!(is_music_search_result(&search_video(
@@ -2499,7 +2714,7 @@ mod tests {
         let source = directory.join(format!("source.{extension}"));
         let mut downloaded = false;
         for url in &audio.urls {
-            if download_audio_url(&client.client, url, &source)
+            if download_audio_url(&client.client, url, &source, |_, _, _| {})
                 .await
                 .is_ok()
             {
@@ -2537,6 +2752,8 @@ mod tests {
                 cover.as_deref(),
             )
             .unwrap();
+            let header = fs::read(&mp3).unwrap();
+            assert_eq!(&header[..5], b"ID3\x03\x00");
         }
         fs::remove_dir_all(directory).unwrap();
     }

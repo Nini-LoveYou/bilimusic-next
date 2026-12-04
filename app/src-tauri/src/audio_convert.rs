@@ -361,6 +361,18 @@ pub fn square_cover_jpeg(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(output.into_inner())
 }
 
+pub(crate) fn tag_write_options(path: &Path) -> WriteOptions {
+    let is_mp3 = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case("mp3"));
+    if is_mp3 {
+        WriteOptions::default().use_id3v23(true)
+    } else {
+        WriteOptions::default()
+    }
+}
+
 pub fn write_audio_tags(
     path: &Path,
     title: &str,
@@ -398,7 +410,7 @@ pub fn write_audio_tags(
         );
     }
     tagged_file
-        .save_to_path(path, WriteOptions::default())
+        .save_to_path(path, tag_write_options(path))
         .map_err(|error| format!("写入音频标签失败：{error}"))?;
     Ok(cover.is_some_and(|value| !value.is_empty()))
 }
@@ -723,6 +735,8 @@ mod tests {
         )
         .unwrap();
 
+        let header = fs::read(&output).unwrap();
+        assert_eq!(&header[..5], b"ID3\x03\x00");
         let tagged = Probe::open(&output).unwrap().read().unwrap();
         let tag = tagged.primary_tag().unwrap();
         assert_eq!(tag.title().as_deref(), Some("测试歌曲"));

@@ -1,5 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { useDownloadStore } from "../downloadStore";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
@@ -74,6 +82,8 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const [tracks, setTracks] = useState<DownloadedTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const completionRevision = useDownloadStore((state) => state.completionRevision);
+  const seenCompletionRevision = useRef(completionRevision);
 
   const loadTracks = useCallback(async () => {
     setLoading(true);
@@ -90,6 +100,12 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   useEffect(() => {
     void loadTracks();
   }, [loadTracks]);
+
+  useEffect(() => {
+    if (completionRevision === seenCompletionRevision.current) return;
+    seenCompletionRevision.current = completionRevision;
+    void loadTracks();
+  }, [completionRevision, loadTracks]);
 
   const totalSize = useMemo(
     () => tracks.reduce((sum, track) => sum + track.sizeBytes, 0),

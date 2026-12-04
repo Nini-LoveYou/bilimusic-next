@@ -1,11 +1,98 @@
+use serde::Serialize;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 const DOWNLOAD_FOLDER: &str = "BiliMusic Next";
 const MAX_FILE_STEM_CHARS: usize = 120;
+pub const DOWNLOAD_PROGRESS_EVENT: &str = "download-progress";
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadStage {
+    #[default]
+    Downloading,
+    Transcoding,
+    Embedding,
+    Completed,
+    Failed,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgress {
+    pub id: String,
+    pub title: String,
+    pub stage: DownloadStage,
+    pub percent: Option<f64>,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub speed_bytes_per_second: Option<f64>,
+    pub file_name: Option<String>,
+    pub format: Option<String>,
+    pub quality_label: Option<String>,
+    pub cover_embedded: Option<bool>,
+    pub message: Option<String>,
+    pub error: Option<String>,
+}
+
+impl DownloadProgress {
+    pub fn new(id: &str, title: &str, stage: DownloadStage) -> Self {
+        Self {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            stage,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_download_stats(
+        mut self,
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+        speed_bytes_per_second: Option<f64>,
+    ) -> Self {
+        self.downloaded_bytes = downloaded_bytes;
+        self.total_bytes = total_bytes;
+        self.speed_bytes_per_second = speed_bytes_per_second;
+        self.percent = total_bytes
+            .filter(|total| *total > 0)
+            .map(|total| (downloaded_bytes as f64 / total as f64 * 100.0).clamp(0.0, 100.0));
+        self
+    }
+
+    pub fn with_message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    pub fn with_error(mut self, error: impl Into<String>) -> Self {
+        self.error = Some(error.into());
+        self
+    }
+
+    pub fn with_output(
+        mut self,
+        file_name: impl Into<String>,
+        format: impl Into<String>,
+        quality_label: impl Into<String>,
+        cover_embedded: bool,
+    ) -> Self {
+        self.file_name = Some(file_name.into());
+        self.format = Some(format.into());
+        self.quality_label = Some(quality_label.into());
+        self.cover_embedded = Some(cover_embedded);
+        self
+    }
+}
+
+pub fn emit_download_progress(app: &tauri::AppHandle, progress: DownloadProgress) {
+    if let Err(error) = app.emit(DOWNLOAD_PROGRESS_EVENT, progress) {
+        eprintln!("发送下载任务进度失败：{error}");
+    }
+}
 
 pub fn download_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let base = app
@@ -106,7 +193,7 @@ pub fn open_download_folder(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_file_stem;
+    use super::{DownloadProgress, DownloadStage, sanitize_file_stem};
 
     #[test]
     fn sanitizes_windows_file_names() {
@@ -116,5 +203,20 @@ mod tests {
         );
         assert_eq!(sanitize_file_stem("...", "B站音乐"), "B站音乐");
         assert_eq!(sanitize_file_stem("CON", "B站音乐"), "_CON");
+    }
+
+    #[test]
+    fn serializes_download_progress_for_webview() {
+        let progress = DownloadProgress::new("task-1", "测试歌曲", DownloadStage::Downloading)
+            .with_download_stats(512, Some(1024), Some(256.0))
+            .with_message("正在下载音频流");
+        let value = serde_json::to_value(progress).unwrap();
+
+        assert_eq!(value["id"], "task-1");
+        assert_eq!(value["stage"], "downloading");
+        assert_eq!(value["downloadedBytes"], 512);
+        assert_eq!(value["totalBytes"], 1024);
+        assert_eq!(value["speedBytesPerSecond"], 256.0);
+        assert_eq!(value["percent"], 50.0);
     }
 }

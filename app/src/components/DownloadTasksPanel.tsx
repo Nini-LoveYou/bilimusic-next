@@ -1,0 +1,144 @@
+import { listen } from "@tauri-apps/api/event";
+import { useEffect } from "react";
+import {
+  DOWNLOAD_PROGRESS_EVENT,
+  isFinishedDownload,
+  useDownloadStore,
+  type DownloadProgressEvent,
+  type DownloadTask,
+} from "../downloadStore";
+import { Icon } from "./Icon";
+
+const STAGE_LABELS: Record<DownloadTask["stage"], string> = {
+  downloading: "下载中",
+  transcoding: "转码中",
+  embedding: "封面嵌入中",
+  completed: "已完成",
+  failed: "失败",
+};
+
+function formatBytes(bytes: number | null) {
+  if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function formatSpeed(bytesPerSecond: number | null) {
+  if (bytesPerSecond === null || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return "--";
+  }
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+function taskDetail(task: DownloadTask) {
+  if (task.stage === "failed") return task.error || task.message || "下载失败";
+  if (task.stage === "completed") {
+    const parts = [task.message || "已保存到下载目录"];
+    if (task.fileName) parts.push(task.fileName);
+    return parts.join(" · ");
+  }
+  if (task.stage === "transcoding" || task.stage === "embedding") {
+    return task.message || STAGE_LABELS[task.stage];
+  }
+  const downloaded = formatBytes(task.downloadedBytes);
+  const total = task.totalBytes === null ? "未知总量" : formatBytes(task.totalBytes);
+  return `${downloaded} / ${total} · 当前速度 ${formatSpeed(task.speedBytesPerSecond)}`;
+}
+
+function taskPercent(task: DownloadTask) {
+  if (task.stage === "completed") return 100;
+  return task.percent === null ? null : Math.min(100, Math.max(0, task.percent));
+}
+
+export function DownloadTasksPanel() {
+  const tasks = useDownloadStore((state) => state.tasks);
+  const upsert = useDownloadStore((state) => state.upsert);
+  const dismiss = useDownloadStore((state) => state.dismiss);
+  const clearFinished = useDownloadStore((state) => state.clearFinished);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<DownloadProgressEvent>(DOWNLOAD_PROGRESS_EVENT, (event) => {
+      if (!disposed) upsert(event.payload);
+    }).then((removeListener) => {
+      if (disposed) removeListener();
+      else unlisten = removeListener;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [upsert]);
+
+  if (tasks.length === 0) return null;
+
+  const activeCount = tasks.filter((task) => !isFinishedDownload(task.stage)).length;
+  const finishedCount = tasks.length - activeCount;
+
+  return (
+    <section className="download-task-panel" aria-label="下载任务" aria-live="polite">
+      <header className="download-task-head">
+        <span className="download-task-heading">
+          <Icon name="download" />
+          下载任务
+        </span>
+        <span className="download-task-head-meta">
+          {activeCount > 0 ? `${activeCount} 个进行中` : "任务已结束"}
+        </span>
+        {finishedCount > 0 ? (
+          <button
+            className="download-task-clear"
+            type="button"
+            onClick={clearFinished}
+            title="清除已完成和失败的任务"
+          >
+            清除
+          </button>
+        ) : null}
+      </header>
+
+      <div className="download-task-list">
+        {tasks.map((task) => {
+          const isProcessing = task.stage === "transcoding" || task.stage === "embedding";
+          const finished = isFinishedDownload(task.stage);
+          const percent = taskPercent(task);
+          const indeterminate = !finished && (isProcessing || percent === null);
+          return (
+            <article
+              className={`download-task is-${task.stage}${
+                indeterminate ? " is-indeterminate" : ""
+              }`}
+              key={task.id}
+            >
+              <div className="download-task-topline">
+                <strong title={task.title}>{task.title || "下载音乐"}</strong>
+                <span className="download-task-stage">{STAGE_LABELS[task.stage]}</span>
+                {finished ? (
+                  <button
+                    className="download-task-dismiss"
+                    type="button"
+                    onClick={() => dismiss(task.id)}
+                    aria-label={`关闭《${task.title}》的下载任务`}
+                  >
+                    <Icon name="close" />
+                  </button>
+                ) : null}
+              </div>
+              <div className="download-task-progress" aria-hidden="true">
+                <i style={percent === null ? undefined : { width: `${percent}%` }} />
+              </div>
+              <div className="download-task-detail">
+                <span title={taskDetail(task)}>{taskDetail(task)}</span>
+                {task.stage === "downloading" && percent !== null ? (
+                  <b>{Math.round(percent)}%</b>
+                ) : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

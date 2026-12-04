@@ -8,7 +8,7 @@ use axum::{
 };
 use image::{DynamicImage, GenericImageView, ImageFormat, imageops::FilterType};
 use lofty::{
-    config::{ParseOptions, WriteOptions},
+    config::ParseOptions,
     file::{AudioFile, TaggedFileExt},
     picture::PictureType,
     probe::Probe,
@@ -33,7 +33,7 @@ use tokio::{
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
-use crate::downloads;
+use crate::{audio_convert, downloads};
 
 const ACCESS_CONTROL_ALLOW_HEADERS: &str = "Range";
 const ACCESS_CONTROL_EXPOSE_HEADERS: &str = "Accept-Ranges, Content-Length, Content-Range";
@@ -657,7 +657,7 @@ fn write_local_metadata(path: &Path, title: &str, artist: &str, album: &str) -> 
         tag.set_album(album.to_owned());
     }
     tagged_file
-        .save_to_path(path, WriteOptions::default())
+        .save_to_path(path, audio_convert::tag_write_options(path))
         .map_err(|error| format!("写入音频标签失败：{error}"))
 }
 
@@ -667,8 +667,36 @@ pub async fn download_local_track(
     path: String,
     title: String,
     artist: String,
+    download_id: Option<String>,
 ) -> Result<LocalDownload, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let task_id = download_id
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty() && value.len() <= 128)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let task_title = {
+        let value = title.trim();
+        if value.is_empty() {
+            Path::new(&path)
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or("本地音乐")
+                .to_owned()
+        } else {
+            value.to_owned()
+        }
+    };
+    downloads::emit_download_progress(
+        &app,
+        downloads::DownloadProgress::new(
+            &task_id,
+            &task_title,
+            downloads::DownloadStage::Downloading,
+        )
+        .with_message("正在复制本地音乐"),
+    );
+
+    let copy_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let source = std::fs::canonicalize(path)
             .map_err(|_| "本地音频文件不存在或无法访问。".to_string())?;
         if !source.is_file() || !is_audio(&source) {
@@ -693,19 +721,68 @@ pub async fn download_local_track(
             format!("{artist} - {title}")
         };
         let stem = downloads::sanitize_file_stem(&requested_name, "本地音乐");
-        let directory = downloads::download_directory(&app)?;
+        let directory = downloads::download_directory(&copy_app)?;
         let target = downloads::unique_download_path(&directory, &stem, &extension);
         std::fs::copy(&source, &target).map_err(|error| format!("复制本地歌曲失败：{error}"))?;
-        Ok(LocalDownload {
-            file_name: target
-                .file_name()
-                .and_then(|value| value.to_str())
-                .unwrap_or("本地音乐")
-                .to_owned(),
-        })
+        let size_bytes = std::fs::metadata(&target)
+            .map_err(|error| format!("读取本地歌曲大小失败：{error}"))?
+            .len();
+        Ok((
+            LocalDownload {
+                file_name: target
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("本地音乐")
+                    .to_owned(),
+            },
+            size_bytes,
+            extension.to_ascii_uppercase(),
+        ))
     })
-    .await
-    .map_err(|error| error.to_string())?
+    .await;
+
+    match result {
+        Ok(Ok((download, size_bytes, format))) => {
+            let mut progress = downloads::DownloadProgress::new(
+                &task_id,
+                &task_title,
+                downloads::DownloadStage::Completed,
+            )
+            .with_download_stats(size_bytes, Some(size_bytes), None)
+            .with_message("已复制到下载目录");
+            progress.file_name = Some(download.file_name.clone());
+            progress.format = Some(format);
+            downloads::emit_download_progress(&app, progress);
+            Ok(download)
+        }
+        Ok(Err(error)) => {
+            downloads::emit_download_progress(
+                &app,
+                downloads::DownloadProgress::new(
+                    &task_id,
+                    &task_title,
+                    downloads::DownloadStage::Failed,
+                )
+                .with_error(&error)
+                .with_message("本地歌曲下载失败"),
+            );
+            Err(error)
+        }
+        Err(error) => {
+            let error = error.to_string();
+            downloads::emit_download_progress(
+                &app,
+                downloads::DownloadProgress::new(
+                    &task_id,
+                    &task_title,
+                    downloads::DownloadStage::Failed,
+                )
+                .with_error(&error)
+                .with_message("本地歌曲下载失败"),
+            );
+            Err(error)
+        }
+    }
 }
 
 fn validate_metadata_text(

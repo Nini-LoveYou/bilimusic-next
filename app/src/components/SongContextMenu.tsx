@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { createDownloadId, useDownloadStore } from "../downloadStore";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { TrackTransferMode } from "../playlistStore";
 import { Icon } from "./Icon";
@@ -288,36 +289,47 @@ export function SongContextMenuProvider({
   const downloadTrack = (target: SongMenuTarget) => {
     void runAction(async () => {
       const track = await resolveTargetTrack(target);
-      onNotify(`正在下载《${track.title}》...`);
-      let result: DownloadResult;
-      if (track.source === "bilibili") {
-        if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
-        result = await invoke<DownloadResult>("download_bilibili_audio", {
-          bvid: track.bilibili.bvid,
-          cid: track.bilibili.cid,
-          qualityId: savedBilibiliQuality(),
-          title: track.title,
-          artist: track.artist,
-          coverUrl: track.sourceCoverUrl?.startsWith("https://")
-            ? track.sourceCoverUrl
-            : track.coverUrl?.startsWith("https://")
-              ? track.coverUrl
-              : null,
-          album: track.album,
-        });
-      } else {
-        if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
-        result = await invoke<DownloadResult>("download_local_track", {
-          path: track.localPath,
-          title: track.title,
-          artist: track.artist,
-        });
+      const downloadId = createDownloadId();
+      useDownloadStore.getState().begin(downloadId, track.title);
+      onNotify(`已加入下载任务：《${track.title}》`);
+      try {
+        let result: DownloadResult;
+        if (track.source === "bilibili") {
+          if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
+          result = await invoke<DownloadResult>("download_bilibili_audio", {
+            bvid: track.bilibili.bvid,
+            cid: track.bilibili.cid,
+            qualityId: savedBilibiliQuality(),
+            title: track.title,
+            artist: track.artist,
+            coverUrl: track.sourceCoverUrl?.startsWith("https://")
+              ? track.sourceCoverUrl
+              : track.coverUrl?.startsWith("https://")
+                ? track.coverUrl
+                : null,
+            album: track.album,
+            downloadId,
+          });
+        } else {
+          if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
+          result = await invoke<DownloadResult>("download_local_track", {
+            path: track.localPath,
+            title: track.title,
+            artist: track.artist,
+            downloadId,
+          });
+        }
+        onNotify(
+          `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”${
+            result.format ? `（${result.format}）` : ""
+          }${result.coverEmbedded === false ? "，封面未写入" : ""}`,
+        );
+      } catch (error) {
+        useDownloadStore
+          .getState()
+          .fail(downloadId, errorMessage(error, "下载歌曲失败。"));
+        throw error;
       }
-      onNotify(
-        `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”${
-          result.format ? `（${result.format}）` : ""
-        }${result.coverEmbedded === false ? "，封面未写入" : ""}`,
-      );
     }, "下载歌曲失败。");
   };
 
