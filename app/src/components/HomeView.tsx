@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import {
   historyTrackToPlayerTrack,
   selectUniqueHistory,
@@ -6,7 +6,8 @@ import {
 } from "../historyStore";
 import { formatRecentPlayedAt } from "../historyTime";
 import { usePlayerStore } from "../playerStore";
-import { CoverImage } from "./CoverImage";
+import { useCoverAccent } from "../coverAccent";
+import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 
@@ -46,6 +47,9 @@ export function HomeView({
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const playQueue = usePlayerStore((state) => state.playQueue);
   const historyEntries = useHistoryStore((state) => state.entries);
+  const currentCover = currentTrack?.sourceCoverUrl || currentTrack?.coverUrl;
+  const cardCover = useCoverImage(currentCover, "card");
+  const coverAccent = useCoverAccent(cardCover.src);
   const recentHistory = useMemo(
     () => selectUniqueHistory(historyEntries, 6),
     [historyEntries],
@@ -101,16 +105,25 @@ export function HomeView({
       </header>
 
       <div className="hero-grid">
-        <section className="continue-card" aria-labelledby="continue-title">
+        <section
+          className="continue-card"
+          style={{ "--home-accent": coverAccent } as CSSProperties}
+          aria-labelledby="continue-title"
+        >
           <div className="continue-copy">
-            <div className="now-flag">
-              <span className="equalizer" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-              接着上次
+            <div className="now-status">
+              <div className="now-flag">
+                <span className="equalizer" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                接着上次
+              </div>
+              {currentTrack?.qualityLabel ? (
+                <span className="quality-pill">{currentTrack.qualityLabel}</span>
+              ) : null}
             </div>
             <h2 id="continue-title">{currentTrack?.title ?? "让播放器开始工作"}</h2>
             <p className="track-meta">{trackMeta}</p>
@@ -151,15 +164,25 @@ export function HomeView({
               </button>
             </div>
           </div>
-          <div className="record-wrap" aria-hidden="true">
-            <div className="record">
-              <div className="record-label">
-                NOW
-                <br />
-                PLAYING
-              </div>
-              <span className="record-hole" />
-            </div>
+          <div className="continue-art" aria-hidden="true">
+            <span className="continue-orbit" />
+            <span className="vinyl-record">
+              <span className="vinyl-label" />
+            </span>
+            <span className={`continue-cover${cardCover.src ? "" : " is-empty"}`}>
+              {cardCover.src ? (
+                <img
+                  src={cardCover.src}
+                  alt=""
+                  loading="eager"
+                  onError={cardCover.handleError}
+                />
+              ) : (
+                <span className="continue-cover-fallback">
+                  <Icon name="disc" />
+                </span>
+              )}
+            </span>
           </div>
         </section>
 
