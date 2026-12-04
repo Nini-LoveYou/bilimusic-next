@@ -33,10 +33,10 @@ export interface DownloadTask extends DownloadProgressEvent {
 interface DownloadStore {
   tasks: DownloadTask[];
   completionRevision: number;
+  completionBadge: boolean;
   begin: (id: string, title: string) => void;
   upsert: (progress: DownloadProgressEvent) => void;
   fail: (id: string, error: string) => void;
-  dismiss: (id: string) => void;
   clearFinished: () => void;
 }
 
@@ -50,13 +50,19 @@ export function isFinishedDownload(stage: DownloadStage) {
   return stage === "completed" || stage === "failed";
 }
 
+function allDownloadsCompleted(tasks: DownloadTask[]) {
+  return tasks.length > 0 && tasks.every((task) => task.stage === "completed");
+}
+
 export const useDownloadStore = create<DownloadStore>((set) => ({
   tasks: [],
   completionRevision: 0,
+  completionBadge: false,
   begin: (id, title) =>
     set((state) => {
       if (state.tasks.some((task) => task.id === id)) return state;
       const now = Date.now();
+      const remainingTasks = state.tasks.filter((task) => !isFinishedDownload(task.stage));
       return {
         tasks: [
           {
@@ -76,8 +82,9 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
             startedAt: now,
             updatedAt: now,
           },
-          ...state.tasks,
+          ...remainingTasks,
         ],
+        completionBadge: false,
       };
     }),
   upsert: (progress) =>
@@ -85,9 +92,14 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
       const now = Date.now();
       const index = state.tasks.findIndex((task) => task.id === progress.id);
       if (index < 0) {
+        const tasks = [
+          { ...progress, startedAt: now, updatedAt: now },
+          ...state.tasks,
+        ];
         return {
-          tasks: [{ ...progress, startedAt: now, updatedAt: now }, ...state.tasks],
+          tasks,
           completionRevision: state.completionRevision + (progress.stage === "completed" ? 1 : 0),
+          completionBadge: allDownloadsCompleted(tasks),
         };
       }
       const current = state.tasks[index];
@@ -98,6 +110,7 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
         completionRevision:
           state.completionRevision +
           (progress.stage === "completed" && current.stage !== "completed" ? 1 : 0),
+        completionBadge: allDownloadsCompleted(tasks),
       };
     }),
   fail: (id, error) =>
@@ -114,12 +127,8 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
         error,
         updatedAt: Date.now(),
       };
-      return { tasks };
+      return { tasks, completionBadge: false };
     }),
-  dismiss: (id) =>
-    set((state) => ({
-      tasks: state.tasks.filter((task) => task.id !== id || !isFinishedDownload(task.stage)),
-    })),
   clearFinished: () =>
     set((state) => ({
       tasks: state.tasks.filter((task) => !isFinishedDownload(task.stage)),

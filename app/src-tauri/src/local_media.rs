@@ -529,6 +529,7 @@ pub async fn list_downloaded_tracks(
     media: tauri::State<'_, LocalMedia>,
 ) -> Result<Vec<DownloadedTrack>, String> {
     let directory = downloads::download_directory(&app)?;
+    let hidden = downloads::hidden_download_keys(&app)?;
     let media = media.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let entries = std::fs::read_dir(&directory)
@@ -536,7 +537,10 @@ pub async fn list_downloaded_tracks(
         let mut files = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_file() || !is_audio(&path) {
+            if !path.is_file()
+                || !is_audio(&path)
+                || hidden.contains(&downloads::hidden_download_key(&path))
+            {
                 continue;
             }
             let modified = entry
@@ -724,6 +728,7 @@ pub async fn download_local_track(
         let directory = downloads::download_directory(&copy_app)?;
         let target = downloads::unique_download_path(&directory, &stem, &extension);
         std::fs::copy(&source, &target).map_err(|error| format!("复制本地歌曲失败：{error}"))?;
+        let _ = downloads::mark_download_visible(&copy_app, &target);
         let size_bytes = std::fs::metadata(&target)
             .map_err(|error| format!("读取本地歌曲大小失败：{error}"))?
             .len();

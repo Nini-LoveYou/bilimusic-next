@@ -8,7 +8,14 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useDownloadStore } from "../downloadStore";
+import {
+  getDownloadSettings,
+  setDownloadDirectory,
+  type DownloadSettings,
+} from "../downloadSettings";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
@@ -31,6 +38,10 @@ interface DownloadedTrack {
   sizeBytes: number;
   modifiedAt: number;
 }
+
+type RemovalTarget =
+  | { kind: "single"; track: DownloadedTrack }
+  | { kind: "all" };
 
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -78,10 +89,16 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
-  const isPlaying = usePlayerStore((state) => state.isPlaying);
   const [tracks, setTracks] = useState<DownloadedTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [settings, setSettings] = useState<DownloadSettings | null>(null);
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState("");
+  const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
+  const [deleteLocalFile, setDeleteLocalFile] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const completionRevision = useDownloadStore((state) => state.completionRevision);
   const seenCompletionRevision = useRef(completionRevision);
 
@@ -97,9 +114,22 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     }
   }, []);
 
+  const loadDirectory = useCallback(async () => {
+    setDirectoryLoading(true);
+    setDirectoryError("");
+    try {
+      setSettings(await getDownloadSettings());
+    } catch (loadError) {
+      setDirectoryError(errorMessage(loadError, "读取下载目录失败。"));
+    } finally {
+      setDirectoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadTracks();
-  }, [loadTracks]);
+    void loadDirectory();
+  }, [loadTracks, loadDirectory]);
 
   useEffect(() => {
     if (completionRevision === seenCompletionRevision.current) return;
@@ -119,11 +149,59 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     onNotify(`正在播放《${tracks[index]?.title ?? "下载音乐"}》`);
   };
 
-  const openFolder = async () => {
+  const openDownloadFolder = async () => {
     try {
       await invoke("open_download_folder");
     } catch (folderError) {
       onNotify(errorMessage(folderError, "无法打开下载文件夹。"));
+    }
+  };
+
+  const revealTrack = async (track: DownloadedTrack) => {
+    try {
+      await invoke("reveal_downloaded_track", { path: track.path });
+    } catch (revealError) {
+      onNotify(errorMessage(revealError, "无法在文件夹中显示这首歌曲。"));
+    }
+  };
+
+  const openRemoval = (target: RemovalTarget) => {
+    setDeleteLocalFile(false);
+    setRemoval(target);
+  };
+
+  const confirmRemoval = async () => {
+    if (!removal || removing) return;
+    setRemoving(true);
+    try {
+      if (removal.kind === "single") {
+        await invoke("remove_downloaded_track", {
+          path: removal.track.path,
+          deleteFile: deleteLocalFile,
+        });
+      } else {
+        await invoke("clear_downloaded_tracks", {
+          paths: tracks.map((track) => track.path),
+          deleteFile: deleteLocalFile,
+        });
+      }
+      setRemoval(null);
+    } catch (removeError) {
+      onNotify(errorMessage(removeError, "清理下载内容失败。"));
+    } finally {
+      setRemoving(false);
+      await loadTracks();
+    }
+  };
+
+  const restoreDefaultDirectory = async () => {
+    if (!settings?.isCustom) return;
+    try {
+      const nextSettings = await setDownloadDirectory(settings.defaultDirectory);
+      setSettings(nextSettings);
+      await loadTracks();
+    } catch (restoreError) {
+      onNotify(errorMessage(restoreError, "无法恢复默认下载目录。"));
     }
   };
 
@@ -135,8 +213,11 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     openSongMenu(event, {
       track: downloadTrackToPlayerTrack(track),
       onPlay: () => playAt(index),
-      move: { label: "加入歌单" },
+      move: null,
       allowDownload: false,
+      openFolder: {
+        run: () => revealTrack(track),
+      },
     });
   };
 
@@ -155,7 +236,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
         <div className="collection-detail-copy">
           <span>离线音乐</span>
           <h1>下载内容</h1>
-          <p>B站歌曲下载后会保存在系统下载目录，FLAC 保留无损，AAC 转为 MP3 320K。</p>
+          <p>下载歌曲会保存到下方目录，FLAC 保留无损，AAC 转为 MP3 320K。</p>
           <small>
             {tracks.length > 0
               ? `${tracks.length} 首音乐 · 共 ${formatBytes(totalSize)}`
@@ -171,22 +252,72 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           >
             刷新
           </button>
-          <button className="collection-secondary" type="button" onClick={() => void openFolder()}>
+          <button
+            className="collection-secondary"
+            type="button"
+            onClick={() => void openDownloadFolder()}
+          >
             <Icon name="folder" />
             打开文件夹
           </button>
           {tracks.length > 0 ? (
             <button
-              className="collection-primary"
+              className="collection-danger"
               type="button"
-              onClick={() => void playAt(0)}
+              onClick={() => openRemoval({ kind: "all" })}
             >
-              <Icon name="play" />
-              播放全部
+              <Icon name="trash" />
+              清除全部
             </button>
           ) : null}
         </div>
       </header>
+
+      <section className="download-directory-bar" aria-label="下载目录设置">
+        <span className="download-directory-bar-icon" aria-hidden="true">
+          <Icon name="folder" />
+        </span>
+        <div className="download-directory-bar-copy">
+          <span>
+            下载目录
+            {settings ? (
+              <small className={settings.isCustom ? "is-custom" : ""}>
+                {settings.isCustom ? "自定义" : "默认"}
+              </small>
+            ) : null}
+          </span>
+          <strong title={settings?.directory}>
+            {directoryLoading
+              ? "正在读取下载目录..."
+              : settings?.directory || "暂未读取到下载目录"}
+          </strong>
+          {settings?.isCustom ? (
+            <small title={settings.defaultDirectory}>
+              默认目录：{settings.defaultDirectory}
+            </small>
+          ) : directoryError ? (
+            <small className="is-error">{directoryError}</small>
+          ) : null}
+        </div>
+        <div className="download-directory-bar-actions">
+          {settings?.isCustom ? (
+            <button
+              type="button"
+              onClick={() => void restoreDefaultDirectory()}
+            >
+              恢复默认
+            </button>
+          ) : null}
+          <button
+            className="is-primary"
+            type="button"
+            disabled={directoryLoading}
+            onClick={() => setDirectoryDialogOpen(true)}
+          >
+            修改
+          </button>
+        </div>
+      </section>
 
       {loading && tracks.length === 0 ? (
         <div className="collection-loading">正在读取下载内容...</div>
@@ -208,7 +339,11 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           </span>
           <h2>还没有下载内容</h2>
           <p>在 B站歌曲或本地歌曲的右键菜单里选择「下载歌曲」，完成后会按歌曲名称整理到这里。</p>
-          <button className="collection-secondary" type="button" onClick={() => void openFolder()}>
+          <button
+            className="collection-secondary"
+            type="button"
+            onClick={() => void openDownloadFolder()}
+          >
             <Icon name="folder" />
             打开下载文件夹
           </button>
@@ -218,52 +353,110 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           {tracks.map((track, index) => {
             const isCurrent = track.id === currentTrackId;
             return (
-              <button
-                className={`playlist-track-main download-track-main${
-                  isCurrent ? " is-current" : ""
-                }`}
-                type="button"
-                key={track.id}
-                onClick={() => void playAt(index)}
-                onContextMenu={(event) => openTrackMenu(event, track, index)}
-              >
-                <span className="playlist-track-index">
-                  {isCurrent ? (
-                    <span className="equalizer history-equalizer" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                  ) : (
-                    String(index + 1).padStart(2, "0")
-                  )}
-                </span>
-                <RemoteArtwork
-                  className="playlist-track-cover"
-                  src={track.coverUrl}
-                  fallbackIcon="download"
-                  variant="thumb"
-                />
-                <span className="playlist-track-copy">
-                  <strong>{track.title}</strong>
-                  <span>
-                    {track.artist || "未知艺人"}
-                    {track.album ? ` · ${track.album}` : ""} · {fileExtension(track.fileName)}
+              <div className="playlist-track-row download-track-row" key={track.id}>
+                <button
+                  className={`playlist-track-main download-track-main${
+                    isCurrent ? " is-current" : ""
+                  }`}
+                  type="button"
+                  onClick={() => void playAt(index)}
+                  onContextMenu={(event) => openTrackMenu(event, track, index)}
+                >
+                  <span className="playlist-track-index">
+                    {isCurrent ? (
+                      <span className="equalizer history-equalizer" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    ) : (
+                      String(index + 1).padStart(2, "0")
+                    )}
                   </span>
-                </span>
-                <span className="download-track-size">{formatBytes(track.sizeBytes)}</span>
-                <span className="playlist-track-duration">
-                  {formatDuration(track.durationSeconds)}
-                </span>
-                <span className="playlist-track-play" aria-hidden="true">
-                  <Icon name={isCurrent && isPlaying ? "volume" : "play"} />
-                </span>
-              </button>
+                  <RemoteArtwork
+                    className="playlist-track-cover"
+                    src={track.coverUrl}
+                    fallbackIcon="download"
+                    variant="thumb"
+                  />
+                  <span className="playlist-track-copy">
+                    <strong>{track.title}</strong>
+                    <span>
+                      {track.artist || "未知艺人"}
+                      {track.album ? ` · ${track.album}` : ""} ·{" "}
+                      {fileExtension(track.fileName)}
+                    </span>
+                  </span>
+                  <span className="download-track-size">{formatBytes(track.sizeBytes)}</span>
+                  <span className="playlist-track-duration">
+                    {formatDuration(track.durationSeconds)}
+                  </span>
+                </button>
+                <button
+                  className="playlist-track-remove download-track-delete"
+                  type="button"
+                  title={`删除《${track.title}》`}
+                  aria-label={`删除《${track.title}》`}
+                  onClick={() => openRemoval({ kind: "single", track })}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
             );
           })}
         </div>
       )}
+
+      <DownloadDirectoryDialog
+        open={directoryDialogOpen}
+        title="修改下载目录"
+        eyebrow="下载内容"
+        description="修改后，新下载的任务会保存到新的文件夹。已有下载文件仍保留在原目录。"
+        confirmLabel="保存目录"
+        onClose={() => setDirectoryDialogOpen(false)}
+        onConfirm={(nextSettings) => {
+          setSettings(nextSettings);
+          setDirectoryDialogOpen(false);
+          void loadTracks();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removal)}
+        eyebrow={removal?.kind === "all" ? "清除下载" : "删除下载"}
+        title={
+          removal?.kind === "all"
+            ? "清除全部下载内容？"
+            : `删除《${
+                removal?.kind === "single" ? removal.track.title : "下载歌曲"
+              }》？`
+        }
+        confirmLabel={removing ? "正在处理..." : removal?.kind === "all" ? "清除" : "删除"}
+        confirmDisabled={removing}
+        onClose={() => {
+          if (!removing) setRemoval(null);
+        }}
+        onConfirm={() => void confirmRemoval()}
+      >
+        <p>
+          {removal?.kind === "all"
+            ? `将从下载内容中移除全部 ${tracks.length} 首歌曲。`
+            : "这首歌曲会从下载内容中移除。"}
+        </p>
+        <label className="download-remove-option">
+          <input
+            type="checkbox"
+            checked={deleteLocalFile}
+            disabled={removing}
+            onChange={(event) => setDeleteLocalFile(event.target.checked)}
+          />
+          <span>
+            <strong>同时删除本地文件</strong>
+            <small>不勾选时只清除下载记录，本地音频仍保留在下载目录。</small>
+          </span>
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }

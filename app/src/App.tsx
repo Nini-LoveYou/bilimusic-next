@@ -248,7 +248,10 @@ function App() {
           }}
           onOpenQueue={() => setQueueOpen(true)}
         />
-        <DownloadTasksPanel />
+        <DownloadTasksPanel
+          onOpenDownloads={() => setActiveRail("downloads")}
+          onNotify={showToast}
+        />
         <WindowResizeHandles />
       </div>
 

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import {
@@ -51,10 +52,17 @@ function taskPercent(task: DownloadTask) {
   return task.percent === null ? null : Math.min(100, Math.max(0, task.percent));
 }
 
-export function DownloadTasksPanel() {
+interface DownloadTasksPanelProps {
+  onOpenDownloads: () => void;
+  onNotify: (message: string) => void;
+}
+
+export function DownloadTasksPanel({
+  onOpenDownloads,
+  onNotify,
+}: DownloadTasksPanelProps) {
   const tasks = useDownloadStore((state) => state.tasks);
   const upsert = useDownloadStore((state) => state.upsert);
-  const dismiss = useDownloadStore((state) => state.dismiss);
   const clearFinished = useDownloadStore((state) => state.clearFinished);
 
   useEffect(() => {
@@ -72,22 +80,46 @@ export function DownloadTasksPanel() {
     };
   }, [upsert]);
 
+  const allCompleted =
+    tasks.length > 0 && tasks.every((task) => task.stage === "completed");
+
+  useEffect(() => {
+    if (!allCompleted) return;
+    const timer = window.setTimeout(clearFinished, 5000);
+    return () => window.clearTimeout(timer);
+  }, [allCompleted, clearFinished]);
+
   if (tasks.length === 0) return null;
 
   const activeCount = tasks.filter((task) => !isFinishedDownload(task.stage)).length;
+  const failedCount = tasks.filter((task) => task.stage === "failed").length;
   const finishedCount = tasks.length - activeCount;
+  const heading = allCompleted
+    ? "下载完成"
+    : activeCount > 0
+      ? "下载任务"
+      : "下载未完成";
+  const meta = allCompleted
+    ? `${tasks.length} 首音乐已保存`
+    : activeCount > 0
+      ? `${activeCount} 个进行中`
+      : failedCount > 0
+        ? `${failedCount} 个任务失败`
+        : "任务已结束";
 
   return (
-    <section className="download-task-panel" aria-label="下载任务" aria-live="polite">
+    <section
+      className={`download-task-panel${allCompleted ? " is-complete" : ""}`}
+      aria-label={heading}
+      aria-live="polite"
+    >
       <header className="download-task-head">
         <span className="download-task-heading">
           <Icon name="download" />
-          下载任务
+          {heading}
         </span>
-        <span className="download-task-head-meta">
-          {activeCount > 0 ? `${activeCount} 个进行中` : "任务已结束"}
-        </span>
-        {finishedCount > 0 ? (
+        <span className="download-task-head-meta">{meta}</span>
+        {finishedCount > 0 && !allCompleted ? (
           <button
             className="download-task-clear"
             type="button"
@@ -115,16 +147,6 @@ export function DownloadTasksPanel() {
               <div className="download-task-topline">
                 <strong title={task.title}>{task.title || "下载音乐"}</strong>
                 <span className="download-task-stage">{STAGE_LABELS[task.stage]}</span>
-                {finished ? (
-                  <button
-                    className="download-task-dismiss"
-                    type="button"
-                    onClick={() => dismiss(task.id)}
-                    aria-label={`关闭《${task.title}》的下载任务`}
-                  >
-                    <Icon name="close" />
-                  </button>
-                ) : null}
               </div>
               <div className="download-task-progress" aria-hidden="true">
                 <i style={percent === null ? undefined : { width: `${percent}%` }} />
@@ -139,6 +161,39 @@ export function DownloadTasksPanel() {
           );
         })}
       </div>
+
+      {allCompleted ? (
+        <div className="download-task-actions">
+          <button
+            className="download-task-action is-primary"
+            type="button"
+            onClick={() => {
+              clearFinished();
+              onOpenDownloads();
+            }}
+          >
+            打开下载中心
+          </button>
+          <button
+            className="download-task-action"
+            type="button"
+            onClick={() => {
+              void invoke("open_download_folder")
+                .then(clearFinished)
+                .catch((error) => {
+                  onNotify(
+                    typeof error === "string" ? error : "无法打开下载文件夹。",
+                  );
+                });
+            }}
+          >
+            <Icon name="folder" />
+            打开文件夹
+          </button>
+        </div>
+      ) : null}
+
+      {allCompleted ? <span className="download-task-countdown" aria-hidden="true" /> : null}
     </section>
   );
 }

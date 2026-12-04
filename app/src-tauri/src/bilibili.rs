@@ -1196,6 +1196,7 @@ pub async fn download_bilibili_audio(
         tokio::fs::rename(&processed_path, &target)
             .await
             .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+        let _ = downloads::mark_download_visible(&app, &target);
         let _ = tokio::fs::remove_file(&temporary_source).await;
         let _ = tokio::fs::remove_file(&temporary_flac).await;
         let _ = tokio::fs::remove_file(&temporary_mp3).await;

@@ -13,8 +13,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { createDownloadId, useDownloadStore } from "../downloadStore";
+import type { DownloadSettings } from "../downloadSettings";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { TrackTransferMode } from "../playlistStore";
+import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
 import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 import { TrackEditDialog } from "./TrackEditDialog";
@@ -33,11 +35,17 @@ interface SongDeleteOptions {
   run: () => void | Promise<void>;
 }
 
+interface SongFolderOptions {
+  label?: string;
+  run: () => void | Promise<void>;
+}
+
 export interface SongMenuTarget {
   track: PlayerTrack;
   onPlay: () => void | Promise<void>;
   resolveTrack?: () => Promise<PlayerTrack>;
   move?: SongMoveOptions | null;
+  openFolder?: SongFolderOptions;
   delete?: SongDeleteOptions;
   allowDownload?: boolean;
 }
@@ -85,9 +93,14 @@ interface DownloadResult {
   coverEmbedded?: boolean;
 }
 
+interface PendingDownload {
+  track: PlayerTrack;
+}
+
 const SongContext = createContext<SongContextValue | null>(null);
 const MENU_WIDTH = 238;
 const MENU_ESTIMATED_HEIGHT = 350;
+let downloadDirectoryConfirmedThisSession = false;
 
 function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
@@ -112,6 +125,7 @@ export function SongContextMenuProvider({
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [editingTrack, setEditingTrack] = useState<PlayerTrack | null>(null);
+  const [pendingDownload, setPendingDownload] = useState<PendingDownload | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -286,51 +300,75 @@ export function SongContextMenuProvider({
     })();
   };
 
-  const downloadTrack = (target: SongMenuTarget) => {
-    void runAction(async () => {
-      const track = await resolveTargetTrack(target);
-      const downloadId = createDownloadId();
-      useDownloadStore.getState().begin(downloadId, track.title);
-      onNotify(`已加入下载任务：《${track.title}》`);
-      try {
-        let result: DownloadResult;
-        if (track.source === "bilibili") {
-          if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
-          result = await invoke<DownloadResult>("download_bilibili_audio", {
-            bvid: track.bilibili.bvid,
-            cid: track.bilibili.cid,
-            qualityId: savedBilibiliQuality(),
-            title: track.title,
-            artist: track.artist,
-            coverUrl: track.sourceCoverUrl?.startsWith("https://")
-              ? track.sourceCoverUrl
-              : track.coverUrl?.startsWith("https://")
-                ? track.coverUrl
-                : null,
-            album: track.album,
-            downloadId,
-          });
-        } else {
-          if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
-          result = await invoke<DownloadResult>("download_local_track", {
-            path: track.localPath,
-            title: track.title,
-            artist: track.artist,
-            downloadId,
-          });
-        }
-        onNotify(
-          `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”${
-            result.format ? `（${result.format}）` : ""
-          }${result.coverEmbedded === false ? "，封面未写入" : ""}`,
-        );
-      } catch (error) {
-        useDownloadStore
-          .getState()
-          .fail(downloadId, errorMessage(error, "下载歌曲失败。"));
-        throw error;
+  const openDownloadFolder = (target: SongMenuTarget) => {
+    if (!target.openFolder) return;
+    void runAction(
+      target.openFolder.run,
+      "无法在文件夹中显示这首下载歌曲。",
+    );
+  };
+
+  const startDownload = async (track: PlayerTrack) => {
+    const downloadId = createDownloadId();
+    useDownloadStore.getState().begin(downloadId, track.title);
+    try {
+      if (track.source === "bilibili") {
+        if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
+        await invoke<DownloadResult>("download_bilibili_audio", {
+          bvid: track.bilibili.bvid,
+          cid: track.bilibili.cid,
+          qualityId: savedBilibiliQuality(),
+          title: track.title,
+          artist: track.artist,
+          coverUrl: track.sourceCoverUrl?.startsWith("https://")
+            ? track.sourceCoverUrl
+            : track.coverUrl?.startsWith("https://")
+              ? track.coverUrl
+              : null,
+          album: track.album,
+          downloadId,
+        });
+      } else {
+        if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
+        await invoke<DownloadResult>("download_local_track", {
+          path: track.localPath,
+          title: track.title,
+          artist: track.artist,
+          downloadId,
+        });
       }
-    }, "下载歌曲失败。");
+    } catch (error) {
+      useDownloadStore
+        .getState()
+        .fail(downloadId, errorMessage(error, "下载歌曲失败。"));
+    }
+  };
+
+  const downloadTrack = (target: SongMenuTarget) => {
+    closeMenu();
+    void (async () => {
+      try {
+        const track = await resolveTargetTrack(target);
+        if (!downloadDirectoryConfirmedThisSession) {
+          setPendingDownload({ track });
+          return;
+        }
+        await startDownload(track);
+      } catch (error) {
+        onNotify(errorMessage(error, "下载歌曲失败。"));
+      }
+    })();
+  };
+
+  const confirmDownloadDirectory = async (_settings: DownloadSettings) => {
+    const track = pendingDownload?.track;
+    downloadDirectoryConfirmedThisSession = true;
+    setPendingDownload(null);
+    if (track) await startDownload(track);
+  };
+
+  const cancelDownloadDirectory = () => {
+    if (pendingDownload) setPendingDownload(null);
   };
 
   const editTrack = (target: SongMenuTarget) => {
@@ -375,6 +413,7 @@ export function SongContextMenuProvider({
   const playlistTarget =
     menu?.target.kind === "playlist" ? menu.target.target : null;
   const hasMove = songTarget ? songTarget.move !== null : false;
+  const hasFolder = Boolean(songTarget?.openFolder);
   const hasDelete = Boolean(songTarget?.delete);
 
   return (
@@ -475,6 +514,16 @@ export function SongContextMenuProvider({
                           <span>下载歌曲</span>
                         </button>
                       ) : null}
+                      {hasFolder ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openDownloadFolder(songTarget)}
+                        >
+                          <Icon name="folder" />
+                          <span>{songTarget.openFolder?.label ?? "打开文件夹"}</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         role="menuitem"
@@ -558,6 +607,15 @@ export function SongContextMenuProvider({
             document.body,
           )
         : null}
+
+      <DownloadDirectoryDialog
+        open={Boolean(pendingDownload)}
+        title="选择下载目录"
+        eyebrow="首次下载"
+        confirmLabel="开始下载"
+        onClose={cancelDownloadDirectory}
+        onConfirm={confirmDownloadDirectory}
+      />
 
       {picker ? (
         <PlaylistPickerDialog

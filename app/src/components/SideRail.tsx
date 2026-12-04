@@ -12,14 +12,19 @@ export function SideRail({ activeRail, onRailChange }: SideRailProps) {
   const activeDownloads = useDownloadStore(
     (state) => state.tasks.filter((task) => !isFinishedDownload(task.stage)).length,
   );
+  const completedDownloads = useDownloadStore((state) => state.completionBadge);
 
   return (
     <aside className="side-rail" aria-label="播放器导航">
       {railItems.map((item) => {
+        const isDownloadItem = item.key === "downloads";
         const badge =
-          item.key === "downloads" && activeDownloads > 0
+          isDownloadItem && activeDownloads > 0
             ? String(activeDownloads)
-            : item.badge;
+            : isDownloadItem && completedDownloads
+              ? "✓"
+              : item.badge;
+        const isCompleteBadge = isDownloadItem && activeDownloads === 0 && completedDownloads;
         return (
           <button
             className={`rail-item${activeRail === item.key ? " is-active" : ""}`}
@@ -34,7 +39,12 @@ export function SideRail({ activeRail, onRailChange }: SideRailProps) {
             <Icon name={item.icon} />
             <span>{item.label}</span>
             {badge ? (
-              <span className="badge" aria-label={`${badge} 个下载任务`}>
+              <span
+                className={`badge${isCompleteBadge ? " is-complete" : ""}`}
+                aria-label={
+                  isCompleteBadge ? "全部下载已完成" : `${badge} 个下载任务`
+                }
+              >
                 {badge}
               </span>
             ) : null}
