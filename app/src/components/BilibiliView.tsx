@@ -227,7 +227,7 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
     }
   }
 
-  async function openVideo(item: SearchItem, autoplay: boolean) {
+  async function openVideo(item: SearchItem) {
     const sequence = ++detailSequence.current;
     setSelectedBvid(item.bvid);
     setSelectedVideo(null);
@@ -237,15 +237,13 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
       const video = await invoke<VideoDetail>("get_bilibili_parts", { bvid: item.bvid });
       if (sequence !== detailSequence.current) return;
       setSelectedVideo(video);
-      window.setTimeout(() => {
-        detailPanel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }, 60);
-      if (autoplay) {
-        if (video.parts.length === 1) {
-          await playPart(video, video.parts[0]);
-        } else {
-          onNotify(`这个视频有 ${video.parts.length} 个分 P，请选择要播放的一段`);
-        }
+      if (video.parts.length === 1) {
+        await playPart(video, video.parts[0]);
+      } else {
+        window.setTimeout(() => {
+          detailPanel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 60);
+        onNotify(`这个视频有 ${video.parts.length} 个分 P，请选择要播放的一段`);
       }
     } catch (error) {
       if (sequence !== detailSequence.current) return;
@@ -495,7 +493,7 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                 ? isSearching
                   ? "正在向 B站发起搜索..."
                   : results.length > 0
-                    ? "点封面试听，或直接点右侧播放"
+                    ? "点击直接播放；多 P 视频会展开分 P 供选择"
                     : "没有可以显示的条目"
                 : "搜索后会显示视频封面、UP 主和时长"}
             </span>
@@ -583,7 +581,7 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                     <button
                       className="bili-result-main"
                       type="button"
-                      onClick={() => void openVideo(item, false)}
+                      onClick={() => void openVideo(item)}
                     >
                       <span className="bili-result-cover">
                         <CoverImage
@@ -607,9 +605,14 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                       className="bili-result-play"
                       type="button"
                       aria-label={`播放 ${item.title}`}
-                      onClick={() => void openVideo(item, true)}
+                      disabled={isLoadingVideo && selectedBvid === item.bvid}
+                      onClick={() => void openVideo(item)}
                     >
-                      <Icon name="play" />
+                      {isLoadingVideo && selectedBvid === item.bvid ? (
+                        <span className="bili-spinner" />
+                      ) : (
+                        <Icon name="play" />
+                      )}
                     </button>
                   </div>
                 ))}

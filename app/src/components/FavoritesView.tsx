@@ -298,9 +298,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     }
     setBusyBvid(media.bvid);
     try {
-      const track = await firstPartTrack(media);
-      await playQueue([track], 0);
-      onNotify(`正在播放《${track.title}》`);
+      await playFolderFrom(media.bvid);
     } catch (playError) {
       onNotify(errorMessage(playError, "无法播放这个收藏视频。"));
     } finally {
@@ -321,14 +319,15 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
 
   const playPart = async (part: VideoPart) => {
     if (!selectedVideo) return;
+    setBusyBvid(selectedVideo.bvid);
     setBusyPartCid(part.cid);
     try {
       const track = trackFromPart(selectedVideo, part);
-      await playQueue([track], 0);
-      onNotify(`正在播放《${track.title}》`);
+      await playFolderFrom(selectedVideo.bvid, track);
     } catch (playError) {
       onNotify(errorMessage(playError, "无法播放这个分 P。"));
     } finally {
+      setBusyBvid("");
       setBusyPartCid(null);
     }
   };
@@ -381,6 +380,32 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       }
     }
     return { tracks, failed };
+  };
+
+  const playFolderFrom = async (anchorBvid: string, preferredTrack?: PlayerTrack) => {
+    if (!selectedFolderId) throw new Error("请先打开一个收藏夹。");
+    const { tracks, failed } = await collectFolderTracks(selectedFolderId);
+    if (tracks.length === 0) {
+      throw new Error("这个收藏夹里没有可以播放的视频。");
+    }
+
+    const queueTracks = preferredTrack
+      ? tracks.map((track) =>
+          track.bilibili?.bvid === anchorBvid ? preferredTrack : track,
+        )
+      : tracks;
+    const startIndex = queueTracks.findIndex(
+      (track) => track.bilibili?.bvid === anchorBvid,
+    );
+    if (startIndex < 0) {
+      throw new Error("这首歌暂时无法加入收藏夹播放队列。");
+    }
+
+    await playQueue(queueTracks, startIndex);
+    const failedNote = failed > 0 ? `，${failed} 个视频读取失败已跳过` : "";
+    onNotify(
+      `正在播放《${queueTracks[startIndex].title}》 · 收藏夹 ${queueTracks.length} 首已加入队列${failedNote}`,
+    );
   };
 
   const importFolder = async (action: Exclude<BulkAction, null>) => {
@@ -527,7 +552,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         <div className="collection-detail-copy">
           <span>B站收藏夹</span>
           <h1>{selectedFolder?.title || "正在读取..."}</h1>
-          <p>整夹生成歌单时，每个视频默认取首 P；多 P 视频也可以进入详情单独选择。</p>
+          <p>
+            点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单时，每个视频默认取首 P。
+          </p>
           <small>
             {formatCount(mediaCount)} 首音乐 · {formatCount(selectedFolder?.playCount ?? 0)} 次播放
           </small>
@@ -676,7 +703,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 <button
                   className="fav-item-main"
                   type="button"
-                  onClick={() => void openMedia(media)}
+                  onClick={() => void playMedia(media)}
                 >
                   <span className="fav-item-cover-wrap">
                     <RemoteArtwork
@@ -694,7 +721,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                     <span>{media.artist || "B站视频"}</span>
                     <small>
                       {media.partCount > 1 ? `合集 ${media.partCount} P · ` : ""}
-                      {media.description || "点击查看视频分 P"}
+                      {media.description || "点击播放，整夹会加入队列"}
                     </small>
                   </span>
                 </button>
