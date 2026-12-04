@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
 import type { BiliAccount, BiliFavoriteFolder } from "../types";
@@ -43,9 +44,14 @@ export function PlaylistPickerDialog({
   const [favoritesError, setFavoritesError] = useState("");
   const [addingFolderId, setAddingFolderId] = useState<number | null>(null);
   const [folderGeneration, setFolderGeneration] = useState(0);
+  const [titleOverflowing, setTitleOverflowing] = useState(false);
+  const titleViewportRef = useRef<HTMLHeadingElement>(null);
+  const titleTrackRef = useRef<HTMLSpanElement>(null);
   const hasBilibiliTarget = Boolean(bilibiliVideo);
   const bilibiliBvid = bilibiliVideo?.bvid ?? "";
   const isLoggedIn = Boolean(account?.isLoggedIn);
+  const dialogTitle =
+    tracks.length === 1 ? tracks[0]?.title ?? "" : `${tracks.length} 首音乐`;
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +72,41 @@ export function PlaylistPickerDialog({
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const mainPanel = document.querySelector<HTMLElement>(".main-panel");
+    const bodyOverflow = document.body.style.overflow;
+    const mainOverflowY = mainPanel?.style.overflowY ?? "";
+    if (mainPanel) mainPanel.style.overflowY = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      if (mainPanel) mainPanel.style.overflowY = mainOverflowY;
+      document.body.style.overflow = bodyOverflow;
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setTitleOverflowing(false);
+      return;
+    }
+    const viewport = titleViewportRef.current;
+    const firstCopy = titleTrackRef.current?.firstElementChild as HTMLElement | null;
+    if (!viewport || !firstCopy) return;
+
+    const measure = () => {
+      setTitleOverflowing(firstCopy.scrollWidth > viewport.clientWidth + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [open, dialogTitle]);
 
   useEffect(() => {
     if (!open || tab !== "bilibili" || !bilibiliBvid) return;
@@ -147,7 +188,7 @@ export function PlaylistPickerDialog({
     onOpenAccount?.();
   };
 
-  return (
+  return createPortal(
     <div
       className="playlist-modal-backdrop"
       onMouseDown={(event) => {
@@ -161,13 +202,21 @@ export function PlaylistPickerDialog({
         aria-label={hasBilibiliTarget ? "保存音乐" : "加入歌单"}
       >
         <header className="playlist-modal-head">
-          <div>
-            <span>{hasBilibiliTarget ? "保存音乐" : "收藏到歌单"}</span>
-            <h2>{tracks.length === 1 ? tracks[0]?.title : `${tracks.length} 首音乐`}</h2>
-          </div>
-          <button type="button" aria-label="关闭" onClick={onClose}>
+          <button className="playlist-modal-close" type="button" aria-label="关闭" onClick={onClose}>
             <Icon name="close" />
           </button>
+          <div className="playlist-modal-title-wrap">
+            <span>{hasBilibiliTarget ? "保存音乐" : "收藏到歌单"}</span>
+            <h2 ref={titleViewportRef} className="playlist-modal-title">
+              <span
+                ref={titleTrackRef}
+                className={`playlist-modal-title-track${titleOverflowing ? " is-scrolling" : ""}`}
+              >
+                <span>{dialogTitle}</span>
+                {titleOverflowing ? <span aria-hidden="true">{dialogTitle}</span> : null}
+              </span>
+            </h2>
+          </div>
         </header>
 
         {hasBilibiliTarget ? (
@@ -325,6 +374,7 @@ export function PlaylistPickerDialog({
           </>
         )}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
