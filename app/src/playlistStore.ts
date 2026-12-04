@@ -29,6 +29,12 @@ export interface MusicPlaylist {
   updatedAt: number;
 }
 
+export function playlistCoverUrl(playlist: MusicPlaylist) {
+  if (playlist.coverUrl) return playlist.coverUrl;
+  const track = playlist.tracks.find((item) => item.sourceCoverUrl || item.coverUrl);
+  return track?.sourceCoverUrl || track?.coverUrl || null;
+}
+
 interface CreatePlaylistInput {
   title: string;
   description?: string;

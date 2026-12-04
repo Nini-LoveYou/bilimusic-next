@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { usePlayerStore } from "../playerStore";
 import {
+  playlistCoverUrl,
   playlistTrackToPlayerTrack,
   usePlaylistStore,
   type MusicPlaylist,
@@ -24,12 +25,6 @@ function formatDuration(seconds: number) {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
   }
   return `${minutes}:${String(rest).padStart(2, "0")}`;
-}
-
-function playlistCover(playlist: MusicPlaylist) {
-  if (playlist.coverUrl) return playlist.coverUrl;
-  const track = playlist.tracks.find((item) => item.sourceCoverUrl || item.coverUrl);
-  return track?.sourceCoverUrl || track?.coverUrl || null;
 }
 
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
@@ -131,7 +126,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </button>
           <RemoteArtwork
             className="collection-detail-cover"
-            src={playlistCover(selected)}
+            src={playlistCoverUrl(selected)}
             fallbackIcon="playlist"
             variant="card"
           />
@@ -282,7 +277,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           open={deleteOpen}
           eyebrow="危险操作"
           title="删除这个歌单？"
-          confirmLabel="确认删除"
+          confirmLabel="删除歌单"
           onClose={() => setDeleteOpen(false)}
           onConfirm={confirmDelete}
         >
@@ -336,7 +331,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             >
               <RemoteArtwork
                 className="collection-card-cover"
-                src={playlistCover(playlist)}
+                src={playlistCoverUrl(playlist)}
                 fallbackIcon="playlist"
                 variant="card"
               />

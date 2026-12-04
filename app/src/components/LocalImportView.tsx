@@ -320,7 +320,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
           open={deleteOpen}
           eyebrow="危险操作"
           title="删除这个本地文件夹？"
-          confirmLabel="确认删除"
+          confirmLabel="删除文件夹"
           onClose={() => setDeleteOpen(false)}
           onConfirm={() => {
             deleteFolder(selected.id);

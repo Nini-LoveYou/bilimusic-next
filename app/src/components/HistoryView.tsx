@@ -205,7 +205,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
         open={clearOpen}
         eyebrow="危险操作"
         title="清空播放历史？"
-        confirmLabel="确认清空"
+        confirmLabel="清空历史"
         onClose={() => setClearOpen(false)}
         onConfirm={() => {
           clearHistory();

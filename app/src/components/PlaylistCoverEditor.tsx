@@ -47,6 +47,13 @@ export function PlaylistCoverEditor({
   const activeCover = coverUrl ?? defaultCover;
   const isCustom = Boolean(coverUrl?.startsWith("data:image/"));
   const followsSongCover = !coverUrl || coverUrl === defaultCover;
+  const coverLabel = isCustom
+    ? "自定义封面"
+    : followsSongCover
+      ? preview
+        ? "跟随歌曲封面"
+        : "还没有封面"
+      : "已选择歌曲封面";
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -82,9 +89,7 @@ export function PlaylistCoverEditor({
           variant="thumb"
         />
         <div className="playlist-cover-copy">
-          <strong>
-            {isCustom ? "自定义封面" : followsSongCover ? "跟随歌曲封面" : "已选择歌曲封面"}
-          </strong>
+          <strong>{coverLabel}</strong>
           <span>从歌单歌曲中选择一张，或上传图片后裁剪成方形封面。</span>
           <div className="playlist-cover-actions">
             <button type="button" onClick={() => setPickerOpen((open) => !open)}>
@@ -150,7 +155,7 @@ export function PlaylistCoverEditor({
         ref={fileInputRef}
         className="playlist-cover-file"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
         onChange={handleFile}
       />
 

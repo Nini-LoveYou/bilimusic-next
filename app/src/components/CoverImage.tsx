@@ -19,6 +19,7 @@ const cachedKeyPattern = /\/(?:covers|art)\/([a-f0-9]{32})(?:\/[^/?#]+)?(?:[?#].
 function normalizeSource(src: string | null | undefined) {
   const value = src?.trim();
   if (!value) return "";
+  if (value.startsWith("data:")) return value;
   return value.startsWith("//") ? `https:${value}` : value;
 }
 
@@ -39,8 +40,12 @@ async function resolveCoverSource(src: string, variant: CoverVariant) {
 
 export function useCoverImage(src: string | null | undefined, variant: CoverVariant) {
   const normalized = normalizeSource(src);
-  const requestKey = normalized ? `${variant}:${normalized}` : "";
-  const [resolved, setResolved] = useState(() => resolvedCovers.get(requestKey) ?? "");
+  const requestKey =
+    normalized && !normalized.startsWith("data:") ? `${variant}:${normalized}` : "";
+  const [resolved, setResolved] = useState(() => {
+    if (normalized.startsWith("data:")) return normalized;
+    return resolvedCovers.get(requestKey) ?? "";
+  });
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -48,6 +53,11 @@ export function useCoverImage(src: string | null | undefined, variant: CoverVari
     setFailed(false);
     if (!normalized) {
       setResolved("");
+      return;
+    }
+
+    if (normalized.startsWith("data:")) {
+      setResolved(normalized);
       return;
     }
 

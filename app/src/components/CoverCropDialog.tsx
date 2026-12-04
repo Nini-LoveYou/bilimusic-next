@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 
 const VIEWPORT_SIZE = 280;
-const OUTPUT_SIZE = 512;
+const OUTPUT_SIZE = 384;
 
 interface CoverCropDialogProps {
   source: string;
@@ -161,21 +161,25 @@ export function CoverCropDialog({
       onNotify("无法生成裁剪后的封面。");
       return;
     }
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(
-      image,
-      sourceX,
-      sourceY,
-      cropSize,
-      cropSize,
-      0,
-      0,
-      OUTPUT_SIZE,
-      OUTPUT_SIZE,
-    );
-    const cropped = canvas.toDataURL("image/webp", 0.92);
-    onConfirm(cropped.startsWith("data:image/webp") ? cropped : canvas.toDataURL("image/png"));
+    try {
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        cropSize,
+        cropSize,
+        0,
+        0,
+        OUTPUT_SIZE,
+        OUTPUT_SIZE,
+      );
+      const cropped = canvas.toDataURL("image/webp", 0.9);
+      onConfirm(cropped.startsWith("data:image/webp") ? cropped : canvas.toDataURL("image/png"));
+    } catch {
+      onNotify("无法生成裁剪后的封面。");
+    }
   };
 
   return (
@@ -202,11 +206,17 @@ export function CoverCropDialog({
         </header>
 
         <div
-          className={`cover-crop-viewport${dragging ? " is-dragging" : ""}`}
+          className={`cover-crop-viewport${image ? " is-ready" : ""}${
+            dragging ? " is-dragging" : ""
+          }`}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onLostPointerCapture={() => {
+            dragRef.current = null;
+            setDragging(false);
+          }}
         >
           {image && metrics ? (
             <img
@@ -224,7 +234,7 @@ export function CoverCropDialog({
               {failed ? "图片读取失败，请换一张试试。" : "正在读取图片..."}
             </span>
           )}
-          <span className="cover-crop-grid" aria-hidden="true" />
+          {image ? <span className="cover-crop-grid" aria-hidden="true" /> : null}
         </div>
 
         <label className="cover-crop-zoom">

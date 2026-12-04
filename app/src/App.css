@@ -3446,12 +3446,12 @@
       background: rgba(205, 92, 86, .24);
     }
 
-    .playlist-confirm-modal { width: min(420px, calc(100vw - 32px)); }
     .playlist-confirm-copy {
       margin-top: 17px;
       color: var(--muted);
       font-size: 12.5px;
       line-height: 1.75;
+      overflow-wrap: anywhere;
     }
     .playlist-confirm-copy p { margin: 0; }
     .playlist-confirm-copy strong { color: var(--ink); font-weight: 650; }
@@ -3582,6 +3582,7 @@
     .cover-crop-modal { width: min(430px, calc(100vw - 32px)); }
     .cover-crop-viewport {
       position: relative;
+      box-sizing: content-box;
       width: 280px;
       height: 280px;
       margin: 17px auto 14px;
@@ -3589,9 +3590,10 @@
       border: 1px solid var(--line);
       border-radius: 20px;
       background: #09090a;
-      cursor: grab;
+      cursor: default;
       touch-action: none;
     }
+    .cover-crop-viewport.is-ready { cursor: grab; }
     .cover-crop-viewport.is-dragging { cursor: grabbing; }
     .cover-crop-viewport img {
       position: absolute;
@@ -4071,7 +4073,7 @@
 
     .toast {
       position: fixed;
-      z-index: 30;
+      z-index: 90;
       left: 50%;
       bottom: 126px;
       max-width: min(440px, calc(100vw - 30px));

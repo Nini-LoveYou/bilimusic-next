@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { PlayerTrack } from "../playerStore";
-import { usePlaylistStore } from "../playlistStore";
+import { playlistCoverUrl, usePlaylistStore } from "../playlistStore";
 import type { BiliAccount, BiliFavoriteFolder } from "../types";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
@@ -133,10 +133,11 @@ export function PlaylistPickerDialog({
   const createAndAdd = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!title.trim()) return;
+    const firstCover = tracks.find((track) => track.sourceCoverUrl || track.coverUrl);
     const playlist = createPlaylist({
       title,
       description,
-      coverUrl: tracks[0]?.sourceCoverUrl ?? tracks[0]?.coverUrl ?? null,
+      coverUrl: firstCover?.sourceCoverUrl ?? firstCover?.coverUrl ?? null,
     });
     addTracks(playlist.id, tracks);
     onNotify(`已新建歌单「${playlist.title}」并加入 ${tracks.length} 首音乐`);
@@ -227,7 +228,7 @@ export function PlaylistPickerDialog({
                     onClick={() => addToPlaylist(playlist.id)}
                   >
                     <RemoteArtwork
-                      src={playlist.coverUrl}
+                      src={playlistCoverUrl(playlist)}
                       fallbackIcon="playlist"
                       variant="thumb"
                     />
