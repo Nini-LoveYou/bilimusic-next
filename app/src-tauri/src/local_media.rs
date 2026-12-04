@@ -506,6 +506,102 @@ pub async fn register_local_folder(
     .map_err(|error| error.to_string())?
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadedTrack {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub cover_url: Option<String>,
+    pub duration_seconds: f64,
+    pub stream_url: String,
+    pub path: String,
+    pub source: String,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub modified_at: u64,
+}
+
+#[tauri::command]
+pub async fn list_downloaded_tracks(
+    app: tauri::AppHandle,
+    media: tauri::State<'_, LocalMedia>,
+) -> Result<Vec<DownloadedTrack>, String> {
+    let directory = downloads::download_directory(&app)?;
+    let media = media.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = std::fs::read_dir(&directory)
+            .map_err(|error| format!("无法读取下载文件夹：{error}"))?;
+        let mut files = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() || !is_audio(&path) {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .and_then(|value| value.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            files.push((path, modified));
+        }
+        files.sort_by(|left, right| right.1.cmp(&left.1));
+        files.truncate(2000);
+
+        let mut tracks = Vec::new();
+        for (path, modified) in files {
+            let Some(metadata) = read_metadata(&path) else {
+                continue;
+            };
+            let TrackMetadata {
+                title,
+                artist,
+                album,
+                duration_seconds,
+                cover,
+            } = metadata;
+            let file_metadata = std::fs::metadata(&path).ok();
+            let file_name = path
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("下载音乐")
+                .to_owned();
+            let modified_at = modified
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|value| value.as_millis() as u64)
+                .unwrap_or(0);
+            tracks.push(DownloadedTrack {
+                id: format!(
+                    "download:{:x}",
+                    md5::compute(path.to_string_lossy().as_bytes())
+                ),
+                title: if title.trim().is_empty() {
+                    file_name.clone()
+                } else {
+                    title
+                },
+                artist: if artist.trim().is_empty() {
+                    "未知艺人".into()
+                } else {
+                    artist
+                },
+                album,
+                cover_url: cover.map(|cover| media.register_artwork(cover.data, cover.mime_type)),
+                duration_seconds,
+                stream_url: media.register(path.clone()),
+                path: path.to_string_lossy().into_owned(),
+                source: "local".into(),
+                file_name,
+                size_bytes: file_metadata.map(|value| value.len()).unwrap_or(0),
+                modified_at,
+            });
+        }
+        Ok(tracks)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalDownload {

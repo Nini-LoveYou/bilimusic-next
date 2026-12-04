@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
+import { DownloadsView } from "./components/DownloadsView";
 import { FavoritesView } from "./components/FavoritesView";
 import { HomeView } from "./components/HomeView";
 import { HistoryView } from "./components/HistoryView";
@@ -123,7 +124,14 @@ function App() {
 
   const changeRail = (rail: RailKey) => {
     setActiveRail(rail);
-    if (rail === "favorites" || rail === "playlists" || rail === "history") return;
+    if (
+      rail === "favorites" ||
+      rail === "playlists" ||
+      rail === "history" ||
+      rail === "downloads"
+    ) {
+      return;
+    }
     const labels: Record<RailKey, string> = {
       "now-playing": "当前播放",
       playlists: "歌单",
@@ -200,6 +208,8 @@ function App() {
               />
             ) : activeRail === "history" ? (
               <HistoryView onNotify={showToast} />
+            ) : activeRail === "downloads" ? (
+              <DownloadsView onNotify={showToast} />
             ) : activeSource === "home" ? (
               <HomeView
                 liked={liked}

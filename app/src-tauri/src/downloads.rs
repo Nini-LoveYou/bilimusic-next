@@ -97,6 +97,13 @@ pub fn unique_download_path(directory: &Path, stem: &str, extension: &str) -> Pa
     directory.join(format!("{stem}-{}.{extension}", uuid::Uuid::new_v4()))
 }
 
+#[tauri::command]
+pub fn open_download_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let directory = download_directory(&app)?;
+    tauri_plugin_opener::open_path(directory, None::<&str>)
+        .map_err(|error| format!("无法打开下载文件夹：{error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::sanitize_file_stem;

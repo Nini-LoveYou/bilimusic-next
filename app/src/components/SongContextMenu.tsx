@@ -80,6 +80,8 @@ interface PickerState {
 interface DownloadResult {
   fileName: string;
   qualityLabel?: string;
+  format?: string;
+  coverEmbedded?: boolean;
 }
 
 const SongContext = createContext<SongContextValue | null>(null);
@@ -296,6 +298,12 @@ export function SongContextMenuProvider({
           qualityId: savedBilibiliQuality(),
           title: track.title,
           artist: track.artist,
+          coverUrl: track.sourceCoverUrl?.startsWith("https://")
+            ? track.sourceCoverUrl
+            : track.coverUrl?.startsWith("https://")
+              ? track.coverUrl
+              : null,
+          album: track.album,
         });
       } else {
         if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
@@ -306,7 +314,9 @@ export function SongContextMenuProvider({
         });
       }
       onNotify(
-        `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”`,
+        `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”${
+          result.format ? `（${result.format}）` : ""
+        }${result.coverEmbedded === false ? "，封面未写入" : ""}`,
       );
     }, "下载歌曲失败。");
   };

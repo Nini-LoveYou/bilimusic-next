@@ -1,4 +1,4 @@
-use crate::{downloads, local_media::LocalMedia};
+use crate::{audio_convert, downloads, local_media::LocalMedia};
 use futures_util::{StreamExt, future::join_all};
 use reqwest::{
     Client, Url,
@@ -781,6 +781,8 @@ pub struct BiliPlayback {
 pub struct BiliDownload {
     pub file_name: String,
     pub quality_label: String,
+    pub format: String,
+    pub cover_embedded: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -985,11 +987,18 @@ pub async fn download_bilibili_audio(
     quality_id: Option<u32>,
     title: String,
     artist: String,
+    cover_url: Option<String>,
+    album: Option<String>,
 ) -> Result<BiliDownload, String> {
     let source = client
         .audio_source(&bvid, cid, quality_id.unwrap_or(0))
         .await?;
-    let extension = audio_download_extension(source.lossless, &source.mime_type);
+    let source_extension = audio_download_extension(source.lossless, &source.mime_type);
+    let output_extension = if source_extension == "flac" {
+        "flac"
+    } else {
+        "mp3"
+    };
     let title = title.trim();
     let artist = artist.trim();
     let requested_name = if title.is_empty() {
@@ -1001,35 +1010,176 @@ pub async fn download_bilibili_audio(
     };
     let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
     let directory = downloads::download_directory(&app)?;
-    let target = downloads::unique_download_path(&directory, &stem, extension);
-    let temporary = target.with_extension(format!("{extension}.part"));
+    let target = downloads::unique_download_path(&directory, &stem, output_extension);
+    let temporary_source = target.with_extension(format!("source.{source_extension}"));
+    let temporary_output = target.with_extension(format!("tmp.{output_extension}"));
 
-    let mut last_error = String::new();
-    for url in &source.urls {
-        let _ = tokio::fs::remove_file(&temporary).await;
-        match download_audio_url(&client.client, url, &temporary).await {
-            Ok(()) => {
-                tokio::fs::rename(&temporary, &target)
-                    .await
-                    .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
-                return Ok(BiliDownload {
-                    file_name: target
-                        .file_name()
-                        .and_then(|value| value.to_str())
-                        .unwrap_or(&bvid)
-                        .to_owned(),
-                    quality_label: source.quality_label,
-                });
+    let result = async {
+        let mut last_error = String::new();
+        let mut downloaded = false;
+        for url in &source.urls {
+            let _ = tokio::fs::remove_file(&temporary_source).await;
+            match download_audio_url(&client.client, url, &temporary_source).await {
+                Ok(()) => {
+                    downloaded = true;
+                    last_error.clear();
+                    break;
+                }
+                Err(error) => last_error = error,
             }
-            Err(error) => last_error = error,
         }
+        if !downloaded {
+            return Err(if last_error.is_empty() {
+                "B站没有返回可下载的音频流。".into()
+            } else {
+                format!("下载 B站音频失败：{last_error}")
+            });
+        }
+
+        let mut cover_url = cover_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+        if cover_url.is_none()
+            && let Ok(video) = client.video_parts(&bvid).await
+            && !video.source_cover_url.is_empty()
+        {
+            cover_url = Some(video.source_cover_url);
+        }
+        let cover = match cover_url.as_deref() {
+            Some(url) => download_cover_url(&client.client, url)
+                .await
+                .ok()
+                .and_then(|data| audio_convert::square_cover_jpeg(&data).ok()),
+            None => None,
+        };
+
+        let (format, quality_label) = if source_extension == "flac" {
+            ("FLAC".to_string(), "FLAC 无损".to_string())
+        } else {
+            (
+                "MP3".to_string(),
+                format!("MP3 {}K", audio_convert::MP3_BITRATE_KBPS),
+            )
+        };
+
+        let cover_embedded = if source_extension == "flac" {
+            let embedded = write_download_tags(
+                &temporary_source,
+                title,
+                artist,
+                album.as_deref(),
+                cover.as_deref(),
+            );
+            tokio::fs::rename(&temporary_source, &target)
+                .await
+                .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+            embedded
+        } else {
+            let input = temporary_source.clone();
+            let output = temporary_output.clone();
+            let title = title.to_owned();
+            let artist = artist.to_owned();
+            let album = album.clone();
+            let cover = cover.clone();
+            let embedded = tauri::async_runtime::spawn_blocking(move || {
+                audio_convert::transcode_to_mp3(&input, &output)?;
+                Ok::<bool, String>(write_download_tags(
+                    &output,
+                    &title,
+                    &artist,
+                    album.as_deref(),
+                    cover.as_deref(),
+                ))
+            })
+            .await
+            .map_err(|error| format!("MP3 转码任务失败：{error}"))??;
+            tokio::fs::rename(&temporary_output, &target)
+                .await
+                .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+            let _ = tokio::fs::remove_file(&temporary_source).await;
+            embedded
+        };
+
+        Ok(BiliDownload {
+            file_name: target
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or(&bvid)
+                .to_owned(),
+            quality_label,
+            format,
+            cover_embedded,
+        })
     }
-    let _ = tokio::fs::remove_file(&temporary).await;
-    Err(if last_error.is_empty() {
-        "B站没有返回可下载的音频流。".into()
-    } else {
-        format!("下载 B站音频失败：{last_error}")
+    .await;
+
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&temporary_source).await;
+        let _ = tokio::fs::remove_file(&temporary_output).await;
+    }
+    result
+}
+
+fn write_download_tags(
+    path: &Path,
+    title: &str,
+    artist: &str,
+    album: Option<&str>,
+    cover: Option<&[u8]>,
+) -> bool {
+    audio_convert::write_audio_tags(path, title, artist, album, cover).unwrap_or_else(|error| {
+        eprintln!("写入下载歌曲标签失败：{error}");
+        false
     })
+}
+
+async fn download_cover_url(client: &Client, url: &str) -> Result<Vec<u8>, String> {
+    let parsed = Url::parse(url).map_err(|_| "封面地址无效。".to_string())?;
+    if parsed.scheme() != "https" {
+        return Err("封面地址必须使用 HTTPS。".into());
+    }
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "封面地址缺少主机名。".to_string())?;
+    if !is_allowed_cover_host(host) {
+        return Err("封面地址不在 B站图片域名内。".into());
+    }
+    let response = client
+        .get(parsed)
+        .header(REFERER, WEB_BASE)
+        .header(ORIGIN, "https://www.bilibili.com")
+        .header(ACCEPT, "image/jpeg,image/png,image/webp,image/*;q=0.8")
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|error| format!("下载封面失败：{error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("下载封面失败：HTTP {}", response.status()));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > 20 * 1024 * 1024)
+    {
+        return Err("封面图片超过 20 MB 限制。".into());
+    }
+    let data = response
+        .bytes()
+        .await
+        .map_err(|error| format!("读取封面失败：{error}"))?;
+    if data.is_empty() || data.len() > 20 * 1024 * 1024 {
+        return Err("封面图片为空或超过 20 MB 限制。".into());
+    }
+    Ok(data.to_vec())
+}
+
+fn is_allowed_cover_host(host: &str) -> bool {
+    const ALLOWED_SUFFIXES: &[&str] =
+        &["hdslb.com", "bilibili.com", "biliimg.com", "bilivideo.com"];
+    ALLOWED_SUFFIXES
+        .iter()
+        .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
 }
 
 async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> Result<(), String> {
@@ -1932,9 +2082,10 @@ mod tests {
     use super::{
         BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderInfo,
         FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo,
-        audio_download_extension, audio_options, clean_html, favorite_order, is_editorial_title,
-        is_music_search_result, normalize_search_text, parse_duration, quality_label, query_terms,
-        rerank_music_results, select_audio, valid_bvid,
+        audio_download_extension, audio_options, clean_html, download_audio_url,
+        download_cover_url, favorite_order, is_editorial_title, is_music_search_result,
+        normalize_search_text, parse_duration, quality_label, query_terms, rerank_music_results,
+        select_audio, valid_bvid,
     };
     use reqwest::{Url, cookie::CookieStore};
     use std::{fs, path::PathBuf};
@@ -2297,6 +2448,61 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), reqwest::StatusCode::PARTIAL_CONTENT);
         assert_eq!(response.bytes().await.unwrap().len(), 1024);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live Bilibili network access"]
+    async fn live_download_source_and_transcode_to_mp3() {
+        let client = test_client();
+        let search = client.search("夜曲 周杰伦", 1, true).await.unwrap();
+        let item = search.items.first().expect("search result");
+        let video = client.video_parts(&item.bvid).await.unwrap();
+        let part = video.parts.first().expect("playable part");
+        let cover = if video.source_cover_url.is_empty() {
+            None
+        } else {
+            Some(
+                crate::audio_convert::square_cover_jpeg(
+                    &download_cover_url(&client.client, &video.source_cover_url)
+                        .await
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+        };
+        let audio = client.audio_source(&video.bvid, part.cid, 0).await.unwrap();
+        let extension = audio_download_extension(audio.lossless, &audio.mime_type);
+        let directory = std::env::temp_dir().join(format!(
+            "bilimusic-next-live-download-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let source = directory.join(format!("source.{extension}"));
+        let mut downloaded = false;
+        for url in &audio.urls {
+            if download_audio_url(&client.client, url, &source)
+                .await
+                .is_ok()
+            {
+                downloaded = true;
+                break;
+            }
+        }
+        assert!(downloaded);
+        if extension == "m4a" {
+            let mp3 = directory.join("source.mp3");
+            crate::audio_convert::transcode_to_mp3(&source, &mp3).unwrap();
+            assert!(fs::metadata(&mp3).unwrap().len() > 8_000);
+            crate::audio_convert::write_audio_tags(
+                &mp3,
+                &video.title,
+                &video.artist,
+                Some("B站音乐"),
+                cover.as_deref(),
+            )
+            .unwrap();
+        }
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]

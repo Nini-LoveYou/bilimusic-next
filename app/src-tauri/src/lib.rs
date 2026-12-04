@@ -1,3 +1,4 @@
+mod audio_convert;
 mod bilibili;
 mod downloads;
 mod local_media;
@@ -45,6 +46,8 @@ pub fn run() {
             local_media::resolve_cached_cover,
             local_media::update_local_track_metadata,
             local_media::download_local_track,
+            local_media::list_downloaded_tracks,
+            downloads::open_download_folder,
             bilibili::search_bilibili,
             bilibili::get_bilibili_login_qr,
             bilibili::poll_bilibili_login,
