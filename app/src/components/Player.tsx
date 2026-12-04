@@ -127,7 +127,7 @@ export function Player({
               onAddToPlaylist();
             }}
           >
-            <Icon name="playlist" />
+            <Icon name="playlist-plus" />
           </button>
         </div>
       </div>

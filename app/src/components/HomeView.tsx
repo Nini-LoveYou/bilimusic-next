@@ -165,7 +165,7 @@ export function HomeView({
                 title="加入歌单"
                 onClick={onAddToPlaylist}
               >
-                <Icon name="playlist" />
+                <Icon name="playlist-plus" />
               </button>
             </div>
           </div>

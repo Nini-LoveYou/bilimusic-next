@@ -55,6 +55,7 @@ export type IconName =
   | "import"
   | "disc"
   | "playlist"
+  | "playlist-plus"
   | "heart"
   | "bookmark"
   | "grip"

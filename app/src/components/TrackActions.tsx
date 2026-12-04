@@ -122,7 +122,7 @@ export function TrackActions({
             void openPicker();
           }}
         >
-          {resolving ? <span className="bili-spinner" /> : <Icon name="playlist" />}
+          {resolving ? <span className="bili-spinner" /> : <Icon name="playlist-plus" />}
         </button>
         {showLike ? (
           <button
