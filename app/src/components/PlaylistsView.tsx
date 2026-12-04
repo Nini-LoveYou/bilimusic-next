@@ -37,7 +37,7 @@ import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
-import { useSongContextMenu } from "./SongContextMenu";
+import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
 interface PlaylistsViewProps {
@@ -84,9 +84,11 @@ function PlaylistArtwork({
 function SortablePlaylistCard({
   playlist,
   onToggleHidden,
+  onContextMenu,
 }: {
   playlist: MusicPlaylist;
   onToggleHidden: (playlist: MusicPlaylist) => void;
+  onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const {
     attributes,
@@ -108,6 +110,7 @@ function SortablePlaylistCard({
       className={`collection-card manage-card${hidden ? " is-hidden" : ""}${
         isDragging ? " is-dragging" : ""
       }`}
+      onContextMenu={onContextMenu}
     >
       {isLikedPlaylist(playlist) ? (
         <button
@@ -219,6 +222,7 @@ function SortablePlaylistTrackRow({
 
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const { openSongMenu } = useSongContextMenu();
+  const { openPlaylistMenu } = usePlaylistContextMenu();
   const playlists = usePlaylistStore((state) => state.playlists);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const updatePlaylist = usePlaylistStore((state) => state.updatePlaylist);
@@ -235,11 +239,11 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<MusicPlaylist | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
   const [renameDescription, setRenameDescription] = useState("");
   const [renameCover, setRenameCover] = useState<string | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MusicPlaylist | null>(null);
   const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
   const visiblePlaylists = useMemo(
     () => playlists.filter((playlist) => !playlist.hidden),
@@ -287,32 +291,58 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     onNotify(`已新建歌单「${playlist.title}」`);
   };
 
-  const openRename = () => {
-    if (!selected || isLikedPlaylist(selected)) return;
-    setRenameTitle(selected.title);
-    setRenameDescription(selected.description);
-    setRenameCover(selected.coverUrl);
-    setRenameOpen(true);
+  const openPlaylistView = (playlist: MusicPlaylist) => {
+    setManagingTracks(false);
+    setSelectedId(playlist.id);
+  };
+
+  const openRename = (playlist: MusicPlaylist) => {
+    if (isLikedPlaylist(playlist)) return;
+    setRenameTitle(playlist.title);
+    setRenameDescription(playlist.description);
+    setRenameCover(playlist.coverUrl);
+    setRenameTarget(playlist);
   };
 
   const submitRename = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selected || isLikedPlaylist(selected) || !renameTitle.trim()) return;
-    updatePlaylist(selected.id, {
+    if (!renameTarget || isLikedPlaylist(renameTarget) || !renameTitle.trim()) return;
+    updatePlaylist(renameTarget.id, {
       title: renameTitle,
       description: renameDescription,
       coverUrl: renameCover,
     });
-    setRenameOpen(false);
+    setRenameTarget(null);
     onNotify("歌单信息已更新");
   };
 
+  const requestDelete = (playlist: MusicPlaylist) => {
+    if (isLikedPlaylist(playlist)) return;
+    setDeleteTarget(playlist);
+  };
+
   const confirmDelete = () => {
-    if (!selected || isLikedPlaylist(selected)) return;
-    deletePlaylist(selected.id);
-    setSelectedId(null);
-    setDeleteOpen(false);
-    onNotify("歌单已删除");
+    if (!deleteTarget || isLikedPlaylist(deleteTarget)) return;
+    const title = deleteTarget.title;
+    if (selectedId === deleteTarget.id) setSelectedId(null);
+    deletePlaylist(deleteTarget.id);
+    setDeleteTarget(null);
+    onNotify(`已删除歌单「${title}」`);
+  };
+
+  const openPlaylistCardMenu = (
+    event: ReactMouseEvent<HTMLElement>,
+    playlist: MusicPlaylist,
+  ) => {
+    const liked = isLikedPlaylist(playlist);
+    openPlaylistMenu(event, {
+      title: playlist.title,
+      meta: `${playlist.tracks.length} 首音乐 · ${liked ? "系统歌单" : "我的歌单"}`,
+      system: liked,
+      onOpen: () => openPlaylistView(playlist),
+      onEdit: liked ? undefined : () => openRename(playlist),
+      onDelete: liked ? undefined : () => requestDelete(playlist),
+    });
   };
 
   const playPlaylist = async (playlist: MusicPlaylist, startIndex = 0) => {
@@ -381,7 +411,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             onClick={() => {
               setSelectedId(null);
               setManagingTracks(false);
-              setDeleteOpen(false);
+              setDeleteTarget(null);
             }}
           >
             <Icon name="arrow" />
@@ -407,7 +437,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     <button
                       className="collection-danger"
                       type="button"
-                      onClick={() => setDeleteOpen(true)}
+                      onClick={() => requestDelete(selected)}
                     >
                       删除歌单
                     </button>
@@ -435,7 +465,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     <button
                       className="collection-secondary"
                       type="button"
-                      onClick={openRename}
+                      onClick={() => openRename(selected)}
                     >
                       编辑信息
                     </button>
@@ -551,10 +581,10 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </div>
         )}
 
-        {renameOpen && !liked ? (
+        {renameTarget && !isLikedPlaylist(renameTarget) ? (
           <ModalOverlay
             className="playlist-modal-backdrop"
-            onClose={() => setRenameOpen(false)}
+            onClose={() => setRenameTarget(null)}
           >
             <form className="playlist-modal playlist-info-form" onSubmit={submitRename}>
               <header className="playlist-modal-head">
@@ -566,7 +596,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   className="playlist-modal-close"
                   type="button"
                   aria-label="关闭"
-                  onClick={() => setRenameOpen(false)}
+                  onClick={() => setRenameTarget(null)}
                 >
                   <Icon name="close" />
                 </button>
@@ -590,12 +620,12 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               </label>
               <PlaylistCoverEditor
                 coverUrl={renameCover}
-                tracks={selected.tracks}
+                tracks={renameTarget.tracks}
                 onChange={setRenameCover}
                 onNotify={onNotify}
               />
               <div className="playlist-create-actions">
-                <button type="button" onClick={() => setRenameOpen(false)}>
+                <button type="button" onClick={() => setRenameTarget(null)}>
                   取消
                 </button>
                 <button className="is-primary" type="submit" disabled={!renameTitle.trim()}>
@@ -607,16 +637,16 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         ) : null}
 
         <ConfirmDialog
-          open={deleteOpen && !liked}
+          open={deleteTarget !== null && !isLikedPlaylist(deleteTarget)}
           eyebrow="危险操作"
           title="删除这个歌单？"
           confirmLabel="删除歌单"
-          onClose={() => setDeleteOpen(false)}
+          onClose={() => setDeleteTarget(null)}
           onConfirm={confirmDelete}
         >
           <p>
-            「{selected.title}」将从我的歌单中移除，歌单内的{" "}
-            {selected.tracks.length} 首音乐不会被删除。此操作无法撤销。
+            「{deleteTarget?.title}」将从我的歌单中移除，歌单内的{" "}
+            {deleteTarget?.tracks.length ?? 0} 首音乐不会被删除。此操作无法撤销。
           </p>
         </ConfirmDialog>
       </div>
@@ -681,6 +711,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   key={playlist.id}
                   playlist={playlist}
                   onToggleHidden={toggleHidden}
+                  onContextMenu={(event) => openPlaylistCardMenu(event, playlist)}
                 />
               ))}
             </div>
@@ -712,10 +743,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               className="collection-card"
               type="button"
               key={playlist.id}
-              onClick={() => {
-                setManagingTracks(false);
-                setSelectedId(playlist.id);
-              }}
+              onClick={() => openPlaylistView(playlist)}
+              onContextMenu={(event) => openPlaylistCardMenu(event, playlist)}
             >
               <PlaylistArtwork playlist={playlist} className="collection-card-cover" />
               <span className="collection-card-copy">

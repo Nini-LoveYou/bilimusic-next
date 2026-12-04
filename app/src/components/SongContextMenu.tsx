@@ -41,12 +41,29 @@ export interface SongMenuTarget {
   allowDownload?: boolean;
 }
 
-interface SongContextValue {
-  openSongMenu: (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => void;
+export interface PlaylistMenuTarget {
+  title: string;
+  meta: string;
+  system?: boolean;
+  onOpen: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
+interface SongContextValue {
+  openSongMenu: (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => void;
+  openPlaylistMenu: (
+    event: ReactMouseEvent<HTMLElement>,
+    target: PlaylistMenuTarget,
+  ) => void;
+}
+
+type ContextMenuTarget =
+  | { kind: "song"; target: SongMenuTarget }
+  | { kind: "playlist"; target: PlaylistMenuTarget };
+
 interface MenuState {
-  target: SongMenuTarget;
+  target: ContextMenuTarget;
   x: number;
   y: number;
 }
@@ -96,8 +113,12 @@ export function SongContextMenuProvider({
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
-  const openSongMenu = useCallback(
-    (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => {
+  const openContextMenu = useCallback(
+    (
+      event: ReactMouseEvent<HTMLElement>,
+      target: ContextMenuTarget,
+      estimatedHeight: number,
+    ) => {
       event.preventDefault();
       event.stopPropagation();
       const viewportWidth = window.innerWidth;
@@ -110,12 +131,32 @@ export function SongContextMenuProvider({
         ),
         y: Math.max(
           8,
-          Math.min(event.clientY + 2, viewportHeight - MENU_ESTIMATED_HEIGHT),
+          Math.min(event.clientY + 2, viewportHeight - estimatedHeight),
         ),
       });
     },
     [],
   );
+
+  const openSongMenu = useCallback(
+    (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => {
+      openContextMenu(event, { kind: "song", target }, MENU_ESTIMATED_HEIGHT);
+    },
+    [openContextMenu],
+  );
+
+  const openPlaylistMenu = useCallback(
+    (event: ReactMouseEvent<HTMLElement>, target: PlaylistMenuTarget) => {
+      openContextMenu(event, { kind: "playlist", target }, 250);
+    },
+    [openContextMenu],
+  );
+
+  useEffect(() => {
+    const suppressNativeMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("contextmenu", suppressNativeMenu);
+    return () => document.removeEventListener("contextmenu", suppressNativeMenu);
+  }, []);
 
   useEffect(() => {
     if (!menu) return;
@@ -289,9 +330,30 @@ export function SongContextMenuProvider({
     }, "删除歌曲失败。");
   };
 
-  const contextValue = useMemo(() => ({ openSongMenu }), [openSongMenu]);
-  const hasMove = menu ? menu.target.move !== null : false;
-  const hasDelete = Boolean(menu?.target.delete);
+  const openPlaylist = (target: PlaylistMenuTarget) => {
+    closeMenu();
+    target.onOpen();
+  };
+
+  const editPlaylist = (target: PlaylistMenuTarget) => {
+    closeMenu();
+    target.onEdit?.();
+  };
+
+  const deletePlaylist = (target: PlaylistMenuTarget) => {
+    closeMenu();
+    target.onDelete?.();
+  };
+
+  const contextValue = useMemo(
+    () => ({ openSongMenu, openPlaylistMenu }),
+    [openSongMenu, openPlaylistMenu],
+  );
+  const songTarget = menu?.target.kind === "song" ? menu.target.target : null;
+  const playlistTarget =
+    menu?.target.kind === "playlist" ? menu.target.target : null;
+  const hasMove = songTarget ? songTarget.move !== null : false;
+  const hasDelete = Boolean(songTarget?.delete);
 
   return (
     <SongContext.Provider value={contextValue}>
@@ -311,90 +373,162 @@ export function SongContextMenuProvider({
                 ref={menuRef}
                 className="song-context-menu"
                 role="menu"
-                aria-label={`${menu.target.track.title}的操作`}
+                aria-label={
+                  songTarget
+                    ? `${songTarget.track.title}的操作`
+                    : `${playlistTarget?.title ?? "歌单"}的操作`
+                }
                 style={{ left: menu.x, top: menu.y }}
                 onMouseDown={(event) => event.stopPropagation()}
                 onContextMenu={(event) => event.preventDefault()}
                 onKeyDown={handleMenuKeys}
               >
-                <header className="song-context-head">
-                  <span className="song-context-source-icon" aria-hidden="true">
-                    <Icon
-                      name={menu.target.track.source === "local" ? "import" : "search-play"}
-                    />
-                  </span>
-                  <span className="song-context-title">
-                    <strong>{menu.target.track.title}</strong>
-                    <span>
-                      {menu.target.track.artist || "未知艺人"} ·{" "}
-                      {menu.target.track.source === "local" ? "本地音乐" : "B站音乐"}
-                    </span>
-                  </span>
-                </header>
-
-                <div className="song-context-group">
-                  <button type="button" role="menuitem" onClick={() => playTrack(menu.target)}>
-                    <Icon name="play" />
-                    <span>播放</span>
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => playNext(menu.target)}>
-                    <Icon name="next" />
-                    <span>下一首播放</span>
-                  </button>
-                </div>
-
-                <div className="song-context-separator" />
-
-                <div className="song-context-group">
-                  {hasMove ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => openMovePicker(menu.target)}
-                    >
-                      <Icon name="playlist-plus" />
-                      <span>
-                        {menu.target.move?.label ??
-                          (menu.target.move?.sourcePlaylistId
-                            ? "移动到其他歌单"
-                            : "加入歌单")}
-                      </span>
-                    </button>
-                  ) : null}
-                  {menu.target.allowDownload !== false ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => downloadTrack(menu.target)}
-                    >
-                      <Icon name="download" />
-                      <span>下载歌曲</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => editTrack(menu.target)}
-                  >
-                    <Icon name="edit" />
-                    <span>编辑歌曲信息</span>
-                  </button>
-                </div>
-
-                {hasDelete ? (
+                {songTarget ? (
                   <>
-                    <div className="song-context-separator" />
+                    <header className="song-context-head">
+                      <span className="song-context-source-icon" aria-hidden="true">
+                        <Icon
+                          name={
+                            songTarget.track.source === "local"
+                              ? "import"
+                              : "search-play"
+                          }
+                        />
+                      </span>
+                      <span className="song-context-title">
+                        <strong>{songTarget.track.title}</strong>
+                        <span>
+                          {songTarget.track.artist || "未知艺人"} ·{" "}
+                          {songTarget.track.source === "local"
+                            ? "本地音乐"
+                            : "B站音乐"}
+                        </span>
+                      </span>
+                    </header>
+
                     <div className="song-context-group">
                       <button
-                        className="is-danger"
                         type="button"
                         role="menuitem"
-                        onClick={() => deleteTrack(menu.target)}
+                        onClick={() => playTrack(songTarget)}
                       >
-                        <Icon name="trash" />
-                        <span>{menu.target.delete?.label ?? "删除"}</span>
+                        <Icon name="play" />
+                        <span>播放</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => playNext(songTarget)}
+                      >
+                        <Icon name="next" />
+                        <span>下一首播放</span>
                       </button>
                     </div>
+
+                    <div className="song-context-separator" />
+
+                    <div className="song-context-group">
+                      {hasMove ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openMovePicker(songTarget)}
+                        >
+                          <Icon name="playlist-plus" />
+                          <span>
+                            {songTarget.move?.label ??
+                              (songTarget.move?.sourcePlaylistId
+                                ? "移动到其他歌单"
+                                : "加入歌单")}
+                          </span>
+                        </button>
+                      ) : null}
+                      {songTarget.allowDownload !== false ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => downloadTrack(songTarget)}
+                        >
+                          <Icon name="download" />
+                          <span>下载歌曲</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => editTrack(songTarget)}
+                      >
+                        <Icon name="edit" />
+                        <span>编辑歌曲信息</span>
+                      </button>
+                    </div>
+
+                    {hasDelete ? (
+                      <>
+                        <div className="song-context-separator" />
+                        <div className="song-context-group">
+                          <button
+                            className="is-danger"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => deleteTrack(songTarget)}
+                          >
+                            <Icon name="trash" />
+                            <span>{songTarget.delete?.label ?? "删除"}</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
+                  </>
+                ) : playlistTarget ? (
+                  <>
+                    <header className="song-context-head">
+                      <span className="song-context-source-icon" aria-hidden="true">
+                        <Icon name={playlistTarget.system ? "heart" : "playlist"} />
+                      </span>
+                      <span className="song-context-title">
+                        <strong>{playlistTarget.title}</strong>
+                        <span>{playlistTarget.meta}</span>
+                      </span>
+                    </header>
+
+                    <div className="song-context-group">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => openPlaylist(playlistTarget)}
+                      >
+                        <Icon name="playlist" />
+                        <span>打开歌单</span>
+                      </button>
+                      {playlistTarget.onEdit ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => editPlaylist(playlistTarget)}
+                        >
+                          <Icon name="edit" />
+                          <span>编辑信息</span>
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {playlistTarget.onDelete ? (
+                      <>
+                        <div className="song-context-separator" />
+                        <div className="song-context-group">
+                          <button
+                            className="is-danger"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => deletePlaylist(playlistTarget)}
+                          >
+                            <Icon name="trash" />
+                            <span>删除歌单</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
                   </>
                 ) : null}
               </div>
@@ -435,4 +569,12 @@ export function useSongContextMenu() {
     throw new Error("useSongContextMenu 必须在 SongContextMenuProvider 内使用。");
   }
   return context;
+}
+
+export function usePlaylistContextMenu() {
+  const context = useContext(SongContext);
+  if (!context) {
+    throw new Error("usePlaylistContextMenu 必须在 SongContextMenuProvider 内使用。");
+  }
+  return { openPlaylistMenu: context.openPlaylistMenu };
 }
