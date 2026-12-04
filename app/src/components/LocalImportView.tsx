@@ -12,6 +12,7 @@ import {
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { playlistTrackToPlayerTrack } from "../playlistStore";
 import { Icon } from "./Icon";
+import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
 
 interface LocalImportViewProps {
@@ -283,19 +284,22 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
         )}
 
         {renameOpen ? (
-          <div
+          <ModalOverlay
             className="playlist-modal-backdrop"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setRenameOpen(false);
-            }}
+            onClose={() => setRenameOpen(false)}
           >
             <form className="playlist-modal playlist-info-form" onSubmit={submitRename}>
               <header className="playlist-modal-head">
-                <div>
+                <div className="playlist-modal-title-wrap">
                   <span>本地文件夹</span>
-                  <h2>重命名</h2>
+                  <h2 className="playlist-modal-title">重命名</h2>
                 </div>
-                <button type="button" aria-label="关闭" onClick={() => setRenameOpen(false)}>
+                <button
+                  className="playlist-modal-close"
+                  type="button"
+                  aria-label="关闭"
+                  onClick={() => setRenameOpen(false)}
+                >
                   <Icon name="close" />
                 </button>
               </header>
@@ -317,7 +321,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
                 </button>
               </div>
             </form>
-          </div>
+          </ModalOverlay>
         ) : null}
       </div>
     );
@@ -413,19 +417,22 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
       )}
 
       {pendingImport ? (
-        <div
+        <ModalOverlay
           className="playlist-modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeImportDialog();
-          }}
+          onClose={closeImportDialog}
         >
           <form className="playlist-modal playlist-info-form" onSubmit={submitImport}>
             <header className="playlist-modal-head">
-              <div>
+              <div className="playlist-modal-title-wrap">
                 <span>导入本地音乐</span>
-                <h2>给这个文件夹命名</h2>
+                <h2 className="playlist-modal-title">给这个文件夹命名</h2>
               </div>
-              <button type="button" aria-label="关闭" onClick={closeImportDialog}>
+              <button
+                className="playlist-modal-close"
+                type="button"
+                aria-label="关闭"
+                onClick={closeImportDialog}
+              >
                 <Icon name="close" />
               </button>
             </header>
@@ -450,7 +457,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
               </button>
             </div>
           </form>
-        </div>
+        </ModalOverlay>
       ) : null}
     </div>
   );

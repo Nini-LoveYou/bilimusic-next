@@ -3206,6 +3206,7 @@
       background: var(--panel);
       cursor: pointer;
     }
+    .playlist-modal-close:hover { color: var(--ink); background: var(--panel-soft); }
     .playlist-modal-close .icon { width: 14px; height: 14px; }
 
     @keyframes playlist-title-scroll {

@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
 import type { PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
 import type { BiliAccount, BiliFavoriteFolder } from "../types";
 import { Icon } from "./Icon";
+import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
 
 interface PlaylistPickerDialogProps {
@@ -72,19 +72,6 @@ export function PlaylistPickerDialog({
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    const mainPanel = document.querySelector<HTMLElement>(".main-panel");
-    const bodyOverflow = document.body.style.overflow;
-    const mainOverflowY = mainPanel?.style.overflowY ?? "";
-    if (mainPanel) mainPanel.style.overflowY = "hidden";
-    document.body.style.overflow = "hidden";
-    return () => {
-      if (mainPanel) mainPanel.style.overflowY = mainOverflowY;
-      document.body.style.overflow = bodyOverflow;
-    };
-  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -188,13 +175,8 @@ export function PlaylistPickerDialog({
     onOpenAccount?.();
   };
 
-  return createPortal(
-    <div
-      className="playlist-modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+  return (
+    <ModalOverlay className="playlist-modal-backdrop" onClose={onClose}>
       <section
         className="playlist-modal"
         role="dialog"
@@ -374,7 +356,6 @@ export function PlaylistPickerDialog({
           </>
         )}
       </section>
-    </div>,
-    document.body,
+    </ModalOverlay>
   );
 }

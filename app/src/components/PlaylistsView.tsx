@@ -6,6 +6,7 @@ import {
   type MusicPlaylist,
 } from "../playlistStore";
 import { Icon } from "./Icon";
+import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
 
 interface PlaylistsViewProps {
@@ -214,19 +215,22 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         )}
 
         {renameOpen ? (
-          <div
+          <ModalOverlay
             className="playlist-modal-backdrop"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setRenameOpen(false);
-            }}
+            onClose={() => setRenameOpen(false)}
           >
             <form className="playlist-modal playlist-info-form" onSubmit={submitRename}>
               <header className="playlist-modal-head">
-                <div>
+                <div className="playlist-modal-title-wrap">
                   <span>歌单信息</span>
-                  <h2>编辑歌单</h2>
+                  <h2 className="playlist-modal-title">编辑歌单</h2>
                 </div>
-                <button type="button" aria-label="关闭" onClick={() => setRenameOpen(false)}>
+                <button
+                  className="playlist-modal-close"
+                  type="button"
+                  aria-label="关闭"
+                  onClick={() => setRenameOpen(false)}
+                >
                   <Icon name="close" />
                 </button>
               </header>
@@ -256,7 +260,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                 </button>
               </div>
             </form>
-          </div>
+          </ModalOverlay>
         ) : null}
       </div>
     );
@@ -319,19 +323,22 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
       )}
 
       {createOpen ? (
-        <div
+        <ModalOverlay
           className="playlist-modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setCreateOpen(false);
-          }}
+          onClose={() => setCreateOpen(false)}
         >
           <form className="playlist-modal playlist-info-form" onSubmit={submitCreate}>
             <header className="playlist-modal-head">
-              <div>
+              <div className="playlist-modal-title-wrap">
                 <span>新建歌单</span>
-                <h2>给歌单起个名字</h2>
+                <h2 className="playlist-modal-title">给歌单起个名字</h2>
               </div>
-              <button type="button" aria-label="关闭" onClick={() => setCreateOpen(false)}>
+              <button
+                className="playlist-modal-close"
+                type="button"
+                aria-label="关闭"
+                onClick={() => setCreateOpen(false)}
+              >
                 <Icon name="close" />
               </button>
             </header>
@@ -363,7 +370,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               </button>
             </div>
           </form>
-        </div>
+        </ModalOverlay>
       ) : null}
     </div>
   );
