@@ -1,4 +1,5 @@
 use crate::local_media::LocalMedia;
+use futures_util::future::join_all;
 use reqwest::{
     Client, Url,
     cookie::{CookieStore, Jar},
@@ -19,6 +20,7 @@ const WEB_BASE: &str = "https://www.bilibili.com/";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const SEARCH_PAGE_SIZE: u32 = 20;
 const FAVORITE_PAGE_SIZE: u32 = 20;
+const FOLDER_STATS_CONCURRENCY: usize = 4;
 const MUSIC_CANDIDATE_TARGET: usize = 12;
 const LAST_FALLBACK_PAGE: u32 = 2;
 
@@ -490,7 +492,7 @@ impl BilibiliClient {
                     cover_url: normalize_cover_url(&folder.cover),
                     source_cover_url: normalize_cover_url(&folder.cover),
                     media_count: folder.media_count,
-                    play_count: folder.view_count,
+                    play_count: 0,
                 })
             }));
             if !has_more || page >= 10 {
@@ -498,7 +500,37 @@ impl BilibiliClient {
             }
             page += 1;
         }
+
+        let mut index = 0;
+        while index < folders.len() {
+            let end = (index + FOLDER_STATS_CONCURRENCY).min(folders.len());
+            let ids = folders[index..end]
+                .iter()
+                .map(|folder| folder.id)
+                .collect::<Vec<_>>();
+            let counts = join_all(
+                ids.into_iter()
+                    .map(|media_id| self.favorite_folder_play_count(media_id)),
+            )
+            .await;
+            for (folder, count) in folders[index..end].iter_mut().zip(counts) {
+                folder.play_count = count.unwrap_or(0);
+            }
+            index = end;
+        }
         Ok(folders)
+    }
+
+    async fn favorite_folder_play_count(&self, media_id: i64) -> Result<u64, String> {
+        if media_id <= 0 {
+            return Err("收藏夹编号无效。".into());
+        }
+        let mut url = Url::parse(&format!("{API_BASE}/x/v3/fav/folder/info"))
+            .map_err(|_| "B站收藏夹地址无效。".to_string())?;
+        url.query_pairs_mut()
+            .append_pair("media_id", &media_id.to_string());
+        let data: FavoriteFolderInfo = self.get_data(url).await?;
+        Ok(data.cnt_info.map(|counts| counts.play).unwrap_or(0))
     }
 
     async fn favorite_items(
@@ -529,6 +561,11 @@ impl BilibiliClient {
         let info = data
             .info
             .ok_or_else(|| "这个收藏夹不存在，或者当前账号没有访问权限。".to_string())?;
+        let play_count = info
+            .cnt_info
+            .as_ref()
+            .map(|counts| counts.play)
+            .unwrap_or(0);
         let items = data
             .medias
             .unwrap_or_default()
@@ -554,6 +591,7 @@ impl BilibiliClient {
             folder_id: info.id,
             folder_title: clean_html(&info.title),
             media_count: info.media_count,
+            play_count,
             page,
             page_size,
             has_more: data.has_more,
@@ -807,6 +845,7 @@ pub struct BiliFavoritePage {
     pub folder_id: i64,
     pub folder_title: String,
     pub media_count: u64,
+    pub play_count: u64,
     pub page: u32,
     pub page_size: u32,
     pub has_more: bool,
@@ -1104,8 +1143,6 @@ struct FavoriteFolder {
     cover: String,
     #[serde(default)]
     media_count: u64,
-    #[serde(default)]
-    view_count: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1126,6 +1163,20 @@ struct FavoriteInfo {
     title: String,
     #[serde(default)]
     media_count: u64,
+    #[serde(default)]
+    cnt_info: Option<FavoriteFolderCountInfo>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FavoriteFolderCountInfo {
+    #[serde(default)]
+    play: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct FavoriteFolderInfo {
+    #[serde(default)]
+    cnt_info: Option<FavoriteFolderCountInfo>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1765,10 +1816,11 @@ fn api_error_message(code: i64, message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderListData,
-        FavoriteResourceData, PlayData, SearchVideo, audio_options, clean_html, favorite_order,
-        is_editorial_title, is_music_search_result, normalize_search_text, parse_duration,
-        quality_label, query_terms, rerank_music_results, select_audio, valid_bvid,
+        BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderInfo,
+        FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo, audio_options,
+        clean_html, favorite_order, is_editorial_title, is_music_search_result,
+        normalize_search_text, parse_duration, quality_label, query_terms, rerank_music_results,
+        select_audio, valid_bvid,
     };
     use reqwest::{Url, cookie::CookieStore};
     use std::{fs, path::PathBuf};
@@ -2046,11 +2098,25 @@ mod tests {
         assert_eq!(folders.list[0].id, 123456);
         assert_eq!(folders.list[0].media_count, 24);
 
+        let info: FavoriteFolderInfo = serde_json::from_value(serde_json::json!({
+            "id": 123456,
+            "media_count": 24,
+            "cnt_info": {
+                "collect": 0,
+                "play": 163
+            }
+        }))
+        .unwrap();
+        assert_eq!(info.cnt_info.unwrap().play, 163);
+
         let page: FavoriteResourceData = serde_json::from_value(serde_json::json!({
             "info": {
                 "id": 123456,
                 "title": "夜间播放",
-                "media_count": 24
+                "media_count": 24,
+                "cnt_info": {
+                    "play": 163
+                }
             },
             "has_more": true,
             "medias": [{
@@ -2070,7 +2136,9 @@ mod tests {
         }))
         .unwrap();
         let media = page.medias.unwrap();
-        assert_eq!(page.info.unwrap().media_count, 24);
+        let info = page.info.unwrap();
+        assert_eq!(info.media_count, 24);
+        assert_eq!(info.cnt_info.unwrap().play, 163);
         assert_eq!(media.len(), 2);
         assert!(valid_bvid(&media[0].bvid));
         assert_eq!(media[0].id, 987654321);

@@ -47,6 +47,7 @@ interface FavoritePage {
   folderId: number;
   folderTitle: string;
   mediaCount: number;
+  playCount: number;
   page: number;
   pageSize: number;
   hasMore: boolean;
@@ -237,6 +238,17 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         });
         if (sequence !== itemSequence.current) return;
         setMediaCount(result.mediaCount);
+        setFolders((current) =>
+          current.map((folder) =>
+            folder.id === result.folderId
+              ? {
+                  ...folder,
+                  mediaCount: result.mediaCount,
+                  playCount: result.playCount,
+                }
+              : folder,
+          ),
+        );
         setPage(result.page);
         setHasMore(result.hasMore);
         setItems((current) => {
