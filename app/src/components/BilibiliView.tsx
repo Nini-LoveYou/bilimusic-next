@@ -4,6 +4,7 @@ import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
 interface BilibiliViewProps {
@@ -140,12 +141,28 @@ function trackFromVideoPart(
   };
 }
 
+function trackFromSearchItem(item: SearchItem): PlayerTrack {
+  return {
+    id: `bilibili:${item.bvid}:pending`,
+    title: item.title,
+    artist: item.artist,
+    album: "B站音乐",
+    coverUrl: item.coverUrl || null,
+    sourceCoverUrl: item.sourceCoverUrl || null,
+    streamUrl: "",
+    durationSeconds: item.durationSeconds,
+    source: "bilibili",
+    bilibili: null,
+  };
+}
+
 export function BilibiliView({
   searchRequest,
   account,
   onNotify,
   onOpenAccount,
 }: BilibiliViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<SearchItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -508,8 +525,21 @@ export function BilibiliView({
               <div className="bili-parts" aria-label="视频分 P">
                 {selectedVideo.parts.map((part) => {
                   const isPlaying = playingCid === part.cid;
+                  const track = trackFromVideoPart(selectedVideo, part);
                   return (
-                    <article className="bili-part-row" key={part.cid}>
+                    <article
+                      className="bili-part-row"
+                      key={part.cid}
+                      onContextMenu={(event) =>
+                        openSongMenu(event, {
+                          track,
+                          onPlay: () => playPart(selectedVideo, part),
+                          move: {
+                            label: "加入歌单",
+                          },
+                        })
+                      }
+                    >
                       <button
                         className="bili-part"
                         type="button"
@@ -524,7 +554,7 @@ export function BilibiliView({
                       </button>
                       <TrackActions
                         className="is-compact"
-                        track={trackFromVideoPart(selectedVideo, part)}
+                        track={track}
                         onPlay={() => void playPart(selectedVideo, part)}
                         onNotify={onNotify}
                         playTitle={`播放 ${part.title}`}
@@ -637,12 +667,23 @@ export function BilibiliView({
                 ))
               : results.map((item) => {
                   const immediateTrack = immediateTrackForItem(item);
+                  const menuTrack = immediateTrack ?? trackFromSearchItem(item);
                   return (
                     <div
                       className={`bili-result-card${
                         selectedBvid === item.bvid ? " is-selected" : ""
                       }`}
                       key={item.bvid}
+                      onContextMenu={(event) =>
+                        openSongMenu(event, {
+                          track: menuTrack,
+                          onPlay: () => openVideo(item),
+                          resolveTrack: () => resolveTrackForItem(item),
+                          move: {
+                            label: "加入歌单",
+                          },
+                        })
+                      }
                     >
                       <button
                         className="bili-result-main"

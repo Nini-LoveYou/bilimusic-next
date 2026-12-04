@@ -23,6 +23,12 @@ export interface PlayerTrack {
   } | null;
 }
 
+export interface TrackMetadataPatch {
+  title: string;
+  artist: string;
+  album: string | null;
+}
+
 interface PlayerStore {
   queue: PlayerTrack[];
   currentIndex: number;
@@ -35,6 +41,9 @@ interface PlayerStore {
   error: string | null;
   playQueue: (tracks: PlayerTrack[], startIndex?: number) => Promise<void>;
   enqueueTracks: (tracks: PlayerTrack[]) => void;
+  enqueueNext: (track: PlayerTrack) => Promise<boolean>;
+  removeTrackAt: (index: number) => Promise<void>;
+  updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
   refreshSessionCovers: () => Promise<void>;
   playTrackAt: (index: number, startAt?: number) => Promise<void>;
   toggle: () => Promise<void>;
@@ -418,7 +427,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     void get().next();
   });
   audio.addEventListener("error", () => {
-    if (!audio.src) return;
+    if (!audio.getAttribute("src")) return;
     const track = get().queue[get().currentIndex];
     set({
       isPlaying: false,
@@ -533,6 +542,100 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       set((state) => ({
         queue: [...state.queue, ...tracks],
         duration: state.queue.length === 0 ? tracks[0].durationSeconds : state.duration,
+      }));
+      persistSessionNow();
+    },
+
+    enqueueNext: async (track) => {
+      const state = get();
+      if (state.queue.length === 0) {
+        set({
+          queue: [track],
+          currentIndex: 0,
+          currentTime: 0,
+          duration: track.durationSeconds,
+          isPlaying: false,
+          isLoading: false,
+          error: null,
+        });
+        await get().playTrackAt(0);
+        return true;
+      }
+      const insertIndex = Math.min(state.currentIndex + 1, state.queue.length);
+      set({
+        queue: [
+          ...state.queue.slice(0, insertIndex),
+          track,
+          ...state.queue.slice(insertIndex),
+        ],
+      });
+      persistSessionNow();
+      return false;
+    },
+
+    removeTrackAt: async (index) => {
+      const { queue, currentIndex, isPlaying } = get();
+      if (index < 0 || index >= queue.length) return;
+      const nextQueue = queue.filter((_, itemIndex) => itemIndex !== index);
+      if (nextQueue.length === 0) {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        set({
+          queue: [],
+          currentIndex: 0,
+          currentTime: 0,
+          duration: 0,
+          isPlaying: false,
+          isLoading: false,
+          error: null,
+        });
+        persistSessionNow();
+        return;
+      }
+
+      if (index < currentIndex) {
+        set({ queue: nextQueue, currentIndex: currentIndex - 1 });
+        persistSessionNow();
+        return;
+      }
+      if (index > currentIndex) {
+        set({ queue: nextQueue });
+        persistSessionNow();
+        return;
+      }
+
+      const shouldResume = isPlaying || (!audio.paused && Boolean(audio.src));
+      const nextIndex = Math.min(index, nextQueue.length - 1);
+      const nextTrack = nextQueue[nextIndex];
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      set({
+        queue: nextQueue,
+        currentIndex: nextIndex,
+        currentTime: 0,
+        duration: nextTrack?.durationSeconds ?? 0,
+        isPlaying: false,
+        isLoading: false,
+        error: null,
+      });
+      persistSessionNow();
+      if (shouldResume) await get().playTrackAt(nextIndex);
+    },
+
+    updateTrackMetadata: (trackId, patch) => {
+      set((state) => ({
+        queue: state.queue.map((track) =>
+          track.id === trackId
+            ? {
+                ...track,
+                title: patch.title,
+                artist: patch.artist,
+                album: patch.album,
+              }
+            : track,
+        ),
       }));
       persistSessionNow();
     },

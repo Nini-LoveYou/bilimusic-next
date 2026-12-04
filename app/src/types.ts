@@ -61,6 +61,7 @@ export type IconName =
   | "grip"
   | "move"
   | "menu"
+  | "edit"
   | "eye"
   | "eye-off"
   | "clock"

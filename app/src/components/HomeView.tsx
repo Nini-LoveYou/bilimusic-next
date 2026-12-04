@@ -10,6 +10,7 @@ import { useCoverAccent } from "../coverAccent";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
   liked: boolean;
@@ -39,6 +40,7 @@ export function HomeView({
   onOpenHistory,
   onOpenQueue,
 }: HomeViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -47,8 +49,10 @@ export function HomeView({
   const duration = usePlayerStore((state) => state.duration);
   const toggle = usePlayerStore((state) => state.toggle);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
+  const removeTrackAt = usePlayerStore((state) => state.removeTrackAt);
   const playQueue = usePlayerStore((state) => state.playQueue);
   const historyEntries = useHistoryStore((state) => state.entries);
+  const removeHistoryTrack = useHistoryStore((state) => state.removeTrack);
   const currentCover = currentTrack?.sourceCoverUrl || currentTrack?.coverUrl;
   const cardCover = useCoverImage(currentCover, "card");
   const coverAccent = useCoverAccent(cardCover.src);
@@ -207,6 +211,20 @@ export function HomeView({
                       type="button"
                       aria-label={`播放 ${track.title}`}
                       onClick={() => void playTrackAt(index)}
+                      onContextMenu={(event) =>
+                        openSongMenu(event, {
+                          track,
+                          onPlay: () => playTrackAt(index),
+                          move: {
+                            label: "加入歌单",
+                          },
+                          delete: {
+                            label: "从播放队列移除",
+                            successMessage: `已从播放队列移除《${track.title}》`,
+                            run: () => removeTrackAt(index),
+                          },
+                        })
+                      }
                     >
                       <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
                         <CoverImage
@@ -265,6 +283,20 @@ export function HomeView({
               type="button"
               key={entry.track.id}
               onClick={() => void playRecent(index)}
+              onContextMenu={(event) =>
+                openSongMenu(event, {
+                  track: historyTrackToPlayerTrack(entry.track),
+                  onPlay: () => playRecent(index),
+                  move: {
+                    label: "加入歌单",
+                  },
+                  delete: {
+                    label: "从播放历史移除",
+                    successMessage: `已从播放历史移除《${entry.track.title}》`,
+                    run: () => removeHistoryTrack(entry.track.id),
+                  },
+                })
+              }
             >
               <RemoteArtwork
                 className="recent-cover"

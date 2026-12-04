@@ -13,6 +13,7 @@ import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
 import { QueueDrawer } from "./components/QueueDrawer";
 import { SideRail } from "./components/SideRail";
+import { SongContextMenuProvider } from "./components/SongContextMenu";
 import { SourceView } from "./components/SourceView";
 import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
@@ -173,7 +174,7 @@ function App() {
   }, [refreshSessionCovers]);
 
   return (
-    <>
+    <SongContextMenuProvider onNotify={showToast}>
       <IconSprite />
       <div className="app-window">
         <Topbar
@@ -259,7 +260,7 @@ function App() {
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}
       </div>
-    </>
+    </SongContextMenuProvider>
   );
 }
 

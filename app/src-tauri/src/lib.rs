@@ -1,4 +1,5 @@
 mod bilibili;
+mod downloads;
 mod local_media;
 
 use tauri::Manager;
@@ -42,6 +43,8 @@ pub fn run() {
             local_media::register_local_folder,
             local_media::cache_remote_image,
             local_media::resolve_cached_cover,
+            local_media::update_local_track_metadata,
+            local_media::download_local_track,
             bilibili::search_bilibili,
             bilibili::get_bilibili_login_qr,
             bilibili::poll_bilibili_login,
@@ -49,6 +52,7 @@ pub fn run() {
             bilibili::logout_bilibili,
             bilibili::get_bilibili_parts,
             bilibili::get_bilibili_playback,
+            bilibili::download_bilibili_audio,
             bilibili::get_bilibili_favorite_folders,
             bilibili::get_bilibili_favorite_items,
             bilibili::add_bilibili_favorite,

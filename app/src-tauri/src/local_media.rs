@@ -8,11 +8,11 @@ use axum::{
 };
 use image::{DynamicImage, GenericImageView, ImageFormat, imageops::FilterType};
 use lofty::{
-    config::ParseOptions,
+    config::{ParseOptions, WriteOptions},
     file::{AudioFile, TaggedFileExt},
     picture::PictureType,
     probe::Probe,
-    tag::Accessor,
+    tag::{Accessor, Tag},
 };
 use serde::Serialize;
 use std::{
@@ -32,6 +32,8 @@ use tokio::{
 };
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
+
+use crate::downloads;
 
 const ACCESS_CONTROL_ALLOW_HEADERS: &str = "Range";
 const ACCESS_CONTROL_EXPOSE_HEADERS: &str = "Accept-Ranges, Content-Length, Content-Range";
@@ -502,6 +504,128 @@ pub async fn register_local_folder(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalDownload {
+    pub file_name: String,
+}
+
+#[tauri::command]
+pub async fn update_local_track_metadata(
+    path: String,
+    title: String,
+    artist: String,
+    album: Option<String>,
+) -> Result<(), String> {
+    let title = validate_metadata_text(title, "歌曲标题", 200, false)?;
+    let artist = validate_metadata_text(artist, "艺人", 200, true)?;
+    let album = match album {
+        Some(value) => validate_metadata_text(value, "专辑", 200, true)?,
+        None => String::new(),
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::fs::canonicalize(path)
+            .map_err(|_| "本地音频文件不存在或无法访问。".to_string())?;
+        if !path.is_file() || !is_audio(&path) {
+            return Err("只能编辑支持的本地音频文件。".into());
+        }
+        write_local_metadata(&path, &title, &artist, &album)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn write_local_metadata(path: &Path, title: &str, artist: &str, album: &str) -> Result<(), String> {
+    let mut tagged_file = Probe::open(path)
+        .and_then(|probe| {
+            probe
+                .options(ParseOptions::new().read_cover_art(true))
+                .read()
+        })
+        .map_err(|error| format!("读取音频标签失败：{error}"))?;
+    let tag_type = tagged_file.primary_tag_type();
+    if tagged_file.primary_tag_mut().is_none() {
+        tagged_file.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged_file
+        .primary_tag_mut()
+        .ok_or_else(|| "这个音频文件不支持写入标签。".to_string())?;
+    tag.set_title(title.to_owned());
+    tag.set_artist(artist.to_owned());
+    if album.is_empty() {
+        tag.remove_album();
+    } else {
+        tag.set_album(album.to_owned());
+    }
+    tagged_file
+        .save_to_path(path, WriteOptions::default())
+        .map_err(|error| format!("写入音频标签失败：{error}"))
+}
+
+#[tauri::command]
+pub async fn download_local_track(
+    app: tauri::AppHandle,
+    path: String,
+    title: String,
+    artist: String,
+) -> Result<LocalDownload, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = std::fs::canonicalize(path)
+            .map_err(|_| "本地音频文件不存在或无法访问。".to_string())?;
+        if !source.is_file() || !is_audio(&source) {
+            return Err("只能下载支持的本地音频文件。".into());
+        }
+        let extension = source
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("audio")
+            .to_ascii_lowercase();
+        let fallback = source
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .unwrap_or("本地音乐");
+        let title = title.trim();
+        let artist = artist.trim();
+        let requested_name = if title.is_empty() {
+            fallback.to_owned()
+        } else if artist.is_empty() || artist == "未知艺术家" || artist == "未知艺人" {
+            title.to_owned()
+        } else {
+            format!("{artist} - {title}")
+        };
+        let stem = downloads::sanitize_file_stem(&requested_name, "本地音乐");
+        let directory = downloads::download_directory(&app)?;
+        let target = downloads::unique_download_path(&directory, &stem, &extension);
+        std::fs::copy(&source, &target).map_err(|error| format!("复制本地歌曲失败：{error}"))?;
+        Ok(LocalDownload {
+            file_name: target
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("本地音乐")
+                .to_owned(),
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn validate_metadata_text(
+    value: String,
+    label: &str,
+    max_chars: usize,
+    allow_empty: bool,
+) -> Result<String, String> {
+    let value = value.trim().to_owned();
+    if value.is_empty() && !allow_empty {
+        return Err(format!("{label}不能为空。"));
+    }
+    if value.chars().count() > max_chars {
+        return Err(format!("{label}最多 {max_chars} 个字符。"));
+    }
+    Ok(value)
 }
 
 fn collect_audio_files(directory: &Path, paths: &mut Vec<PathBuf>, depth: usize) {
@@ -1145,7 +1269,10 @@ fn cover_mime_for(path: &Path) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{CoverCache, CoverVariant, parse_range, resize_for_variant};
+    use super::{
+        CoverCache, CoverVariant, parse_range, read_metadata, resize_for_variant,
+        validate_metadata_text, write_local_metadata,
+    };
     use image::{DynamicImage, GenericImageView, RgbImage};
     use std::io::Cursor;
 
@@ -1205,5 +1332,48 @@ mod tests {
             variant
         );
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn validates_track_metadata_text() {
+        assert_eq!(
+            validate_metadata_text("  夜曲  ".into(), "歌曲标题", 200, false).unwrap(),
+            "夜曲"
+        );
+        assert!(validate_metadata_text(" ".into(), "歌曲标题", 200, false).is_err());
+        assert!(validate_metadata_text("a".repeat(201), "艺人", 200, true).is_err());
+    }
+
+    #[test]
+    fn writes_local_track_metadata() {
+        let path = std::env::temp_dir().join(format!(
+            "bilimusic-next-metadata-test-{}.wav",
+            uuid::Uuid::new_v4()
+        ));
+        let samples = vec![0_u8; 1600];
+        let data_len = samples.len() as u32;
+        let mut wav = Vec::with_capacity(44 + samples.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&8000_u32.to_le_bytes());
+        wav.extend_from_slice(&16000_u32.to_le_bytes());
+        wav.extend_from_slice(&2_u16.to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.extend_from_slice(&samples);
+        std::fs::write(&path, wav).unwrap();
+
+        write_local_metadata(&path, "测试歌曲", "测试艺人", "测试专辑").unwrap();
+        let metadata = read_metadata(&path).unwrap();
+        assert_eq!(metadata.title, "测试歌曲");
+        assert_eq!(metadata.artist, "测试艺人");
+        assert_eq!(metadata.album.as_deref(), Some("测试专辑"));
+
+        let _ = std::fs::remove_file(path);
     }
 }

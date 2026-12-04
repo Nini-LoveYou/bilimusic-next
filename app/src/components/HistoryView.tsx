@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   historyTrackToPlayerTrack,
   selectUniqueHistory,
@@ -15,6 +15,7 @@ import { usePlayerStore } from "../playerStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 
 interface HistoryViewProps {
   onNotify: (message: string) => void;
@@ -45,7 +46,9 @@ function trackArtwork(entry: UniqueHistoryEntry) {
 }
 
 export function HistoryView({ onNotify }: HistoryViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const entries = useHistoryStore((state) => state.entries);
+  const removeTrack = useHistoryStore((state) => state.removeTrack);
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const playQueue = usePlayerStore((state) => state.playQueue);
   const currentTrackId = usePlayerStore(
@@ -82,6 +85,25 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
     if (!target) return;
     await playQueue(uniqueEntries.map((entry) => historyTrackToPlayerTrack(entry.track)), index);
     onNotify(`正在播放《${target.track.title}》`);
+  };
+
+  const openHistoryTrackMenu = (
+    event: ReactMouseEvent<HTMLElement>,
+    entry: UniqueHistoryEntry,
+    index: number,
+  ) => {
+    openSongMenu(event, {
+      track: historyTrackToPlayerTrack(entry.track),
+      onPlay: () => playHistoryAt(index),
+      move: {
+        label: "加入歌单",
+      },
+      delete: {
+        label: "从播放历史移除",
+        successMessage: `已从播放历史移除《${entry.track.title}》`,
+        run: () => removeTrack(entry.track.id),
+      },
+    });
   };
 
   return (
@@ -156,6 +178,9 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
                       type="button"
                       key={entry.track.id}
                       onClick={() => void playHistoryAt(index)}
+                      onContextMenu={(event) =>
+                        openHistoryTrackMenu(event, entry, index)
+                      }
                     >
                       <span className="playlist-track-index">
                         {isCurrent ? (

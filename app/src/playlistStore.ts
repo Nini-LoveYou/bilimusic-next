@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PlayerTrack } from "./playerStore";
+import type { PlayerTrack, TrackMetadataPatch } from "./playerStore";
 
 export const LIKED_PLAYLIST_ID = "system:liked";
 export const LIKED_PLAYLIST_TITLE = "我喜欢的音乐";
@@ -75,6 +75,7 @@ interface PlaylistStore {
     mode: TrackTransferMode,
   ) => TrackTransferResult;
   removeTrack: (playlistId: string, trackId: string) => void;
+  updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
   reorderTracks: (playlistId: string, activeTrackId: string, overTrackId: string) => void;
   recordPlay: (playlistId: string) => void;
   toggleTrackLike: (track: PlayerTrack) => boolean;
@@ -310,6 +311,30 @@ export const usePlaylistStore = create<PlaylistStore>()(
                 }
               : playlist,
           ),
+        }));
+      },
+
+      updateTrackMetadata: (trackId, patch) => {
+        set((state) => ({
+          playlists: state.playlists.map((playlist) => {
+            if (!playlist.tracks.some((track) => track.id === trackId)) {
+              return playlist;
+            }
+            return {
+              ...playlist,
+              tracks: playlist.tracks.map((track) =>
+                track.id === trackId
+                  ? {
+                      ...track,
+                      title: patch.title,
+                      artist: patch.artist,
+                      album: patch.album,
+                    }
+                  : track,
+              ),
+              updatedAt: Date.now(),
+            };
+          }),
         }));
       },
 

@@ -20,6 +20,10 @@ interface PlaylistPickerDialogProps {
   onOpenAccount?: () => void;
   excludedPlaylistId?: string | null;
   sourcePlaylistId?: string | null;
+  initialTransferMode?: TrackTransferMode;
+  dialogLabelOverride?: string;
+  pickerNote?: string;
+  onTracksAdded?: (playlistId: string, addedCount: number) => void;
   onClose: () => void;
   onNotify: (message: string) => void;
 }
@@ -38,6 +42,10 @@ export function PlaylistPickerDialog({
   onOpenAccount,
   excludedPlaylistId = null,
   sourcePlaylistId = null,
+  initialTransferMode = "copy",
+  dialogLabelOverride,
+  pickerNote,
+  onTracksAdded,
   onClose,
   onNotify,
 }: PlaylistPickerDialogProps) {
@@ -67,11 +75,13 @@ export function PlaylistPickerDialog({
     ? playlists.filter((playlist) => playlist.id !== excludedPlaylistId)
     : playlists;
   const isTransferring = Boolean(sourcePlaylistId);
-  const dialogLabel = hasBilibiliTarget
-    ? "保存音乐"
-    : isTransferring
-      ? "加入其他歌单"
-      : "加入歌单";
+  const dialogLabel =
+    dialogLabelOverride ??
+    (hasBilibiliTarget
+      ? "保存音乐"
+      : isTransferring
+        ? "加入其他歌单"
+        : "加入歌单");
 
   useEffect(() => {
     if (!open) return;
@@ -79,11 +89,17 @@ export function PlaylistPickerDialog({
     setTitle("");
     setDescription("");
     setTab("playlist");
-    setTransferMode("copy");
+    setTransferMode(initialTransferMode);
     setFolders([]);
     setFavoritesError("");
     setAddingFolderId(null);
-  }, [open, playlists.length, excludedPlaylistId, sourcePlaylistId]);
+  }, [
+    open,
+    playlists.length,
+    excludedPlaylistId,
+    sourcePlaylistId,
+    initialTransferMode,
+  ]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -167,6 +183,7 @@ export function PlaylistPickerDialog({
       onNotify("这些歌曲已经在歌单里了");
       return;
     }
+    onTracksAdded?.(playlistId, added);
     onNotify(`已加入 ${added} 首音乐`);
     onClose();
   };
@@ -189,6 +206,7 @@ export function PlaylistPickerDialog({
       );
     } else {
       addTracks(playlist.id, tracks);
+      onTracksAdded?.(playlist.id, tracks.length);
       onNotify(`已新建歌单「${playlist.title}」并加入 ${tracks.length} 首音乐`);
     }
     onClose();
@@ -242,6 +260,8 @@ export function PlaylistPickerDialog({
             <Icon name="close" />
           </button>
         </header>
+
+        {pickerNote ? <p className="save-picker-note">{pickerNote}</p> : null}
 
         {hasBilibiliTarget ? (
           <div className="save-picker-tabs" role="tablist" aria-label="保存位置">

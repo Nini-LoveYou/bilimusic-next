@@ -1,5 +1,5 @@
-use crate::local_media::LocalMedia;
-use futures_util::future::join_all;
+use crate::{downloads, local_media::LocalMedia};
+use futures_util::{StreamExt, future::join_all};
 use reqwest::{
     Client, Url,
     cookie::{CookieStore, Jar},
@@ -13,7 +13,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tokio::sync::OnceCell;
+use tokio::{io::AsyncWriteExt, sync::OnceCell};
 
 const API_BASE: &str = "https://api.bilibili.com";
 const WEB_BASE: &str = "https://www.bilibili.com/";
@@ -778,6 +778,13 @@ pub struct BiliPlayback {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BiliDownload {
+    pub file_name: String,
+    pub quality_label: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BiliAudioOption {
     pub id: u32,
     pub label: String,
@@ -967,6 +974,113 @@ pub async fn get_bilibili_playback(
         fallback_message: source.fallback_message,
         options: source.options,
     })
+}
+
+#[tauri::command]
+pub async fn download_bilibili_audio(
+    app: tauri::AppHandle,
+    client: tauri::State<'_, BilibiliClient>,
+    bvid: String,
+    cid: i64,
+    quality_id: Option<u32>,
+    title: String,
+    artist: String,
+) -> Result<BiliDownload, String> {
+    let source = client
+        .audio_source(&bvid, cid, quality_id.unwrap_or(0))
+        .await?;
+    let extension = audio_download_extension(source.lossless, &source.mime_type);
+    let title = title.trim();
+    let artist = artist.trim();
+    let requested_name = if title.is_empty() {
+        bvid.clone()
+    } else if artist.is_empty() || artist == "未知艺术家" || artist == "未知艺人" {
+        title.to_owned()
+    } else {
+        format!("{artist} - {title}")
+    };
+    let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
+    let directory = downloads::download_directory(&app)?;
+    let target = downloads::unique_download_path(&directory, &stem, extension);
+    let temporary = target.with_extension(format!("{extension}.part"));
+
+    let mut last_error = String::new();
+    for url in &source.urls {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        match download_audio_url(&client.client, url, &temporary).await {
+            Ok(()) => {
+                tokio::fs::rename(&temporary, &target)
+                    .await
+                    .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+                return Ok(BiliDownload {
+                    file_name: target
+                        .file_name()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or(&bvid)
+                        .to_owned(),
+                    quality_label: source.quality_label,
+                });
+            }
+            Err(error) => last_error = error,
+        }
+    }
+    let _ = tokio::fs::remove_file(&temporary).await;
+    Err(if last_error.is_empty() {
+        "B站没有返回可下载的音频流。".into()
+    } else {
+        format!("下载 B站音频失败：{last_error}")
+    })
+}
+
+async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> Result<(), String> {
+    let response = client
+        .get(url)
+        .header(REFERER, WEB_BASE)
+        .header(ORIGIN, "https://www.bilibili.com")
+        .timeout(Duration::from_secs(180))
+        .send()
+        .await
+        .map_err(network_error)?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > 512 * 1024 * 1024)
+    {
+        return Err("音频文件超过 512 MB 限制。".into());
+    }
+
+    let mut file = tokio::fs::File::create(destination)
+        .await
+        .map_err(|error| format!("无法写入下载文件：{error}"))?;
+    let mut stream = response.bytes_stream();
+    let mut written = 0_u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(network_error)?;
+        written += chunk.len() as u64;
+        if written > 512 * 1024 * 1024 {
+            return Err("音频文件超过 512 MB 限制。".into());
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|error| format!("无法写入下载文件：{error}"))?;
+    }
+    file.flush()
+        .await
+        .map_err(|error| format!("无法完成下载文件：{error}"))?;
+    if written == 0 {
+        return Err("B站返回了空音频文件。".into());
+    }
+    Ok(())
+}
+
+fn audio_download_extension(lossless: bool, mime_type: &str) -> &'static str {
+    if lossless || mime_type.to_ascii_lowercase().contains("flac") {
+        "flac"
+    } else {
+        "m4a"
+    }
 }
 
 #[tauri::command]
@@ -1817,10 +1931,10 @@ fn api_error_message(code: i64, message: &str) -> String {
 mod tests {
     use super::{
         BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderInfo,
-        FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo, audio_options,
-        clean_html, favorite_order, is_editorial_title, is_music_search_result,
-        normalize_search_text, parse_duration, quality_label, query_terms, rerank_music_results,
-        select_audio, valid_bvid,
+        FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo,
+        audio_download_extension, audio_options, clean_html, favorite_order, is_editorial_title,
+        is_music_search_result, normalize_search_text, parse_duration, quality_label, query_terms,
+        rerank_music_results, select_audio, valid_bvid,
     };
     use reqwest::{Url, cookie::CookieStore};
     use std::{fs, path::PathBuf};
@@ -1889,6 +2003,8 @@ mod tests {
         assert!(!valid_bvid("av123"));
         assert!(quality_label(30280, 216_670, false).contains("高品质"));
         assert!(quality_label(30251, 1_500_000, true).contains("FLAC"));
+        assert_eq!(audio_download_extension(true, "audio/mp4"), "flac");
+        assert_eq!(audio_download_extension(false, "audio/mp4"), "m4a");
     }
 
     #[test]

@@ -1,4 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   parentFolderNameFromPath,
   pickLocalFolder,
@@ -15,6 +20,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
 interface LocalImportViewProps {
@@ -53,6 +59,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function LocalImportView({ onNotify }: LocalImportViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const folders = useLocalMusicStore((state) => state.folders);
   const createFolder = useLocalMusicStore((state) => state.createFolder);
   const renameFolder = useLocalMusicStore((state) => state.renameFolder);
@@ -170,6 +177,30 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
     onNotify(track ? `正在播放《${track.title}》` : "开始播放本地音乐");
   };
 
+  const openLocalTrackMenu = (
+    event: ReactMouseEvent<HTMLElement>,
+    folder: LocalMusicFolder,
+    track: PlayerTrack,
+    index: number,
+  ) => {
+    openSongMenu(event, {
+      track,
+      onPlay: () => playFolder(folder, index),
+      move: {
+        label: "移动到其他歌单",
+        pickerNote: "加入成功后会从当前本地文件夹移除，电脑里的音频文件不会被移动或删除。",
+        onTracksAdded: (_playlistId, addedCount) => {
+          if (addedCount > 0) removeTrack(folder.id, track.id);
+        },
+      },
+      delete: {
+        label: "从本地文件夹移除",
+        successMessage: `已从本地文件夹移除《${track.title}》`,
+        run: () => removeTrack(folder.id, track.id),
+      },
+    });
+  };
+
   if (selected) {
     return (
       <div className="view source-page collection-page is-active" data-panel="local">
@@ -234,7 +265,18 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
         ) : (
           <div className="playlist-track-list">
             {selected.tracks.map((track, index) => (
-              <article className="playlist-track-row" key={track.id}>
+              <article
+                className="playlist-track-row"
+                key={track.id}
+                onContextMenu={(event) =>
+                  openLocalTrackMenu(
+                    event,
+                    selected,
+                    playlistTrackToPlayerTrack(track),
+                    index,
+                  )
+                }
+              >
                 <button
                   className="playlist-track-main"
                   type="button"

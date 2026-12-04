@@ -1,0 +1,438 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { usePlayerStore, type PlayerTrack } from "../playerStore";
+import type { TrackTransferMode } from "../playlistStore";
+import { Icon } from "./Icon";
+import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
+import { TrackEditDialog } from "./TrackEditDialog";
+
+interface SongMoveOptions {
+  label?: string;
+  sourcePlaylistId?: string | null;
+  initialTransferMode?: TrackTransferMode;
+  pickerNote?: string;
+  onTracksAdded?: (playlistId: string, addedCount: number) => void;
+}
+
+interface SongDeleteOptions {
+  label?: string;
+  successMessage?: string;
+  run: () => void | Promise<void>;
+}
+
+export interface SongMenuTarget {
+  track: PlayerTrack;
+  onPlay: () => void | Promise<void>;
+  resolveTrack?: () => Promise<PlayerTrack>;
+  move?: SongMoveOptions | null;
+  delete?: SongDeleteOptions;
+  allowDownload?: boolean;
+}
+
+interface SongContextValue {
+  openSongMenu: (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => void;
+}
+
+interface MenuState {
+  target: SongMenuTarget;
+  x: number;
+  y: number;
+}
+
+interface PickerState {
+  track: PlayerTrack;
+  sourcePlaylistId: string | null;
+  initialTransferMode: TrackTransferMode;
+  label: string;
+  note?: string;
+  onTracksAdded?: (playlistId: string, addedCount: number) => void;
+}
+
+interface DownloadResult {
+  fileName: string;
+  qualityLabel?: string;
+}
+
+const SongContext = createContext<SongContextValue | null>(null);
+const MENU_WIDTH = 238;
+const MENU_ESTIMATED_HEIGHT = 350;
+
+function errorMessage(error: unknown, fallback: string) {
+  return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
+}
+
+function savedBilibiliQuality() {
+  try {
+    const value = Number(localStorage.getItem("music-quality"));
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function SongContextMenuProvider({
+  children,
+  onNotify,
+}: {
+  children: ReactNode;
+  onNotify: (message: string) => void;
+}) {
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [editingTrack, setEditingTrack] = useState<PlayerTrack | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const openSongMenu = useCallback(
+    (event: ReactMouseEvent<HTMLElement>, target: SongMenuTarget) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      setMenu({
+        target,
+        x: Math.max(
+          8,
+          Math.min(event.clientX + 2, viewportWidth - MENU_WIDTH - 8),
+        ),
+        y: Math.max(
+          8,
+          Math.min(event.clientY + 2, viewportHeight - MENU_ESTIMATED_HEIGHT),
+        ),
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!menu) return;
+    const focusFrame = window.requestAnimationFrame(() => {
+      menuRef.current
+        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        ?.focus();
+    });
+    const close = () => closeMenu();
+    const handleScroll = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        menuRef.current &&
+        menuRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      closeMenu();
+    };
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    window.addEventListener("blur", close);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("keydown", handleKeydown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("keydown", handleKeydown);
+    };
+  }, [menu, closeMenu]);
+
+  useLayoutEffect(() => {
+    if (!menu || !menuRef.current) return;
+    const bounds = menuRef.current.getBoundingClientRect();
+    const x = Math.max(8, Math.min(menu.x, window.innerWidth - bounds.width - 8));
+    const y = Math.max(8, Math.min(menu.y, window.innerHeight - bounds.height - 8));
+    if (Math.abs(x - menu.x) > 0.5 || Math.abs(y - menu.y) > 0.5) {
+      setMenu((current) => (current ? { ...current, x, y } : current));
+    }
+  }, [menu]);
+
+  const handleMenuKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not(:disabled)',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % items.length;
+    else if (event.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + items.length) % items.length;
+    } else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = items.length - 1;
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu();
+      return;
+    } else if (event.key === "Tab") {
+      closeMenu();
+      return;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    items[nextIndex]?.focus();
+  };
+
+  const runAction = async (action: () => void | Promise<void>, fallback: string) => {
+    closeMenu();
+    try {
+      await action();
+    } catch (error) {
+      onNotify(errorMessage(error, fallback));
+    }
+  };
+
+  const playTrack = (target: SongMenuTarget) => {
+    void runAction(target.onPlay, "无法播放这首歌曲。");
+  };
+
+  const resolveTargetTrack = async (target: SongMenuTarget) =>
+    target.resolveTrack ? target.resolveTrack() : target.track;
+
+  const playNext = (target: SongMenuTarget) => {
+    void runAction(async () => {
+      const track = await resolveTargetTrack(target);
+      const started = await usePlayerStore.getState().enqueueNext(track);
+      onNotify(
+        started
+          ? `队列为空，已开始播放《${track.title}》`
+          : `已把《${track.title}》设为下一首播放`,
+      );
+    }, "无法加入下一首播放。");
+  };
+
+  const openMovePicker = (target: SongMenuTarget) => {
+    const move = target.move;
+    if (move === null) return;
+    closeMenu();
+    void (async () => {
+      try {
+        const track = await resolveTargetTrack(target);
+        setPicker({
+          track,
+          sourcePlaylistId: move?.sourcePlaylistId ?? null,
+          initialTransferMode:
+            move?.initialTransferMode ??
+            (move?.sourcePlaylistId ? "move" : "copy"),
+          label:
+            move?.label ??
+            (move?.sourcePlaylistId ? "移动到其他歌单" : "加入歌单"),
+          note: move?.pickerNote,
+          onTracksAdded: move?.onTracksAdded,
+        });
+      } catch (error) {
+        onNotify(errorMessage(error, "读取歌曲信息失败。"));
+      }
+    })();
+  };
+
+  const downloadTrack = (target: SongMenuTarget) => {
+    void runAction(async () => {
+      const track = await resolveTargetTrack(target);
+      onNotify(`正在下载《${track.title}》...`);
+      let result: DownloadResult;
+      if (track.source === "bilibili") {
+        if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
+        result = await invoke<DownloadResult>("download_bilibili_audio", {
+          bvid: track.bilibili.bvid,
+          cid: track.bilibili.cid,
+          qualityId: savedBilibiliQuality(),
+          title: track.title,
+          artist: track.artist,
+        });
+      } else {
+        if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
+        result = await invoke<DownloadResult>("download_local_track", {
+          path: track.localPath,
+          title: track.title,
+          artist: track.artist,
+        });
+      }
+      onNotify(
+        `已下载《${track.title}》到“下载/BiliMusic Next${result.fileName ? `/${result.fileName}` : ""}”`,
+      );
+    }, "下载歌曲失败。");
+  };
+
+  const editTrack = (target: SongMenuTarget) => {
+    closeMenu();
+    void (async () => {
+      try {
+        setEditingTrack(await resolveTargetTrack(target));
+      } catch (error) {
+        onNotify(errorMessage(error, "读取歌曲信息失败。"));
+      }
+    })();
+  };
+
+  const deleteTrack = (target: SongMenuTarget) => {
+    if (!target.delete) return;
+    void runAction(async () => {
+      await target.delete?.run();
+      onNotify(target.delete?.successMessage ?? "已删除");
+    }, "删除歌曲失败。");
+  };
+
+  const contextValue = useMemo(() => ({ openSongMenu }), [openSongMenu]);
+  const hasMove = menu ? menu.target.move !== null : false;
+  const hasDelete = Boolean(menu?.target.delete);
+
+  return (
+    <SongContext.Provider value={contextValue}>
+      {children}
+
+      {menu
+        ? createPortal(
+            <div
+              className="song-context-backdrop"
+              onMouseDown={closeMenu}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                closeMenu();
+              }}
+            >
+              <div
+                ref={menuRef}
+                className="song-context-menu"
+                role="menu"
+                aria-label={`${menu.target.track.title}的操作`}
+                style={{ left: menu.x, top: menu.y }}
+                onMouseDown={(event) => event.stopPropagation()}
+                onContextMenu={(event) => event.preventDefault()}
+                onKeyDown={handleMenuKeys}
+              >
+                <header className="song-context-head">
+                  <span className="song-context-source-icon" aria-hidden="true">
+                    <Icon
+                      name={menu.target.track.source === "local" ? "import" : "search-play"}
+                    />
+                  </span>
+                  <span className="song-context-title">
+                    <strong>{menu.target.track.title}</strong>
+                    <span>
+                      {menu.target.track.artist || "未知艺人"} ·{" "}
+                      {menu.target.track.source === "local" ? "本地音乐" : "B站音乐"}
+                    </span>
+                  </span>
+                </header>
+
+                <div className="song-context-group">
+                  <button type="button" role="menuitem" onClick={() => playTrack(menu.target)}>
+                    <Icon name="play" />
+                    <span>播放</span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => playNext(menu.target)}>
+                    <Icon name="next" />
+                    <span>下一首播放</span>
+                  </button>
+                </div>
+
+                <div className="song-context-separator" />
+
+                <div className="song-context-group">
+                  {hasMove ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openMovePicker(menu.target)}
+                    >
+                      <Icon name="playlist-plus" />
+                      <span>
+                        {menu.target.move?.label ??
+                          (menu.target.move?.sourcePlaylistId
+                            ? "移动到其他歌单"
+                            : "加入歌单")}
+                      </span>
+                    </button>
+                  ) : null}
+                  {menu.target.allowDownload !== false ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => downloadTrack(menu.target)}
+                    >
+                      <Icon name="download" />
+                      <span>下载歌曲</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => editTrack(menu.target)}
+                  >
+                    <Icon name="edit" />
+                    <span>编辑歌曲信息</span>
+                  </button>
+                </div>
+
+                {hasDelete ? (
+                  <>
+                    <div className="song-context-separator" />
+                    <div className="song-context-group">
+                      <button
+                        className="is-danger"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => deleteTrack(menu.target)}
+                      >
+                        <Icon name="trash" />
+                        <span>{menu.target.delete?.label ?? "删除"}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {picker ? (
+        <PlaylistPickerDialog
+          open
+          tracks={[picker.track]}
+          excludedPlaylistId={picker.sourcePlaylistId}
+          sourcePlaylistId={picker.sourcePlaylistId}
+          initialTransferMode={picker.initialTransferMode}
+          dialogLabelOverride={picker.label}
+          pickerNote={picker.note}
+          onTracksAdded={picker.onTracksAdded}
+          onClose={() => setPicker(null)}
+          onNotify={onNotify}
+        />
+      ) : null}
+
+      {editingTrack ? (
+        <TrackEditDialog
+          track={editingTrack}
+          onClose={() => setEditingTrack(null)}
+          onNotify={onNotify}
+        />
+      ) : null}
+    </SongContext.Provider>
+  );
+}
+
+export function useSongContextMenu() {
+  const context = useContext(SongContext);
+  if (!context) {
+    throw new Error("useSongContextMenu 必须在 SongContextMenuProvider 内使用。");
+  }
+  return context;
+}

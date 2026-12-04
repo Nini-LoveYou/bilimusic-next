@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { usePlayerStore } from "../playerStore";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 
 interface QueueDrawerProps {
   open: boolean;
@@ -14,10 +15,12 @@ function formatTime(seconds: number) {
 }
 
 export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
+  const { openSongMenu } = useSongContextMenu();
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
+  const removeTrackAt = usePlayerStore((state) => state.removeTrackAt);
   const toggle = usePlayerStore((state) => state.toggle);
   const closeRef = useRef<HTMLButtonElement>(null);
   const currentRowRef = useRef<HTMLButtonElement>(null);
@@ -110,6 +113,20 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
                     }
                     ref={isCurrent ? currentRowRef : undefined}
                     onClick={() => activateTrack(index)}
+                    onContextMenu={(event) =>
+                      openSongMenu(event, {
+                        track,
+                        onPlay: () => activateTrack(index),
+                        move: {
+                          label: "加入歌单",
+                        },
+                        delete: {
+                          label: "从播放队列移除",
+                          successMessage: `已从播放队列移除《${track.title}》`,
+                          run: () => removeTrackAt(index),
+                        },
+                      })
+                    }
                   >
                     <span className="queue-drawer-position">
                       {isCurrent ? (

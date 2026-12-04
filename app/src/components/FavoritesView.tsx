@@ -13,6 +13,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
 interface FavoritesViewProps {
@@ -146,7 +147,23 @@ function immediateTrackFromMedia(media: FavoriteMedia) {
     : null;
 }
 
+function menuTrackFromMedia(media: FavoriteMedia): PlayerTrack {
+  return {
+    id: `bilibili:${media.bvid}:pending`,
+    title: media.title,
+    artist: media.artist || "B站视频",
+    album: "B站收藏夹",
+    coverUrl: media.coverUrl || null,
+    sourceCoverUrl: media.sourceCoverUrl || null,
+    streamUrl: "",
+    durationSeconds: media.durationSeconds,
+    source: "bilibili",
+    bilibili: null,
+  };
+}
+
 export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const [folders, setFolders] = useState<FavoriteFolder[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [mediaCount, setMediaCount] = useState(0);
@@ -937,31 +954,46 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 </button>
               </div>
               <div className="fav-parts" aria-label="选择分 P">
-                {selectedVideo.parts.map((part) => (
-                  <article className="fav-part-row" key={part.cid}>
-                    <button
-                      className="fav-part-main"
-                      type="button"
-                      disabled={busyPartCid !== null}
-                      onClick={() => void playPart(part)}
+                {selectedVideo.parts.map((part) => {
+                  const partTrack = trackFromPart(selectedVideo, part);
+                  return (
+                    <article
+                      className="fav-part-row"
+                      key={part.cid}
+                      onContextMenu={(event) =>
+                        openSongMenu(event, {
+                          track: partTrack,
+                          onPlay: () => playPart(part),
+                          move: {
+                            label: "加入歌单",
+                          },
+                        })
+                      }
                     >
-                      <span className="fav-part-index">P{part.page}</span>
-                      <span className="fav-part-title">{part.title}</span>
-                      <span className="fav-part-duration">
-                        {formatDuration(part.durationSeconds)}
-                      </span>
-                    </button>
-                    <TrackActions
-                      className="is-compact"
-                      track={trackFromPart(selectedVideo, part)}
-                      onPlay={() => void playPart(part)}
-                      onNotify={onNotify}
-                      playTitle={`播放 ${part.title}`}
-                      playDisabled={busyPartCid !== null}
-                      playBusy={busyPartCid === part.cid}
-                    />
-                  </article>
-                ))}
+                      <button
+                        className="fav-part-main"
+                        type="button"
+                        disabled={busyPartCid !== null}
+                        onClick={() => void playPart(part)}
+                      >
+                        <span className="fav-part-index">P{part.page}</span>
+                        <span className="fav-part-title">{part.title}</span>
+                        <span className="fav-part-duration">
+                          {formatDuration(part.durationSeconds)}
+                        </span>
+                      </button>
+                      <TrackActions
+                        className="is-compact"
+                        track={partTrack}
+                        onPlay={() => void playPart(part)}
+                        onNotify={onNotify}
+                        playTitle={`播放 ${part.title}`}
+                        playDisabled={busyPartCid !== null}
+                        playBusy={busyPartCid === part.cid}
+                      />
+                    </article>
+                  );
+                })}
               </div>
             </>
           ) : null}
@@ -1010,6 +1042,16 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                     selectedMedia?.bvid === media.bvid ? " is-selected" : ""
                   }`}
                   key={media.bvid}
+                  onContextMenu={(event) =>
+                    openSongMenu(event, {
+                      track: immediateTrack ?? menuTrackFromMedia(media),
+                      onPlay: () => playMedia(media),
+                      resolveTrack: () => firstPartTrack(media),
+                      move: {
+                        label: "加入歌单",
+                      },
+                    })
+                  }
                 >
                   <button
                     className="fav-item-main"

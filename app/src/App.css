@@ -4111,6 +4111,151 @@
     .track-actions-inline.is-compact .track-action-button { width: 28px; height: 28px; }
     .track-actions-inline.is-compact .track-action-button .icon { width: 13px; height: 13px; }
 
+    .song-context-backdrop {
+      position: fixed;
+      z-index: 88;
+      inset: 0;
+    }
+
+    .song-context-menu {
+      position: fixed;
+      width: 238px;
+      padding: 7px;
+      border: 1px solid var(--line-strong);
+      border-radius: 17px;
+      background:
+        radial-gradient(
+          95% 90% at 100% 0%,
+          color-mix(in srgb, var(--accent) 9%, transparent),
+          transparent 56%
+        ),
+        var(--panel-raised);
+      box-shadow: var(--shadow-lg);
+      animation: song-context-in .16s cubic-bezier(.2, .8, .3, 1) both;
+      transform-origin: top left;
+    }
+
+    @keyframes song-context-in {
+      from { opacity: 0; transform: translateY(-4px) scale(.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .song-context-head {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      padding: 7px 8px 10px;
+    }
+    .song-context-source-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      color: var(--accent);
+      background: var(--panel);
+    }
+    .song-context-source-icon .icon { width: 16px; height: 16px; }
+    .song-context-title {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .song-context-title strong,
+    .song-context-title span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .song-context-title strong {
+      font-size: 12px;
+      font-weight: 680;
+      letter-spacing: -.01em;
+    }
+    .song-context-title span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+    .song-context-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .song-context-group button {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-height: 36px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 10px;
+      color: var(--ink-2);
+      background: transparent;
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 590;
+      cursor: pointer;
+    }
+    .song-context-group button:hover,
+    .song-context-group button:focus-visible {
+      color: var(--ink);
+      background: var(--panel-soft);
+    }
+    .song-context-group button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+    .song-context-group button .icon {
+      width: 15px;
+      height: 15px;
+      justify-self: center;
+      color: var(--muted);
+    }
+    .song-context-group button.is-danger {
+      color: #b44843;
+    }
+    .song-context-group button.is-danger .icon { color: currentColor; }
+    .song-context-group button.is-danger:hover,
+    .song-context-group button.is-danger:focus-visible {
+      color: #a53d38;
+      background: rgba(180, 72, 67, .08);
+    }
+    [data-theme="dark"] .song-context-group button.is-danger {
+      color: #ec8a84;
+    }
+    [data-theme="dark"] .song-context-group button.is-danger:hover,
+    [data-theme="dark"] .song-context-group button.is-danger:focus-visible {
+      color: #f09a94;
+      background: rgba(205, 92, 86, .14);
+    }
+    .song-context-separator {
+      height: 1px;
+      margin: 5px 8px;
+      background: var(--line);
+    }
+
+    .track-edit-note {
+      margin: 14px 1px 0;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      color: var(--muted);
+      background: var(--panel-soft);
+      font-size: 10.5px;
+      line-height: 1.6;
+    }
+    .track-edit-form .playlist-create-actions { margin-top: 6px; }
+    .track-edit-form .playlist-modal-close:disabled {
+      cursor: wait;
+      opacity: .45;
+    }
+
     .player-center {
       min-width: 0;
       display: flex;

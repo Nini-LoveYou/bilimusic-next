@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   closestCenter,
   DndContext,
@@ -31,6 +37,7 @@ import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
 interface PlaylistsViewProps {
@@ -142,10 +149,12 @@ function SortablePlaylistTrackRow({
   track,
   index,
   onRemove,
+  onContextMenu,
 }: {
   track: PlaylistTrack;
   index: number;
   onRemove: (track: PlaylistTrack) => void;
+  onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const {
     attributes,
@@ -164,6 +173,7 @@ function SortablePlaylistTrackRow({
         transition,
       }}
       className={`playlist-track-manage-row${isDragging ? " is-dragging" : ""}`}
+      onContextMenu={onContextMenu}
     >
       <span className="playlist-track-index">
         {String(index + 1).padStart(2, "0")}
@@ -208,6 +218,7 @@ function SortablePlaylistTrackRow({
 }
 
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
+  const { openSongMenu } = useSongContextMenu();
   const playlists = usePlaylistStore((state) => state.playlists);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const updatePlaylist = usePlaylistStore((state) => state.updatePlaylist);
@@ -324,6 +335,28 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const removePlaylistTrack = (playlist: MusicPlaylist, track: PlaylistTrack) => {
     removeTrack(playlist.id, track.id);
     onNotify(`已从歌单移除《${track.title}》`);
+  };
+
+  const openPlaylistTrackMenu = (
+    event: ReactMouseEvent<HTMLElement>,
+    playlist: MusicPlaylist,
+    track: PlaylistTrack,
+    index: number,
+  ) => {
+    openSongMenu(event, {
+      track: playlistTrackToPlayerTrack(track),
+      onPlay: () => playPlaylist(playlist, index),
+      move: {
+        label: "移动到其他歌单",
+        sourcePlaylistId: playlist.id,
+        initialTransferMode: "move",
+      },
+      delete: {
+        label: "从歌单移除",
+        successMessage: `已从歌单移除《${track.title}》`,
+        run: () => removeTrack(playlist.id, track.id),
+      },
+    });
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -460,6 +493,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     track={track}
                     index={index}
                     onRemove={(target) => removePlaylistTrack(selected, target)}
+                    onContextMenu={(event) =>
+                      openPlaylistTrackMenu(event, selected, track, index)
+                    }
                   />
                 ))}
               </div>
@@ -468,7 +504,13 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         ) : (
           <div className="playlist-track-list">
             {selected.tracks.map((track, index) => (
-              <article className="playlist-track-row" key={track.id}>
+              <article
+                className="playlist-track-row"
+                key={track.id}
+                onContextMenu={(event) =>
+                  openPlaylistTrackMenu(event, selected, track, index)
+                }
+              >
                 <button
                   className="playlist-track-main"
                   type="button"

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PlayerTrack } from "./playerStore";
+import type { PlayerTrack, TrackMetadataPatch } from "./playerStore";
 import { playerTrackToPlaylistTrack, type PlaylistTrack } from "./playlistStore";
 
 export interface LocalMusicFolder {
@@ -18,6 +18,7 @@ interface LocalMusicStore {
   renameFolder: (folderId: string, title: string) => void;
   deleteFolder: (folderId: string) => void;
   removeTrack: (folderId: string, trackId: string) => void;
+  updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
   recordPlay: (folderId: string) => void;
   refreshTrackCovers: (coversByPath: Record<string, string | null>) => void;
 }
@@ -99,6 +100,30 @@ export const useLocalMusicStore = create<LocalMusicStore>()(
                 }
               : folder,
           ),
+        }));
+      },
+
+      updateTrackMetadata: (trackId, patch) => {
+        set((state) => ({
+          folders: state.folders.map((folder) => {
+            if (!folder.tracks.some((track) => track.id === trackId)) {
+              return folder;
+            }
+            return {
+              ...folder,
+              tracks: folder.tracks.map((track) =>
+                track.id === trackId
+                  ? {
+                      ...track,
+                      title: patch.title,
+                      artist: patch.artist,
+                      album: patch.album,
+                    }
+                  : track,
+              ),
+              updatedAt: Date.now(),
+            };
+          }),
         }));
       },
 

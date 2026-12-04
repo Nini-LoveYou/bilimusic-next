@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PlayerTrack } from "./playerStore";
+import type { PlayerTrack, TrackMetadataPatch } from "./playerStore";
 
 export interface HistoryTrack {
   id: string;
@@ -33,6 +33,8 @@ export interface UniqueHistoryEntry {
 interface HistoryStore {
   entries: HistoryEntry[];
   recordPlay: (track: PlayerTrack) => void;
+  updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
+  removeTrack: (trackId: string) => void;
   clearHistory: () => void;
 }
 
@@ -112,6 +114,30 @@ export const useHistoryStore = create<HistoryStore>()(
         };
         set((state) => ({
           entries: [entry, ...state.entries].slice(0, MAX_HISTORY_ENTRIES),
+        }));
+      },
+
+      updateTrackMetadata: (trackId, patch) => {
+        set((state) => ({
+          entries: state.entries.map((entry) =>
+            entry.track.id === trackId
+              ? {
+                  ...entry,
+                  track: {
+                    ...entry.track,
+                    title: patch.title,
+                    artist: patch.artist,
+                    album: patch.album,
+                  },
+                }
+              : entry,
+          ),
+        }));
+      },
+
+      removeTrack: (trackId) => {
+        set((state) => ({
+          entries: state.entries.filter((entry) => entry.track.id !== trackId),
         }));
       },
 

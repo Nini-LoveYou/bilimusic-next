@@ -73,6 +73,10 @@ export function IconSprite() {
         <symbol id="i-menu" viewBox="0 0 24 24">
           <path d="M5 7h14M5 12h14M5 17h14" />
         </symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24">
+          <path d="m4 20 4.2-1 10.6-10.6a2.1 2.1 0 0 0-3-3L5.2 16Z" />
+          <path d="m14.4 6.8 2.8 2.8" />
+        </symbol>
         <symbol id="i-eye" viewBox="0 0 24 24">
           <path d="M2.8 12s3.4-5.5 9.2-5.5 9.2 5.5 9.2 5.5-3.4 5.5-9.2 5.5S2.8 12 2.8 12Z" />
           <circle cx="12" cy="12" r="2.6" />
