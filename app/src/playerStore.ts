@@ -305,6 +305,7 @@ async function resolveTrackStream(track: PlayerTrack) {
       try {
         const coverUrl = await invoke<string>("cache_remote_image", {
           url: track.sourceCoverUrl,
+          variant: "card",
         });
         if (coverUrl) resolvedTrack = { ...resolvedTrack, coverUrl };
       } catch {}
@@ -509,6 +510,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
               try {
                 const coverUrl = await invoke<string>("cache_remote_image", {
                   url: sourceCoverUrl,
+                  variant: "card",
                 });
                 if (!coverUrl) return;
                 set((state) => ({

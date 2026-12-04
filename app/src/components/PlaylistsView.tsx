@@ -24,7 +24,7 @@ function formatDuration(seconds: number) {
 }
 
 function playlistCover(playlist: MusicPlaylist) {
-  return playlist.coverUrl || playlist.tracks[0]?.sourceCoverUrl || playlist.tracks[0]?.coverUrl;
+  return playlist.tracks[0]?.sourceCoverUrl || playlist.coverUrl || playlist.tracks[0]?.coverUrl;
 }
 
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
@@ -114,6 +114,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             className="collection-detail-cover"
             src={playlistCover(selected)}
             fallbackIcon="playlist"
+            variant="card"
           />
           <div className="collection-detail-copy">
             <span>我的歌单</span>
@@ -183,6 +184,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     className="playlist-track-cover"
                     src={track.sourceCoverUrl || track.coverUrl}
                     fallbackIcon={track.source === "local" ? "import" : "search-play"}
+                    variant="thumb"
                   />
                   <span className="playlist-track-copy">
                     <strong>{track.title}</strong>
@@ -303,6 +305,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                 className="collection-card-cover"
                 src={playlistCover(playlist)}
                 fallbackIcon="playlist"
+                variant="card"
               />
               <span className="collection-card-copy">
                 <strong>{playlist.title}</strong>

@@ -93,7 +93,11 @@ export function PlaylistPickerDialog({
                   key={playlist.id}
                   onClick={() => addToPlaylist(playlist.id)}
                 >
-                  <RemoteArtwork src={playlist.coverUrl} fallbackIcon="playlist" />
+                  <RemoteArtwork
+                    src={playlist.coverUrl}
+                    fallbackIcon="playlist"
+                    variant="thumb"
+                  />
                   <span>
                     <strong>{playlist.title}</strong>
                     <small>{playlist.tracks.length} 首音乐</small>

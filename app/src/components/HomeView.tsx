@@ -1,5 +1,6 @@
 import { recentTracks } from "../data";
 import { usePlayerStore } from "../playerStore";
+import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 
 interface HomeViewProps {
@@ -139,7 +140,11 @@ export function HomeView({
                   onClick={() => void playTrackAt(index)}
                 >
                   <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
-                    {track.coverUrl ? <img src={track.coverUrl} alt="" /> : String(index + 1).padStart(2, "0")}
+                    <CoverImage
+                      src={track.sourceCoverUrl || track.coverUrl}
+                      variant="thumb"
+                      fallback={String(index + 1).padStart(2, "0")}
+                    />
                   </span>
                   <span className="queue-meta">
                     <strong>{track.title}</strong>

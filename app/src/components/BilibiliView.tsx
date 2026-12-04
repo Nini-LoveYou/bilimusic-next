@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
+import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 
 interface BilibiliViewProps {
@@ -384,11 +385,11 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
             <>
               <div className="bili-video-summary">
                 <div className="bili-video-cover">
-                  {selectedVideo.coverUrl ? (
-                    <img src={selectedVideo.coverUrl} alt="" />
-                  ) : (
-                    <Icon name="search-play" />
-                  )}
+                  <CoverImage
+                    src={selectedVideo.sourceCoverUrl || selectedVideo.coverUrl}
+                    variant="card"
+                    fallback={<Icon name="search-play" />}
+                  />
                 </div>
                 <div className="bili-video-copy">
                   <span className="bili-video-eyebrow">
@@ -585,7 +586,10 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                       onClick={() => void openVideo(item, false)}
                     >
                       <span className="bili-result-cover">
-                        {item.coverUrl ? <img src={item.coverUrl} alt="" loading="lazy" /> : null}
+                        <CoverImage
+                          src={item.sourceCoverUrl || item.coverUrl}
+                          variant="card"
+                        />
                         <span className="bili-result-duration">
                           {formatDuration(item.durationSeconds)}
                         </span>

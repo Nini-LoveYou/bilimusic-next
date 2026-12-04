@@ -42,7 +42,7 @@ function formatCount(value: number) {
 }
 
 function folderCover(folder: LocalMusicFolder) {
-  return folder.tracks[0]?.coverUrl || folder.tracks[0]?.sourceCoverUrl || null;
+  return folder.tracks[0]?.sourceCoverUrl || folder.tracks[0]?.coverUrl || null;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -186,6 +186,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
             className="collection-detail-cover"
             src={folderCover(selected)}
             fallbackIcon="import"
+            variant="card"
           />
           <div className="collection-detail-copy">
             <span>本地文件夹</span>
@@ -250,8 +251,9 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
                   </span>
                   <RemoteArtwork
                     className="playlist-track-cover"
-                    src={track.coverUrl || track.sourceCoverUrl}
+                    src={track.sourceCoverUrl || track.coverUrl}
                     fallbackIcon="import"
+                    variant="thumb"
                   />
                   <span className="playlist-track-copy">
                     <strong>{track.title}</strong>
@@ -396,6 +398,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
                 className="collection-card-cover"
                 src={folderCover(folder)}
                 fallbackIcon="import"
+                variant="card"
               />
               <span className="collection-card-copy">
                 <strong>{folder.title}</strong>

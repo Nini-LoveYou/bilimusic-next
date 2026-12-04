@@ -1542,6 +1542,13 @@ mod tests {
         BilibiliClient::new(test_cookie_path()).unwrap()
     }
 
+    fn test_cover_cache_dir() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "bilimusic-next-test-covers-{}",
+            uuid::Uuid::new_v4()
+        ))
+    }
+
     fn search_item(title: &str, artist: &str) -> BiliSearchItem {
         BiliSearchItem {
             bvid: String::new(),
@@ -1802,7 +1809,9 @@ mod tests {
             assert!(hires.fallback);
             assert_ne!(hires.quality_id, 30251);
         }
-        let media = crate::local_media::LocalMedia::start().await.unwrap();
+        let media = crate::local_media::LocalMedia::start(test_cover_cache_dir())
+            .await
+            .unwrap();
         let url = media
             .register_remote(audio.urls, audio.mime_type)
             .expect("proxy url");
@@ -1929,7 +1938,9 @@ mod tests {
         assert!(!hires.fallback);
         assert_eq!(hires.requested_quality_id, 30251);
 
-        let media = crate::local_media::LocalMedia::start().await.unwrap();
+        let media = crate::local_media::LocalMedia::start(test_cover_cache_dir())
+            .await
+            .unwrap();
         let url = media
             .register_remote(hires.urls, hires.mime_type)
             .expect("proxy url");

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { usePlayerStore } from "../playerStore";
+import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 
 interface PlayerProps {
@@ -79,8 +80,17 @@ export function Player({ liked, onLikeToggle, onNotify, onAddToPlaylist }: Playe
   return (
     <footer className="player" aria-label="播放器">
       <div className="player-meta">
-        <div className={`player-cover${currentTrack?.coverUrl ? " has-artwork" : ""}`} aria-hidden="true">
-          {currentTrack?.coverUrl ? <img src={currentTrack.coverUrl} alt="" /> : null}
+        <div
+          className={`player-cover${
+            currentTrack?.sourceCoverUrl || currentTrack?.coverUrl ? " has-artwork" : ""
+          }`}
+          aria-hidden="true"
+        >
+          <CoverImage
+            src={currentTrack?.sourceCoverUrl || currentTrack?.coverUrl}
+            variant="thumb"
+            loading="eager"
+          />
         </div>
         <div className="player-copy">
           <strong>{currentTrack?.title ?? "尚未播放"}</strong>

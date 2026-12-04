@@ -489,8 +489,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
               >
                 <RemoteArtwork
                   className="collection-card-cover"
-                  src={folder.coverUrl}
+                  src={folder.sourceCoverUrl || folder.coverUrl}
                   fallbackIcon="heart"
+                  variant="card"
                 />
                 <span className="collection-card-copy">
                   <strong>{folder.title}</strong>
@@ -519,8 +520,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </button>
         <RemoteArtwork
           className="collection-detail-cover"
-          src={selectedFolder?.coverUrl}
+          src={selectedFolder?.sourceCoverUrl || selectedFolder?.coverUrl}
           fallbackIcon="heart"
+          variant="card"
         />
         <div className="collection-detail-copy">
           <span>B站收藏夹</span>
@@ -571,8 +573,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
               <div className="fav-detail-summary">
                 <RemoteArtwork
                   className="fav-detail-cover"
-                  src={selectedVideo.coverUrl}
+                  src={selectedVideo.sourceCoverUrl || selectedVideo.coverUrl}
                   fallbackIcon="search-play"
+                  variant="card"
                 />
                 <div className="fav-detail-copy">
                   <span>
@@ -678,8 +681,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                   <span className="fav-item-cover-wrap">
                     <RemoteArtwork
                       className="fav-item-cover"
-                      src={media.coverUrl}
+                      src={media.sourceCoverUrl || media.coverUrl}
                       fallbackIcon="search-play"
+                      variant="card"
                     />
                     <span className="fav-item-cover-duration">
                       {formatDuration(media.durationSeconds)}

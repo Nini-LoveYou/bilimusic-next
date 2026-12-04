@@ -25,7 +25,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let media = tauri::async_runtime::block_on(local_media::LocalMedia::start())?;
+            let cover_cache_dir = app.path().app_cache_dir()?.join("covers");
+            let media =
+                tauri::async_runtime::block_on(local_media::LocalMedia::start(cover_cache_dir))?;
             app.manage(media);
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -39,6 +41,7 @@ pub fn run() {
             local_media::register_local_tracks,
             local_media::register_local_folder,
             local_media::cache_remote_image,
+            local_media::resolve_cached_cover,
             bilibili::search_bilibili,
             bilibili::get_bilibili_login_qr,
             bilibili::poll_bilibili_login,
