@@ -202,9 +202,6 @@ export function PlaylistPickerDialog({
         aria-label={hasBilibiliTarget ? "保存音乐" : "加入歌单"}
       >
         <header className="playlist-modal-head">
-          <button className="playlist-modal-close" type="button" aria-label="关闭" onClick={onClose}>
-            <Icon name="close" />
-          </button>
           <div className="playlist-modal-title-wrap">
             <span>{hasBilibiliTarget ? "保存音乐" : "收藏到歌单"}</span>
             <h2 ref={titleViewportRef} className="playlist-modal-title">
@@ -217,6 +214,9 @@ export function PlaylistPickerDialog({
               </span>
             </h2>
           </div>
+          <button className="playlist-modal-close" type="button" aria-label="关闭" onClick={onClose}>
+            <Icon name="close" />
+          </button>
         </header>
 
         {hasBilibiliTarget ? (
