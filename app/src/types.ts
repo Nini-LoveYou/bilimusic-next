@@ -68,12 +68,3 @@ export type IconName =
   | "minimize"
   | "maximize"
   | "close";
-
-export interface Track {
-  id: string;
-  title: string;
-  artist: string;
-  duration: string;
-  artClass: string;
-  source?: "bilibili" | "local" | "flac";
-}

@@ -8,6 +8,7 @@ interface PlayerProps {
   onLikeToggle: () => void;
   onNotify: (message: string) => void;
   onAddToPlaylist: () => void;
+  onOpenQueue: () => void;
 }
 
 function formatTime(seconds: number) {
@@ -15,7 +16,13 @@ function formatTime(seconds: number) {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-export function Player({ liked, onLikeToggle, onNotify, onAddToPlaylist }: PlayerProps) {
+export function Player({
+  liked,
+  onLikeToggle,
+  onNotify,
+  onAddToPlaylist,
+  onOpenQueue,
+}: PlayerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -24,7 +31,6 @@ export function Player({ liked, onLikeToggle, onNotify, onAddToPlaylist }: Playe
   const duration = usePlayerStore((state) => state.duration);
   const volume = usePlayerStore((state) => state.volume);
   const playMode = usePlayerStore((state) => state.playMode);
-  const queueLength = usePlayerStore((state) => state.queue.length);
   const toggle = usePlayerStore((state) => state.toggle);
   const next = usePlayerStore((state) => state.next);
   const previous = usePlayerStore((state) => state.previous);
@@ -168,7 +174,7 @@ export function Player({ liked, onLikeToggle, onNotify, onAddToPlaylist }: Playe
             className="icon-button queue-button"
             type="button"
             aria-label="播放队列"
-            onClick={() => onNotify(queueLength > 0 ? `播放队列中有 ${queueLength} 首音乐` : "播放队列还是空的")}
+            onClick={onOpenQueue}
           >
             <Icon name="queue" />
           </button>

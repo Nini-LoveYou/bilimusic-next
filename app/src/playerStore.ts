@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { useHistoryStore } from "./historyStore";
 import { resolveLocalTrackCovers } from "./localLibrary";
 
 export type PlayMode = "repeat" | "shuffle";
@@ -584,6 +585,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         } catch {}
         await audio.play();
         if (request !== playRequest) return;
+        useHistoryStore.getState().recordPlay(track);
         if (startTime > 0) {
           try {
             audio.currentTime = startTime;

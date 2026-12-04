@@ -5,11 +5,13 @@ import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
 import { FavoritesView } from "./components/FavoritesView";
 import { HomeView } from "./components/HomeView";
+import { HistoryView } from "./components/HistoryView";
 import { IconSprite } from "./components/Icon";
 import { LocalImportView } from "./components/LocalImportView";
 import { Player } from "./components/Player";
 import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
+import { QueueDrawer } from "./components/QueueDrawer";
 import { SideRail } from "./components/SideRail";
 import { SourceView } from "./components/SourceView";
 import { Topbar } from "./components/Topbar";
@@ -36,6 +38,7 @@ function App() {
   const [account, setAccount] = useState<BiliAccount | null>(null);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
+  const [queueOpen, setQueueOpen] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -97,6 +100,7 @@ function App() {
   }, []);
 
   const closeAccountPanel = useCallback(() => setAccountPanelOpen(false), []);
+  const closeQueueDrawer = useCallback(() => setQueueOpen(false), []);
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
@@ -111,12 +115,12 @@ function App() {
 
   const changeRail = (rail: RailKey) => {
     setActiveRail(rail);
-    if (rail === "favorites" || rail === "playlists") return;
+    if (rail === "favorites" || rail === "playlists" || rail === "history") return;
     const labels: Record<RailKey, string> = {
       "now-playing": "当前播放",
       playlists: "歌单",
       favorites: "B站收藏夹",
-      history: "历史",
+      history: "播放历史",
       downloads: "下载内容",
       settings: "设置",
     };
@@ -175,6 +179,8 @@ function App() {
                 onOpenAccount={() => setAccountPanelOpen(true)}
                 onNotify={showToast}
               />
+            ) : activeRail === "history" ? (
+              <HistoryView onNotify={showToast} />
             ) : activeSource === "home" ? (
               <HomeView
                 liked={liked}
@@ -182,6 +188,8 @@ function App() {
                 onLikeToggle={toggleLike}
                 onNotify={showToast}
                 onOpenLocal={() => setActiveSource("local")}
+                onOpenHistory={() => setActiveRail("history")}
+                onOpenQueue={() => setQueueOpen(true)}
               />
             ) : activeSource === "bilibili" ? (
               <BilibiliView
@@ -204,6 +212,7 @@ function App() {
           onAddToPlaylist={() => {
             if (currentTrack) setPlaylistPickerTracks([currentTrack]);
           }}
+          onOpenQueue={() => setQueueOpen(true)}
         />
         <WindowResizeHandles />
       </div>
@@ -222,6 +231,8 @@ function App() {
         onClose={() => setPlaylistPickerTracks(null)}
         onNotify={showToast}
       />
+
+      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} />
 
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}

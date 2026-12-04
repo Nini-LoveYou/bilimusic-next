@@ -1,7 +1,14 @@
-import { recentTracks } from "../data";
+import { useMemo } from "react";
+import {
+  historyTrackToPlayerTrack,
+  selectUniqueHistory,
+  useHistoryStore,
+} from "../historyStore";
+import { formatRecentPlayedAt } from "../historyTime";
 import { usePlayerStore } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { RemoteArtwork } from "./RemoteArtwork";
 
 interface HomeViewProps {
   liked: boolean;
@@ -9,6 +16,8 @@ interface HomeViewProps {
   onLikeToggle: () => void;
   onNotify: (message: string) => void;
   onOpenLocal: () => void;
+  onOpenHistory: () => void;
+  onOpenQueue: () => void;
 }
 
 const artClasses = ["art-a", "art-b", "art-c", "art-d", "art-e"];
@@ -24,6 +33,8 @@ export function HomeView({
   onLikeToggle,
   onNotify,
   onOpenLocal,
+  onOpenHistory,
+  onOpenQueue,
 }: HomeViewProps) {
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
@@ -33,6 +44,22 @@ export function HomeView({
   const duration = usePlayerStore((state) => state.duration);
   const toggle = usePlayerStore((state) => state.toggle);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
+  const playQueue = usePlayerStore((state) => state.playQueue);
+  const historyEntries = useHistoryStore((state) => state.entries);
+  const recentHistory = useMemo(
+    () => selectUniqueHistory(historyEntries, 6),
+    [historyEntries],
+  );
+
+  const queuePreviewCount = Math.min(4, queue.length);
+  const queuePreviewStart = Math.min(
+    Math.max(0, currentIndex - 1),
+    Math.max(0, queue.length - queuePreviewCount),
+  );
+  const queuePreview = queue.slice(
+    queuePreviewStart,
+    queuePreviewStart + queuePreviewCount,
+  );
 
   const totalDuration = duration || currentTrack?.durationSeconds || 0;
   const progress = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
@@ -48,6 +75,16 @@ export function HomeView({
       return;
     }
     void toggle();
+  };
+
+  const playRecent = async (index: number) => {
+    const target = recentHistory[index];
+    if (!target) return;
+    await playQueue(
+      recentHistory.map((entry) => historyTrackToPlayerTrack(entry.track)),
+      index,
+    );
+    onNotify(`正在播放《${target.track.title}》`);
   };
 
   return (
@@ -129,30 +166,33 @@ export function HomeView({
         <section className="queue-card" aria-labelledby="queue-title">
           <div className="queue-head">
             <h2 id="queue-title">播放队列</h2>
-            <span>{queue.length > 0 ? `${queue.length} 首待播` : "还没有导入"}</span>
+            <span>{queue.length > 0 ? `${queue.length} 首音乐` : "还没有导入"}</span>
           </div>
           <ol className="queue-list">
             {queue.length > 0 ? (
-              queue.slice(0, 4).map((track, index) => (
-                <li
-                  className={`queue-item${index === currentIndex ? " is-current" : ""}`}
-                  key={track.id}
-                  onClick={() => void playTrackAt(index)}
-                >
-                  <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
-                    <CoverImage
-                      src={track.sourceCoverUrl || track.coverUrl}
-                      variant="thumb"
-                      fallback={String(index + 1).padStart(2, "0")}
-                    />
-                  </span>
-                  <span className="queue-meta">
-                    <strong>{track.title}</strong>
-                    <span>{track.artist}</span>
-                  </span>
-                  <span className="queue-time">{formatTime(track.durationSeconds)}</span>
-                </li>
-              ))
+              queuePreview.map((track, offset) => {
+                const index = queuePreviewStart + offset;
+                return (
+                  <li
+                    className={`queue-item${index === currentIndex ? " is-current" : ""}`}
+                    key={track.id}
+                    onClick={() => void playTrackAt(index)}
+                  >
+                    <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
+                      <CoverImage
+                        src={track.sourceCoverUrl || track.coverUrl}
+                        variant="thumb"
+                        fallback={String(index + 1).padStart(2, "0")}
+                      />
+                    </span>
+                    <span className="queue-meta">
+                      <strong>{track.title}</strong>
+                      <span>{track.artist}</span>
+                    </span>
+                    <span className="queue-time">{formatTime(track.durationSeconds)}</span>
+                  </li>
+                );
+              })
             ) : (
               <li className="queue-empty">导入本地音乐后，播放队列会出现在这里。</li>
             )}
@@ -160,7 +200,7 @@ export function HomeView({
           <button
             className="queue-more"
             type="button"
-            onClick={() => (queue.length > 0 ? onNotify("完整播放队列将在这里打开") : onOpenLocal())}
+            onClick={() => (queue.length > 0 ? onOpenQueue() : onOpenLocal())}
           >
             {queue.length > 0 ? "打开完整队列" : "去本地导入"}
             <Icon name="arrow" />
@@ -170,33 +210,55 @@ export function HomeView({
 
       <div className="section-head">
         <h2>最近播放</h2>
-        <button type="button" onClick={() => onNotify("正在打开完整播放历史")}>
+        <button type="button" onClick={onOpenHistory}>
           查看全部
           <Icon name="arrow" />
         </button>
       </div>
 
-      <div className="recent-grid">
-        {recentTracks.map((track) => (
-          <button
-            className="recent-track"
-            type="button"
-            key={track.id}
-            onClick={() => onNotify(`播放《${track.title}》`)}
-          >
-            <span className={`recent-cover ${track.artClass}`} />
-            <span className="recent-copy">
-              <strong>{track.title}</strong>
-              <span>
-                {track.artist} / {track.playedAt}
+      {recentHistory.length === 0 ? (
+        <div className="recent-empty">
+          <span>
+            <Icon name="clock" />
+          </span>
+          <div>
+            <strong>还没有最近播放</strong>
+            <p>开始播放一首歌，这里会自动留下最近的足迹。</p>
+          </div>
+        </div>
+      ) : (
+        <div className="recent-grid">
+          {recentHistory.map((entry, index) => (
+            <button
+              className="recent-track"
+              type="button"
+              key={entry.track.id}
+              onClick={() => void playRecent(index)}
+            >
+              <RemoteArtwork
+                className="recent-cover"
+                src={entry.track.sourceCoverUrl || entry.track.coverUrl}
+                fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
+                variant="thumb"
+              />
+              <span className="recent-copy">
+                <strong>{entry.track.title}</strong>
+                <span>
+                  {entry.track.artist || "未知艺人"} /{" "}
+                  {formatRecentPlayedAt(entry.playedAt)}
+                </span>
               </span>
-            </span>
-            <span className={`source-pill${track.source === "bilibili" ? " is-bili" : ""}`}>
-              {track.sourceLabel}
-            </span>
-          </button>
-        ))}
-      </div>
+              <span
+                className={`source-pill${
+                  entry.track.source === "bilibili" ? " is-bili" : ""
+                }`}
+              >
+                {entry.track.source === "bilibili" ? "B站" : "本地"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
