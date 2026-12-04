@@ -11,6 +11,7 @@ import {
 } from "../localLibraryStore";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { playlistTrackToPlayerTrack } from "../playlistStore";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
@@ -65,13 +66,13 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   const [importTitle, setImportTitle] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
-  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const selected = folders.find((folder) => folder.id === selectedId) ?? null;
 
   useEffect(() => {
     if (selectedId && !folders.some((folder) => folder.id === selectedId)) {
       setSelectedId(null);
-      setDeleteArmed(false);
+      setDeleteOpen(false);
     }
   }, [folders, selectedId]);
 
@@ -138,7 +139,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
     if (!pendingImport || !importTitle.trim()) return;
     const folder = createFolder(importTitle, pendingImport.tracks);
     setSelectedId(folder.id);
-    setDeleteArmed(false);
+    setDeleteOpen(false);
     closeImportDialog();
     onNotify(`已新建本地文件夹「${folder.title}」，导入 ${folder.tracks.length} 首音乐`);
   };
@@ -178,7 +179,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
             aria-label="返回本地文件夹列表"
             onClick={() => {
               setSelectedId(null);
-              setDeleteArmed(false);
+              setDeleteOpen(false);
             }}
           >
             <Icon name="arrow" />
@@ -203,20 +204,11 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
               重命名
             </button>
             <button
-              className={`collection-danger${deleteArmed ? " is-armed" : ""}`}
+              className="collection-danger"
               type="button"
-              onClick={() => {
-                if (!deleteArmed) {
-                  setDeleteArmed(true);
-                  return;
-                }
-                deleteFolder(selected.id);
-                setSelectedId(null);
-                setDeleteArmed(false);
-                onNotify("本地文件夹已删除，电脑里的音乐文件不会被删除");
-              }}
+              onClick={() => setDeleteOpen(true)}
             >
-              {deleteArmed ? "确认删除" : "删除文件夹"}
+              删除文件夹
             </button>
             <button
               className="collection-primary"
@@ -323,6 +315,25 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
             </form>
           </ModalOverlay>
         ) : null}
+
+        <ConfirmDialog
+          open={deleteOpen}
+          eyebrow="危险操作"
+          title="删除这个本地文件夹？"
+          confirmLabel="确认删除"
+          onClose={() => setDeleteOpen(false)}
+          onConfirm={() => {
+            deleteFolder(selected.id);
+            setSelectedId(null);
+            setDeleteOpen(false);
+            onNotify("本地文件夹已删除，电脑里的音乐文件不会被删除");
+          }}
+        >
+          <p>
+            「{selected.title}」将从本地音乐中移除，电脑里的{" "}
+            {selected.tracks.length} 个音乐文件不会被删除。此操作无法撤销。
+          </p>
+        </ConfirmDialog>
       </div>
     );
   }
@@ -395,7 +406,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
               key={folder.id}
               onClick={() => {
                 setSelectedId(folder.id);
-                setDeleteArmed(false);
+                setDeleteOpen(false);
               }}
             >
               <RemoteArtwork

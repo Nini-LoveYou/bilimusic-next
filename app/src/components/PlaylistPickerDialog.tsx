@@ -64,15 +64,6 @@ export function PlaylistPickerDialog({
     setAddingFolderId(null);
   }, [open, playlists.length]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  }, [open, onClose]);
-
   useLayoutEffect(() => {
     if (!open) {
       setTitleOverflowing(false);

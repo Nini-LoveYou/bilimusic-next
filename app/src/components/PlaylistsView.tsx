@@ -5,8 +5,10 @@ import {
   usePlaylistStore,
   type MusicPlaylist,
 } from "../playlistStore";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
+import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
 
 interface PlaylistsViewProps {
@@ -25,13 +27,15 @@ function formatDuration(seconds: number) {
 }
 
 function playlistCover(playlist: MusicPlaylist) {
-  return playlist.tracks[0]?.sourceCoverUrl || playlist.coverUrl || playlist.tracks[0]?.coverUrl;
+  if (playlist.coverUrl) return playlist.coverUrl;
+  const track = playlist.tracks.find((item) => item.sourceCoverUrl || item.coverUrl);
+  return track?.sourceCoverUrl || track?.coverUrl || null;
 }
 
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const playlists = usePlaylistStore((state) => state.playlists);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
-  const renamePlaylist = usePlaylistStore((state) => state.renamePlaylist);
+  const updatePlaylist = usePlaylistStore((state) => state.updatePlaylist);
   const deletePlaylist = usePlaylistStore((state) => state.deletePlaylist);
   const removeTrack = usePlaylistStore((state) => state.removeTrack);
   const recordPlay = usePlaylistStore((state) => state.recordPlay);
@@ -43,7 +47,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [renameDescription, setRenameDescription] = useState("");
-  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [renameCover, setRenameCover] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -74,15 +79,28 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     if (!selected) return;
     setRenameTitle(selected.title);
     setRenameDescription(selected.description);
+    setRenameCover(selected.coverUrl);
     setRenameOpen(true);
   };
 
   const submitRename = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || !renameTitle.trim()) return;
-    renamePlaylist(selected.id, renameTitle, renameDescription);
+    updatePlaylist(selected.id, {
+      title: renameTitle,
+      description: renameDescription,
+      coverUrl: renameCover,
+    });
     setRenameOpen(false);
     onNotify("歌单信息已更新");
+  };
+
+  const confirmDelete = () => {
+    if (!selected) return;
+    deletePlaylist(selected.id);
+    setSelectedId(null);
+    setDeleteOpen(false);
+    onNotify("歌单已删除");
   };
 
   const playPlaylist = async (playlist: MusicPlaylist, startIndex = 0) => {
@@ -106,7 +124,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             aria-label="返回歌单列表"
             onClick={() => {
               setSelectedId(null);
-              setDeleteArmed(false);
+              setDeleteOpen(false);
             }}
           >
             <Icon name="arrow" />
@@ -134,20 +152,11 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               编辑信息
             </button>
             <button
-              className={`collection-danger${deleteArmed ? " is-armed" : ""}`}
+              className="collection-danger"
               type="button"
-              onClick={() => {
-                if (!deleteArmed) {
-                  setDeleteArmed(true);
-                  return;
-                }
-                deletePlaylist(selected.id);
-                setSelectedId(null);
-                setDeleteArmed(false);
-                onNotify("歌单已删除");
-              }}
+              onClick={() => setDeleteOpen(true)}
             >
-              {deleteArmed ? "确认删除" : "删除歌单"}
+              删除歌单
             </button>
             <button
               className="collection-primary"
@@ -251,6 +260,12 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   onChange={(event) => setRenameDescription(event.target.value)}
                 />
               </label>
+              <PlaylistCoverEditor
+                coverUrl={renameCover}
+                tracks={selected.tracks}
+                onChange={setRenameCover}
+                onNotify={onNotify}
+              />
               <div className="playlist-create-actions">
                 <button type="button" onClick={() => setRenameOpen(false)}>
                   取消
@@ -262,6 +277,20 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             </form>
           </ModalOverlay>
         ) : null}
+
+        <ConfirmDialog
+          open={deleteOpen}
+          eyebrow="危险操作"
+          title="删除这个歌单？"
+          confirmLabel="确认删除"
+          onClose={() => setDeleteOpen(false)}
+          onConfirm={confirmDelete}
+        >
+          <p>
+            「{selected.title}」将从我的歌单中移除，歌单内的{" "}
+            {selected.tracks.length} 首音乐不会被删除。此操作无法撤销。
+          </p>
+        </ConfirmDialog>
       </div>
     );
   }

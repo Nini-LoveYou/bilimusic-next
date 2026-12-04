@@ -12,6 +12,7 @@ import {
   historyDayKey,
 } from "../historyTime";
 import { usePlayerStore } from "../playerStore";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 
@@ -51,7 +52,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
   const isPlaying = usePlayerStore((state) => state.isPlaying);
-  const [clearArmed, setClearArmed] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
 
   const uniqueEntries = useMemo(() => selectUniqueHistory(entries), [entries]);
   const latest = uniqueEntries[0] ?? null;
@@ -109,19 +110,11 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
         {uniqueEntries.length > 0 ? (
           <div className="collection-detail-actions">
             <button
-              className={`collection-danger${clearArmed ? " is-armed" : ""}`}
+              className="collection-danger"
               type="button"
-              onClick={() => {
-                if (!clearArmed) {
-                  setClearArmed(true);
-                  return;
-                }
-                clearHistory();
-                setClearArmed(false);
-                onNotify("播放历史已清空");
-              }}
+              onClick={() => setClearOpen(true)}
             >
-              {clearArmed ? "确认清空" : "清空历史"}
+              清空历史
             </button>
             <button
               className="collection-primary"
@@ -207,6 +200,23 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={clearOpen}
+        eyebrow="危险操作"
+        title="清空播放历史？"
+        confirmLabel="确认清空"
+        onClose={() => setClearOpen(false)}
+        onConfirm={() => {
+          clearHistory();
+          setClearOpen(false);
+          onNotify("播放历史已清空");
+        }}
+      >
+        <p>
+          将删除 {uniqueEntries.length} 首音乐的播放记录，此操作无法撤销。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

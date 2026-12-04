@@ -35,10 +35,16 @@ interface CreatePlaylistInput {
   coverUrl?: string | null;
 }
 
+interface UpdatePlaylistInput {
+  title: string;
+  description?: string;
+  coverUrl?: string | null;
+}
+
 interface PlaylistStore {
   playlists: MusicPlaylist[];
   createPlaylist: (input: CreatePlaylistInput) => MusicPlaylist;
-  renamePlaylist: (playlistId: string, title: string, description?: string) => void;
+  updatePlaylist: (playlistId: string, input: UpdatePlaylistInput) => void;
   deletePlaylist: (playlistId: string) => void;
   addTracks: (playlistId: string, tracks: PlayerTrack[]) => number;
   removeTrack: (playlistId: string, trackId: string) => void;
@@ -116,14 +122,18 @@ export const usePlaylistStore = create<PlaylistStore>()(
         return playlist;
       },
 
-      renamePlaylist: (playlistId, title, description) => {
+      updatePlaylist: (playlistId, input) => {
         set((state) => ({
           playlists: state.playlists.map((playlist) =>
             playlist.id === playlistId
               ? {
                   ...playlist,
-                  title: uniqueTitle(state.playlists, title, playlistId),
-                  description: description?.trim() ?? playlist.description,
+                  title: uniqueTitle(state.playlists, input.title, playlistId),
+                  description: input.description?.trim() ?? playlist.description,
+                  coverUrl:
+                    input.coverUrl === undefined
+                      ? playlist.coverUrl
+                      : input.coverUrl?.trim() || null,
                   updatedAt: Date.now(),
                 }
               : playlist,
@@ -145,6 +155,9 @@ export const usePlaylistStore = create<PlaylistStore>()(
           .filter((track) => !existing.has(track.id))
           .map(playerTrackToPlaylistTrack);
         if (additions.length === 0) return 0;
+        const firstCover = additions.find(
+          (track) => track.sourceCoverUrl || track.coverUrl,
+        );
         set((state) => ({
           playlists: state.playlists.map((item) =>
             item.id === playlistId
@@ -152,8 +165,8 @@ export const usePlaylistStore = create<PlaylistStore>()(
                   ...item,
                   coverUrl:
                     item.coverUrl ||
-                    additions[0]?.sourceCoverUrl ||
-                    additions[0]?.coverUrl ||
+                    firstCover?.sourceCoverUrl ||
+                    firstCover?.coverUrl ||
                     null,
                   tracks: [...item.tracks, ...additions],
                   updatedAt: Date.now(),
