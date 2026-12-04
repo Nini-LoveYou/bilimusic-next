@@ -655,7 +655,8 @@ fn artist_from_suffix(value: &str) -> Option<String> {
             break;
         }
     }
-    let suffix = trim_leading_separators(&suffix).trim();
+    let suffix = trim_leading_separators(&suffix);
+    let suffix = strip_artist_promo_tail(suffix).trim();
     if suffix.is_empty() {
         return None;
     }
@@ -665,6 +666,50 @@ fn artist_from_suffix(value: &str) -> Option<String> {
         .unwrap_or(suffix)
         .trim();
     is_name_like(candidate).then(|| candidate.to_owned())
+}
+
+fn strip_artist_promo_tail(value: &str) -> &str {
+    const PROMO_BOUNDARIES: &[&str] = &[
+        "百万装录音棚",
+        "百万级录音棚",
+        "百万录音棚",
+        "录音棚",
+        "试听",
+        "双语歌词",
+        "中英歌词",
+        "中英字幕",
+        "动态歌词",
+        "歌词版",
+        "完整版",
+        "纯享版",
+        "纯享",
+        "现场版",
+        "官方MV",
+        "MV",
+        "mv",
+        "Hi-Res",
+        "HIRES",
+        "hires",
+        "无损音质",
+        "无损",
+        "高清",
+        "高音质",
+        "戴上耳机",
+        "建议佩戴耳机",
+        "4K",
+        "8K",
+    ];
+
+    let mut cut = value.len();
+    for marker in PROMO_BOUNDARIES {
+        for (index, _) in value.match_indices(marker) {
+            if index > 0 && value[..index].chars().next_back().is_some_and(is_separator) {
+                cut = cut.min(index);
+            }
+            break;
+        }
+    }
+    value[..cut].trim_end_matches(is_separator)
 }
 
 fn quoted_tail_title(value: &str) -> Option<String> {
@@ -1079,6 +1124,16 @@ mod tests {
                 "《不值得DJ》完整版，这样的你不值得我恨你！",
                 "音乐老友",
                 "音乐老友-不值得DJ",
+            ),
+            (
+                "【Hi-Res无损音质】《Whatever Happens》-迈克尔杰克逊Michael Jackson 百万装录音棚试听",
+                "大西洋电台",
+                "迈克尔杰克逊Michael Jackson-Whatever Happens",
+            ),
+            (
+                "【Hi-Res无损音质】《Creepin' up on You》(情不自禁爱上你) - 戴伦·海斯Darren Hayes 百万装录音棚试听 双语歌词",
+                "大西洋电台",
+                "戴伦·海斯Darren Hayes-Creepin' up on You",
             ),
         ];
 
