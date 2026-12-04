@@ -170,9 +170,6 @@ export function DownloadDirectoryDialog({
         {error ? <p className="download-directory-error">{error}</p> : null}
 
         <div className="playlist-create-actions download-directory-actions">
-          <button type="button" disabled={saving} onClick={onClose}>
-            取消
-          </button>
           <button type="button" disabled={busy} onClick={() => void chooseDirectory()}>
             <Icon name="folder" />
             选择其他文件夹

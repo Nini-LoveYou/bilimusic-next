@@ -37,6 +37,7 @@ interface DownloadStore {
   begin: (id: string, title: string) => void;
   upsert: (progress: DownloadProgressEvent) => void;
   fail: (id: string, error: string) => void;
+  clearCompletionBadge: () => void;
   clearFinished: () => void;
 }
 
@@ -129,6 +130,7 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
       };
       return { tasks, completionBadge: false };
     }),
+  clearCompletionBadge: () => set({ completionBadge: false }),
   clearFinished: () =>
     set((state) => ({
       tasks: state.tasks.filter((task) => !isFinishedDownload(task.stage)),

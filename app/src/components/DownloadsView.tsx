@@ -100,6 +100,8 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const [deleteLocalFile, setDeleteLocalFile] = useState(false);
   const [removing, setRemoving] = useState(false);
   const completionRevision = useDownloadStore((state) => state.completionRevision);
+  const completionBadge = useDownloadStore((state) => state.completionBadge);
+  const clearCompletionBadge = useDownloadStore((state) => state.clearCompletionBadge);
   const seenCompletionRevision = useRef(completionRevision);
 
   const loadTracks = useCallback(async () => {
@@ -136,6 +138,10 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     seenCompletionRevision.current = completionRevision;
     void loadTracks();
   }, [completionRevision, loadTracks]);
+
+  useEffect(() => {
+    if (completionBadge) clearCompletionBadge();
+  }, [completionBadge, clearCompletionBadge]);
 
   const totalSize = useMemo(
     () => tracks.reduce((sum, track) => sum + track.sizeBytes, 0),

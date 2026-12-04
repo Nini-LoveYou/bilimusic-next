@@ -19,6 +19,7 @@ import { SongContextMenuProvider } from "./components/SongContextMenu";
 import { SourceView } from "./components/SourceView";
 import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
+import { useDownloadStore } from "./downloadStore";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
@@ -124,6 +125,9 @@ function App() {
   };
 
   const changeRail = (rail: RailKey) => {
+    if (rail === "downloads") {
+      useDownloadStore.getState().clearCompletionBadge();
+    }
     setActiveRail(rail);
     if (
       rail === "favorites" ||
@@ -249,7 +253,7 @@ function App() {
           onOpenQueue={() => setQueueOpen(true)}
         />
         <DownloadTasksPanel
-          onOpenDownloads={() => setActiveRail("downloads")}
+          onOpenDownloads={() => changeRail("downloads")}
           onNotify={showToast}
         />
         <WindowResizeHandles />
