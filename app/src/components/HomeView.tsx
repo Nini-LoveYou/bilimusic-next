@@ -53,7 +53,7 @@ export function HomeView({
   const cardCover = useCoverImage(currentCover, "card");
   const coverAccent = useCoverAccent(cardCover.src);
   const recentHistory = useMemo(
-    () => selectUniqueHistory(historyEntries, 6),
+    () => selectUniqueHistory(historyEntries, 4),
     [historyEntries],
   );
 
