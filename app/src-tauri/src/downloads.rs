@@ -1,8 +1,10 @@
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 use tauri::{Emitter, Manager};
 
@@ -47,6 +49,12 @@ pub struct DownloadSettings {
     pub directory: String,
     pub default_directory: String,
     pub is_custom: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DownloadDisplayName {
+    pub artist: String,
+    pub title: String,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -276,6 +284,529 @@ fn validated_download_file(app: &tauri::AppHandle, path: &Path) -> Result<PathBu
     Ok(path)
 }
 
+static BRACKET_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[【\[［]([^】\]］]{1,60})[】\]］]").unwrap());
+static LEADING_ARTIST_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*[【\[［]([^】\]］]{1,40})[】\]］]\s*(.+)$").unwrap());
+static BRACKETED_SONG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"《([^》]{1,120})》").unwrap());
+static SPACED_DASH_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(.+?)\s+[-–—－]\s+(.+)$").unwrap());
+static CJK_DASH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(.+?[\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}\u{3040}-\u{30ff}])\s*[-–—－]\s*([\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}\u{3040}-\u{30ff}].*)$",
+    )
+    .unwrap()
+});
+static ASCII_ARTIST_DASH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^([A-Za-z0-9][A-Za-z0-9 .&']{0,24})[-–—－]([\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}].*)$",
+    )
+    .unwrap()
+});
+static DATE_LIKE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:(?:19|20)\d{2}(?:[./\-年]\d{1,2}(?:[./\-月]\d{1,2}日?)?)?|\d{6}|\d{1,2}[./\-]\d{1,2})$",
+    )
+    .unwrap()
+});
+static TRAILING_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?s)\s*[（(【\[]([^（()）【】\[\]]{1,160})[)）】\]]\s*$").unwrap()
+});
+static LEADING_GROUP_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*[（(]([^（()）]{1,160})[)）]\s*").unwrap());
+static TRAILING_QUOTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?s)\s*(?:『([^』]{1,160})』|“([^”]{1,200})”|"([^"]{1,200})")\s*$"#).unwrap()
+});
+static SPACED_DASH_SPLIT_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s+[-–—－]\s*").unwrap());
+static TRAILING_NOISE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|[\s!！?？.。,，、~～_\-–—|｜/·:：])(?:官方\s*MV|Official\s*MV|MV|PV|Hi-?\s*Res(?:无损音质)?|HIRES|FLAC|APE|无损(?:音质)?|4K|8K|1080P|720P|60帧|纯享版?|完整版|高清(?:版)?|现场(?:版)?|Live|翻唱|Cover|动态歌词|歌词版|伴奏|纯音乐|助眠|收藏|自用|搬运|推荐|首发|首播|新歌|主题曲|片尾曲|插曲|臻享|单曲|循环|试听)\s*[!！?？.。,，、~～_\-]*$",
+    )
+    .unwrap()
+});
+static TRAILING_COMPACT_NOISE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:官方\s*MV|MV|PV|Hi-?\s*Res(?:无损音质)?|HIRES|FLAC|APE|无损(?:音质)?|4K|8K|1080P|720P|60帧|纯享版?|完整版|高清(?:版)?|现场(?:版)?|翻唱|动态歌词|歌词版|伴奏|纯音乐|主题曲|片尾曲|插曲|臻享|试听)\s*[!！?？.。,，、~～_\-]*$",
+    )
+    .unwrap()
+});
+static TRAILING_DATE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\s*[（(\[]?\s*(?:(?:19|20)\d{2}(?:[./\-年]\d{1,2}(?:[./\-月]\d{1,2}日?)?)|\d{6}|\d{1,2}[./\-]\d{1,2})\s*[)）\]]?)\s*$",
+    )
+    .unwrap()
+});
+
+impl DownloadDisplayName {
+    pub fn file_stem(&self) -> String {
+        if self.title.is_empty() {
+            return self.artist.clone();
+        }
+        if self.artist.is_empty() || self.artist.starts_with("未知") {
+            self.title.clone()
+        } else {
+            format!("{}-{}", self.artist, self.title)
+        }
+    }
+}
+
+pub fn clean_bilibili_download_name(title: &str, uploader: &str) -> DownloadDisplayName {
+    let uploader = clean_component(uploader);
+    let uploader = if uploader.is_empty() {
+        "未知歌手".to_owned()
+    } else {
+        uploader
+    };
+    let source = normalize_spaces(&strip_tag_brackets(title));
+    if source.is_empty() {
+        return DownloadDisplayName {
+            artist: uploader,
+            title: String::new(),
+        };
+    }
+
+    let (mut artist, mut song) = if let Some((candidate, rest)) = leading_artist_bracket(&source) {
+        let rest = strip_trailing_date_groups(&rest);
+        let song = extract_bracketed_song(&rest)
+            .map(|(song, _, _)| song)
+            .or_else(|| quoted_tail_title(&rest))
+            .unwrap_or(rest);
+        (candidate, song)
+    } else if let Some((song, prefix, suffix)) = extract_bracketed_song(&source) {
+        let prefix = trim_leading_separators(&prefix);
+        let artist = if is_name_like(prefix) {
+            clean_component(prefix)
+        } else {
+            artist_from_suffix(&suffix).unwrap_or_else(|| uploader.clone())
+        };
+        (artist, song)
+    } else if let Some((artist, song)) = split_artist_title(&source) {
+        (artist, song)
+    } else {
+        (uploader.clone(), source.clone())
+    };
+
+    artist = clean_component(&artist);
+    song = clean_component(&song);
+    if artist.is_empty() {
+        artist = uploader;
+    }
+    if song.is_empty() {
+        song = clean_component(&source);
+    }
+    if song.is_empty() {
+        song = "未知歌曲".to_owned();
+    }
+    DownloadDisplayName {
+        artist,
+        title: song,
+    }
+}
+
+fn normalize_spaces(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn trim_leading_separators(value: &str) -> &str {
+    value.trim_start_matches(|character: char| {
+        character.is_whitespace()
+            || matches!(
+                character,
+                '-' | '–'
+                    | '—'
+                    | '－'
+                    | '_'
+                    | '·'
+                    | '|'
+                    | '｜'
+                    | '/'
+                    | '\\'
+                    | ','
+                    | '，'
+                    | ':'
+                    | '：'
+                    | ';'
+                    | '；'
+                    | '~'
+                    | '～'
+                    | '、'
+            )
+    })
+}
+
+fn is_separator(character: char) -> bool {
+    character.is_whitespace()
+        || matches!(
+            character,
+            '-' | '–'
+                | '—'
+                | '－'
+                | '_'
+                | '·'
+                | '|'
+                | '｜'
+                | '/'
+                | '\\'
+                | ','
+                | '，'
+                | ':'
+                | '：'
+                | ';'
+                | '；'
+                | '~'
+                | '～'
+                | '!'
+                | '！'
+                | '?'
+                | '？'
+                | '.'
+                | '。'
+                | '、'
+                | '"'
+                | '“'
+                | '”'
+                | '『'
+                | '』'
+                | '「'
+                | '」'
+                | '《'
+                | '》'
+                | '【'
+                | '】'
+                | '['
+                | ']'
+                | '［'
+                | '］'
+        )
+}
+
+fn is_name_like(value: &str) -> bool {
+    let value = value.trim();
+    let count = value.chars().count();
+    if !(1..=40).contains(&count)
+        || is_noise_tag(value)
+        || DATE_LIKE_RE.is_match(value)
+        || value.chars().any(|character| {
+            matches!(
+                character,
+                '。' | '！'
+                    | '!'
+                    | '?'
+                    | '？'
+                    | '，'
+                    | ','
+                    | '；'
+                    | ';'
+                    | '：'
+                    | ':'
+                    | '、'
+                    | '“'
+                    | '”'
+                    | '"'
+                    | '『'
+                    | '』'
+                    | '《'
+                    | '》'
+            )
+        })
+    {
+        return false;
+    }
+    true
+}
+
+fn is_noise_tag(value: &str) -> bool {
+    let value = value.trim();
+    if value.is_empty() {
+        return true;
+    }
+    if DATE_LIKE_RE.is_match(value) {
+        return true;
+    }
+    let lower = value.to_lowercase();
+    const NOISE_TERMS: &[&str] = &[
+        "mv",
+        "pv",
+        "翻唱",
+        "cover",
+        "填词",
+        "完整版",
+        "纯享",
+        "现场",
+        "live",
+        "4k",
+        "8k",
+        "1080p",
+        "720p",
+        "60帧",
+        "hi-res",
+        "hires",
+        "hi res",
+        "flac",
+        "ape",
+        "无损",
+        "高清",
+        "帧",
+        "单曲",
+        "循环",
+        "收藏",
+        "自用",
+        "搬运",
+        "推荐",
+        "伴奏",
+        "纯音乐",
+        "remix",
+        "官方",
+        "首发",
+        "首播",
+        "上线",
+        "新歌",
+        "主题曲",
+        "片尾曲",
+        "插曲",
+        "原唱",
+        "原创",
+        "臻享",
+        "试听",
+        "歌词",
+        "助眠",
+        "合集",
+        "歌单",
+    ];
+    if NOISE_TERMS.iter().any(|term| lower.contains(term)) {
+        return true;
+    }
+    let compact: String = value
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    compact.chars().count() <= 8
+        && compact.chars().all(|character| {
+            character.is_ascii_digit() || matches!(character, 'k' | 'K' | 'p' | 'P' | 'f' | 'F')
+        })
+}
+
+fn strip_tag_brackets(value: &str) -> String {
+    BRACKET_TAG_RE
+        .replace_all(value, |captures: &regex::Captures<'_>| {
+            let content = captures.get(1).map(|value| value.as_str()).unwrap_or("");
+            if is_noise_tag(content) {
+                String::new()
+            } else {
+                captures
+                    .get(0)
+                    .map(|value| value.as_str().to_owned())
+                    .unwrap_or_default()
+            }
+        })
+        .into_owned()
+}
+
+fn leading_artist_bracket(value: &str) -> Option<(String, String)> {
+    let captures = LEADING_ARTIST_RE.captures(value)?;
+    let artist = captures.get(1)?.as_str().trim();
+    if !is_name_like(artist) {
+        return None;
+    }
+    Some((
+        artist.to_owned(),
+        captures.get(2)?.as_str().trim().to_owned(),
+    ))
+}
+
+fn extract_bracketed_song(value: &str) -> Option<(String, String, String)> {
+    let captures = BRACKETED_SONG_RE.captures(value)?;
+    let whole = captures.get(0)?;
+    Some((
+        captures.get(1)?.as_str().trim().to_owned(),
+        value[..whole.start()].trim().to_owned(),
+        value[whole.end()..].trim().to_owned(),
+    ))
+}
+
+fn split_artist_title(value: &str) -> Option<(String, String)> {
+    for pattern in [&*SPACED_DASH_RE, &*CJK_DASH_RE, &*ASCII_ARTIST_DASH_RE] {
+        let Some(captures) = pattern.captures(value) else {
+            continue;
+        };
+        let artist = captures.get(1)?.as_str().trim();
+        let title = captures.get(2)?.as_str().trim();
+        if is_name_like(artist) && !title.is_empty() {
+            return Some((artist.to_owned(), title.to_owned()));
+        }
+    }
+    None
+}
+
+fn artist_from_suffix(value: &str) -> Option<String> {
+    let mut suffix = value.trim().to_owned();
+    loop {
+        let Some(captures) = LEADING_GROUP_RE.captures(&suffix) else {
+            break;
+        };
+        let whole = captures.get(0)?;
+        let content = captures.get(1)?.as_str().trim();
+        let rest = suffix[whole.end()..].trim();
+        if is_removable_group(content) || rest.chars().next().is_some_and(is_separator) {
+            suffix = rest.to_owned();
+        } else {
+            break;
+        }
+    }
+    let suffix = trim_leading_separators(&suffix).trim();
+    if suffix.is_empty() {
+        return None;
+    }
+    let candidate = SPACED_DASH_SPLIT_RE
+        .split(suffix)
+        .next()
+        .unwrap_or(suffix)
+        .trim();
+    is_name_like(candidate).then(|| candidate.to_owned())
+}
+
+fn quoted_tail_title(value: &str) -> Option<String> {
+    let captures = TRAILING_QUOTE_RE.captures(value)?;
+    let whole = captures.get(0)?;
+    let prefix = value[..whole.start()].trim();
+    let quoted = captures
+        .get(1)
+        .or_else(|| captures.get(2))
+        .or_else(|| captures.get(3))?
+        .as_str()
+        .trim();
+    if prefix.chars().count() < 4
+        || quoted.chars().count() > 24
+        || is_noise_tag(quoted)
+        || !is_name_like(quoted)
+    {
+        return None;
+    }
+    Some(quoted.to_owned())
+}
+
+fn is_removable_group(value: &str) -> bool {
+    let lower = value.to_lowercase();
+    is_date_like(value)
+        || is_noise_tag(value)
+        || [
+            "原唱",
+            "翻唱",
+            "cover",
+            "live",
+            "官方",
+            "无损",
+            "hi-res",
+            "高清",
+            "完整版",
+            "纯享",
+            "电影",
+            "电视剧",
+            "动画",
+            "游戏",
+            "主题曲",
+            "片尾曲",
+            "插曲",
+            "伴奏",
+        ]
+        .iter()
+        .any(|term| lower.contains(term))
+}
+
+fn is_date_like(value: &str) -> bool {
+    DATE_LIKE_RE.is_match(value.trim())
+}
+
+fn strip_trailing_date_groups(value: &str) -> String {
+    let mut text = value.trim().to_owned();
+    loop {
+        let Some(captures) = TRAILING_GROUP_RE.captures(&text) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let content = captures.get(1).map(|value| value.as_str()).unwrap_or("");
+        if !is_date_like(content) {
+            break;
+        }
+        let prefix = text[..whole.start()].trim();
+        if prefix.is_empty() {
+            break;
+        }
+        text = prefix.to_owned();
+    }
+    text
+}
+
+fn clean_component(value: &str) -> String {
+    let mut text = normalize_spaces(value);
+
+    loop {
+        let Some(captures) = TRAILING_QUOTE_RE.captures(&text) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let prefix = text[..whole.start()].trim();
+        if prefix.is_empty() {
+            break;
+        }
+        text = prefix.to_owned();
+    }
+
+    loop {
+        let Some(captures) = TRAILING_GROUP_RE.captures(&text) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let content = captures.get(1).map(|value| value.as_str()).unwrap_or("");
+        if !is_removable_group(content) {
+            break;
+        }
+        let prefix = text[..whole.start()].trim();
+        if prefix.is_empty() {
+            break;
+        }
+        text = prefix.to_owned();
+    }
+
+    for _ in 0..4 {
+        let mut stripped = false;
+        for pattern in [
+            &*TRAILING_DATE_RE,
+            &*TRAILING_NOISE_RE,
+            &*TRAILING_COMPACT_NOISE_RE,
+        ] {
+            let Some(found) = pattern.find(&text) else {
+                continue;
+            };
+            let prefix = text[..found.start()].trim();
+            if !prefix.is_empty() {
+                text = prefix.to_owned();
+                stripped = true;
+                break;
+            }
+        }
+        if !stripped {
+            break;
+        }
+    }
+
+    text = text
+        .replace('《', "")
+        .replace('》', "")
+        .replace('【', "")
+        .replace('】', "")
+        .replace('[', "")
+        .replace(']', "")
+        .replace('［', "")
+        .replace('］', "");
+    text = text
+        .trim_matches(|character: char| character.is_whitespace() || is_separator(character))
+        .to_owned();
+    normalize_spaces(&text)
+}
+
 pub fn sanitize_file_stem(value: &str, fallback: &str) -> String {
     let mut sanitized = String::with_capacity(value.len());
     let mut last_was_space = false;
@@ -460,7 +991,10 @@ pub fn clear_downloaded_tracks(
 
 #[cfg(test)]
 mod tests {
-    use super::{DownloadProgress, DownloadStage, hidden_download_key, sanitize_file_stem};
+    use super::{
+        DownloadProgress, DownloadStage, clean_bilibili_download_name, hidden_download_key,
+        sanitize_file_stem,
+    };
     use std::path::Path;
 
     #[test]
@@ -498,5 +1032,76 @@ mod tests {
         assert_ne!(first, different);
         assert_eq!(first.len(), 32);
         assert!(!first.contains("Song"));
+    }
+
+    #[test]
+    fn cleans_bilibili_video_titles_for_download_names() {
+        let cases = [
+            (
+                "【Hi-Res无损】TC《熄灭》完整版“为何总是我在受伤害”",
+                "半夜旋转冰淇淋",
+                "TC-熄灭",
+            ),
+            ("【阿梓歌】Call Me Maybe", "某UP", "阿梓歌-Call Me Maybe"),
+            (
+                "【阿梓歌】《爱我还是他》（2025.1.5）",
+                "YiPLusDa",
+                "阿梓歌-爱我还是他",
+            ),
+            (
+                "【阿梓歌】《慢冷》！！！纯享版！？",
+                "CC无名酱",
+                "阿梓歌-慢冷",
+            ),
+            ("【阿梓】连名带姓", "阿梓从小就很可爱", "阿梓-连名带姓"),
+            ("【AI阿梓】《甲乙丙丁》", "花Q", "AI阿梓-甲乙丙丁"),
+            (
+                "【阿梓】被你牵着的手是不可能的画面😭『失眠』（260819）",
+                "海蓝时不见神海",
+                "阿梓-失眠",
+            ),
+            (
+                "【𝐇𝐢-𝐑𝐞𝐬无损音质】｜《习惯失恋》- 容祖儿 -‘为何这么快看清楚’",
+                "VV音乐局",
+                "容祖儿-习惯失恋",
+            ),
+            (
+                "王琪玮 - 雨爱（氛围版）（原唱：杨丞琳）『听雨的声音，一滴滴清晰』",
+                "EHPMusic音乐频道",
+                "王琪玮-雨爱（氛围版）",
+            ),
+            (
+                "“氤氲着七八十年代美式气息的复古舞曲。” 《I'm Callin'》",
+                "星光note",
+                "星光note-I'm Callin'",
+            ),
+            (
+                "《不值得DJ》完整版，这样的你不值得我恨你！",
+                "音乐老友",
+                "音乐老友-不值得DJ",
+            ),
+        ];
+
+        for (title, uploader, expected) in cases {
+            let parsed = clean_bilibili_download_name(title, uploader);
+            assert_eq!(
+                parsed.file_stem(),
+                expected,
+                "title={title}, uploader={uploader}"
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_plain_song_names_without_fake_artist_parsing() {
+        let parsed = clean_bilibili_download_name("Call Me Maybe", "阿梓歌");
+
+        assert_eq!(parsed.artist, "阿梓歌");
+        assert_eq!(parsed.title, "Call Me Maybe");
+        assert_eq!(parsed.file_stem(), "阿梓歌-Call Me Maybe");
+
+        let parsed = clean_bilibili_download_name("熄灭完整版 2024.12.8", "TC");
+        assert_eq!(parsed.artist, "TC");
+        assert_eq!(parsed.title, "熄灭");
     }
 }

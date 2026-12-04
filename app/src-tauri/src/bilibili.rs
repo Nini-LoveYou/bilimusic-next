@@ -1006,6 +1006,7 @@ pub async fn download_bilibili_audio(
     } else {
         title.clone()
     };
+    let display_name = downloads::clean_bilibili_download_name(&title, &artist);
     downloads::emit_download_progress(
         &app,
         DownloadProgress::new(&task_id, &task_title, DownloadStage::Downloading)
@@ -1021,10 +1022,13 @@ pub async fn download_bilibili_audio(
         let output_extension = if source.lossless { "flac" } else { "mp3" };
         let requested_name = if title.is_empty() {
             bvid.clone()
-        } else if artist.is_empty() || artist == "未知艺术家" || artist == "未知艺人" {
-            title.clone()
         } else {
-            format!("{artist} - {title}")
+            let clean_name = display_name.file_stem();
+            if clean_name.trim().is_empty() {
+                bvid.clone()
+            } else {
+                clean_name
+            }
         };
         let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
         let directory = downloads::download_directory(&app)?;
@@ -1177,8 +1181,16 @@ pub async fn download_bilibili_audio(
         };
 
         let tag_path = processed_path.clone();
-        let tag_title = title.clone();
-        let tag_artist = artist.clone();
+        let tag_title = if display_name.title.trim().is_empty() {
+            title.clone()
+        } else {
+            display_name.title.clone()
+        };
+        let tag_artist = if display_name.artist.trim().is_empty() {
+            artist.clone()
+        } else {
+            display_name.artist.clone()
+        };
         let tag_album = album.clone();
         let tag_cover = cover.clone();
         let tag_result = tauri::async_runtime::spawn_blocking(move || {

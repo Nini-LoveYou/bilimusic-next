@@ -29,6 +29,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 lofty = "0.25.5"
 mp3lame-encoder = "0.3"
 md5 = "0.7"
+regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies", "stream", "gzip", "brotli", "deflate"] }
 symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "pcm", "wav"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util"] }
