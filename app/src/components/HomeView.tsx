@@ -72,6 +72,7 @@ export function HomeView({
         .filter(Boolean)
         .join(" / ")
     : "从 B站搜索或本地导入一首歌，播放内核就开始工作了";
+  const playStatusLabel = currentTrack && isPlaying ? "正在播放" : "接着上次";
 
   const handlePlayToggle = () => {
     if (!currentTrack) {
@@ -119,7 +120,7 @@ export function HomeView({
                   <i />
                   <i />
                 </span>
-                接着上次
+                {playStatusLabel}
               </div>
               {currentTrack?.qualityLabel ? (
                 <span className="quality-pill">{currentTrack.qualityLabel}</span>
