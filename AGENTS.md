@@ -31,7 +31,7 @@
 
 - 改前端至少在 `app/` 执行 `npm run build`；改 Rust 至少在 `app/src-tauri/` 执行 `cargo test --lib`。
 - 日常开发优先在 `app/` 执行 `npx tauri dev`，前端改动可热更新。
-- 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版同样不显示额外控制台窗口。
+- 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版会显示控制台窗口，属预期现象。
 - 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
 - 代码改动流程：构建/测试 → 替换已安装程序（测试阶段为 debug）→ 重启 → 通知用户验收。
 - 纯文档改动不构建、不重启。
