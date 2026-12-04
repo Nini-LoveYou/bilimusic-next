@@ -15,6 +15,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { restrictToParentElement } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
 import { usePlayerStore } from "../playerStore";
 import {
@@ -35,6 +36,8 @@ import { TrackActions } from "./TrackActions";
 interface PlaylistsViewProps {
   onNotify: (message: string) => void;
 }
+
+const dragModifiers = [restrictToParentElement];
 
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -443,6 +446,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
+            modifiers={dragModifiers}
             onDragEnd={(event) => handleTrackDragEnd(selected, event)}
           >
             <SortableContext
@@ -625,6 +629,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          modifiers={dragModifiers}
           onDragEnd={handleDragEnd}
         >
           <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
