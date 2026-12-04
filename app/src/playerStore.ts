@@ -33,7 +33,8 @@ interface PlayerStore {
   error: string | null;
   playQueue: (tracks: PlayerTrack[], startIndex?: number) => Promise<void>;
   enqueueTracks: (tracks: PlayerTrack[]) => void;
-  playTrackAt: (index: number) => Promise<void>;
+  resumeSession: () => Promise<void>;
+  playTrackAt: (index: number, startAt?: number) => Promise<void>;
   toggle: () => Promise<void>;
   next: () => Promise<void>;
   previous: () => Promise<void>;
@@ -43,9 +44,13 @@ interface PlayerStore {
   clearError: () => void;
 }
 
+const PLAYER_SESSION_KEY = "bilimusic-player-session";
+const PLAYER_PROGRESS_KEY = "bilimusic-player-progress";
+const PLAYER_SESSION_VERSION = 1;
+const PROGRESS_SAVE_INTERVAL_MS = 3000;
+
 const audio = new Audio();
 audio.preload = "metadata";
-audio.volume = 0.72;
 
 let playRequest = 0;
 
@@ -56,6 +61,190 @@ function clamp(value: number, min: number, max: number) {
 function safeDuration(value: number, fallback = 0) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
+
+interface PersistedPlayerSession {
+  version: number;
+  queue: PlayerTrack[];
+  currentIndex: number;
+  volume: number;
+  playMode: PlayMode;
+  wasPlaying: boolean;
+  savedAt: number;
+}
+
+interface PersistedPlayerProgress {
+  version: number;
+  trackId: string;
+  currentTime: number;
+  duration: number;
+  savedAt: number;
+}
+
+interface RestoredPlayerSession {
+  queue: PlayerTrack[];
+  currentIndex: number;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  playMode: PlayMode;
+  wasPlaying: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function readStoredJson(key: string) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+function removeStoredValue(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+}
+
+function restoreTrack(value: unknown): PlayerTrack | null {
+  if (!isRecord(value)) return null;
+  const source = value.source;
+  if (source !== "local" && source !== "bilibili") return null;
+  if (typeof value.id !== "string" || typeof value.title !== "string") return null;
+
+  const localPath = typeof value.localPath === "string" ? value.localPath : null;
+  const rawBilibili = value.bilibili;
+  const storedBilibili =
+    isRecord(rawBilibili) &&
+    typeof rawBilibili.bvid === "string" &&
+    typeof rawBilibili.cid === "number"
+      ? { bvid: rawBilibili.bvid, cid: rawBilibili.cid }
+      : null;
+  const idMatch = /^bilibili:([^:]+):(\d+)$/.exec(value.id);
+  const bilibili =
+    storedBilibili ??
+    (source === "bilibili" && idMatch
+      ? { bvid: idMatch[1], cid: Number(idMatch[2]) }
+      : null);
+  const storedCoverUrl = typeof value.coverUrl === "string" ? value.coverUrl : null;
+  const sourceCoverUrl =
+    typeof value.sourceCoverUrl === "string" ? value.sourceCoverUrl : null;
+  const usesTransientCover =
+    storedCoverUrl?.startsWith("http://127.0.0.1:") === true ||
+    storedCoverUrl?.startsWith("http://localhost:") === true;
+  const coverUrl = usesTransientCover
+    ? sourceCoverUrl?.startsWith("https://")
+      ? sourceCoverUrl
+      : null
+    : (storedCoverUrl ?? sourceCoverUrl);
+
+  if (source === "local" && !localPath) return null;
+  if (source === "bilibili" && !bilibili) return null;
+
+  return {
+    id: value.id,
+    title: value.title,
+    artist: typeof value.artist === "string" ? value.artist : "",
+    album: typeof value.album === "string" ? value.album : null,
+    coverUrl,
+    streamUrl: "",
+    durationSeconds:
+      typeof value.durationSeconds === "number" &&
+      Number.isFinite(value.durationSeconds) &&
+      value.durationSeconds > 0
+        ? value.durationSeconds
+        : 0,
+    source,
+    qualityLabel: typeof value.qualityLabel === "string" ? value.qualityLabel : undefined,
+    sourceCoverUrl,
+    localPath,
+    bilibili,
+  };
+}
+
+function loadPlayerSession(): RestoredPlayerSession | null {
+  const stored = readStoredJson(PLAYER_SESSION_KEY);
+  if (
+    !isRecord(stored) ||
+    stored.version !== PLAYER_SESSION_VERSION ||
+    !Array.isArray(stored.queue)
+  ) {
+    return null;
+  }
+
+  const rawQueue = stored.queue;
+  const rawIndex =
+    typeof stored.currentIndex === "number" && Number.isFinite(stored.currentIndex)
+      ? clamp(Math.round(stored.currentIndex), 0, Math.max(0, rawQueue.length - 1))
+      : 0;
+  const rawTrack = rawQueue[rawIndex];
+  const currentTrackId =
+    isRecord(rawTrack) && typeof rawTrack.id === "string" ? rawTrack.id : null;
+
+  const queue = rawQueue
+    .map(restoreTrack)
+    .filter((track): track is PlayerTrack => track !== null);
+  let currentIndex = 0;
+  if (currentTrackId) {
+    const restoredIndex = queue.findIndex((track) => track.id === currentTrackId);
+    if (restoredIndex >= 0) currentIndex = restoredIndex;
+  }
+  if (queue.length > 0) currentIndex = clamp(currentIndex, 0, queue.length - 1);
+
+  const currentTrack = queue[currentIndex];
+  let currentTime = 0;
+  let duration = currentTrack?.durationSeconds ?? 0;
+  const storedProgress = readStoredJson(PLAYER_PROGRESS_KEY);
+  if (
+    currentTrack &&
+    isRecord(storedProgress) &&
+    storedProgress.version === PLAYER_SESSION_VERSION &&
+    storedProgress.trackId === currentTrack.id
+  ) {
+    if (
+      typeof storedProgress.currentTime === "number" &&
+      Number.isFinite(storedProgress.currentTime) &&
+      storedProgress.currentTime >= 0
+    ) {
+      currentTime = storedProgress.currentTime;
+    }
+    if (
+      typeof storedProgress.duration === "number" &&
+      Number.isFinite(storedProgress.duration) &&
+      storedProgress.duration > 0
+    ) {
+      duration = storedProgress.duration;
+    }
+  }
+  if (duration > 0) currentTime = clamp(currentTime, 0, duration);
+
+  return {
+    queue,
+    currentIndex,
+    currentTime,
+    duration,
+    volume:
+      typeof stored.volume === "number" && Number.isFinite(stored.volume)
+        ? clamp(stored.volume, 0, 1)
+        : 0.72,
+    playMode: stored.playMode === "shuffle" ? "shuffle" : "repeat",
+    wasPlaying: queue.length > 0 && stored.wasPlaying === true,
+  };
+}
+
+const restoredSession = loadPlayerSession();
+audio.volume = restoredSession?.volume ?? 0.72;
+
+let shouldResumeOnStart = restoredSession?.wasPlaying ?? false;
 
 interface BilibiliPlaybackResponse {
   streamUrl: string;
@@ -115,11 +304,20 @@ async function resolveTrackStream(track: PlayerTrack) {
     if (!playback.streamUrl) {
       throw new Error("B站没有返回可播放的音频流。");
     }
-    return {
+    let resolvedTrack: PlayerTrack = {
       ...track,
       streamUrl: playback.streamUrl,
       qualityLabel: playback.qualityLabel,
     };
+    if (track.sourceCoverUrl?.startsWith("https://")) {
+      try {
+        const coverUrl = await invoke<string>("cache_remote_image", {
+          url: track.sourceCoverUrl,
+        });
+        if (coverUrl) resolvedTrack = { ...resolvedTrack, coverUrl };
+      } catch {}
+    }
+    return resolvedTrack;
   } catch (error) {
     throw new Error(
       typeof error === "string"
@@ -132,16 +330,86 @@ async function resolveTrackStream(track: PlayerTrack) {
 }
 
 export const usePlayerStore = create<PlayerStore>((set, get) => {
+  let progressTimer: number | null = null;
+  let sessionSaveTimer: number | null = null;
+  let lastProgressSavedAt = 0;
+  let intendedPlaying = restoredSession?.wasPlaying ?? false;
+
+  const persistProgressNow = () => {
+    if (progressTimer !== null) {
+      window.clearTimeout(progressTimer);
+      progressTimer = null;
+    }
+    const { queue, currentIndex, currentTime, duration } = get();
+    const track = queue[currentIndex];
+    if (!track) {
+      removeStoredValue(PLAYER_PROGRESS_KEY);
+      lastProgressSavedAt = Date.now();
+      return;
+    }
+    const savedAt = Date.now();
+    writeStoredJson(PLAYER_PROGRESS_KEY, {
+      version: PLAYER_SESSION_VERSION,
+      trackId: track.id,
+      currentTime: Math.max(0, safeDuration(currentTime)),
+      duration: safeDuration(duration),
+      savedAt,
+    } satisfies PersistedPlayerProgress);
+    lastProgressSavedAt = savedAt;
+  };
+
+  const persistSessionNow = () => {
+    if (sessionSaveTimer !== null) {
+      window.clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = null;
+    }
+    const { queue, currentIndex, volume, playMode } = get();
+    writeStoredJson(PLAYER_SESSION_KEY, {
+      version: PLAYER_SESSION_VERSION,
+      queue: queue.map((track) => ({ ...track, streamUrl: "" })),
+      currentIndex,
+      volume,
+      playMode,
+      wasPlaying: intendedPlaying && queue.length > 0,
+      savedAt: Date.now(),
+    } satisfies PersistedPlayerSession);
+    persistProgressNow();
+  };
+
+  const scheduleSessionSave = () => {
+    if (sessionSaveTimer !== null) return;
+    sessionSaveTimer = window.setTimeout(() => {
+      sessionSaveTimer = null;
+      persistSessionNow();
+    }, 500);
+  };
+
+  const scheduleProgressSave = () => {
+    const elapsed = Date.now() - lastProgressSavedAt;
+    if (elapsed >= PROGRESS_SAVE_INTERVAL_MS) {
+      persistProgressNow();
+      return;
+    }
+    if (progressTimer !== null) return;
+    progressTimer = window.setTimeout(() => {
+      progressTimer = null;
+      persistProgressNow();
+    }, PROGRESS_SAVE_INTERVAL_MS - elapsed);
+  };
+
   const syncDuration = () => {
     const track = get().queue[get().currentIndex];
     set({ duration: safeDuration(audio.duration, track?.durationSeconds ?? 0) });
   };
 
   audio.addEventListener("play", () => {
+    intendedPlaying = true;
     set({ isPlaying: true, isLoading: false, error: null });
+    persistSessionNow();
   });
   audio.addEventListener("pause", () => {
     set({ isPlaying: false, isLoading: false });
+    persistSessionNow();
   });
   audio.addEventListener("waiting", () => {
     set({ isLoading: true });
@@ -153,12 +421,14 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   audio.addEventListener("durationchange", syncDuration);
   audio.addEventListener("timeupdate", () => {
     set({ currentTime: safeDuration(audio.currentTime) });
+    scheduleProgressSave();
   });
   audio.addEventListener("ended", () => {
     void get().next();
   });
   audio.addEventListener("error", () => {
     if (!audio.src) return;
+    intendedPlaying = false;
     const track = get().queue[get().currentIndex];
     set({
       isPlaying: false,
@@ -168,21 +438,32 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
           ? "B站音频流已过期或暂时不可用，请重新点播一次。"
           : "这个音频暂时无法播放，可能是格式不受系统解码器支持。",
     });
+    persistSessionNow();
+  });
+
+  const flushSession = () => {
+    persistSessionNow();
+  };
+  window.addEventListener("pagehide", flushSession);
+  window.addEventListener("beforeunload", flushSession);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushSession();
   });
 
   return {
-    queue: [],
-    currentIndex: 0,
+    queue: restoredSession?.queue ?? [],
+    currentIndex: restoredSession?.currentIndex ?? 0,
     isPlaying: false,
     isLoading: false,
-    currentTime: 0,
-    duration: 0,
-    volume: audio.volume,
-    playMode: "repeat",
+    currentTime: restoredSession?.currentTime ?? 0,
+    duration: restoredSession?.duration ?? 0,
+    volume: restoredSession?.volume ?? audio.volume,
+    playMode: restoredSession?.playMode ?? "repeat",
     error: null,
 
     playQueue: async (tracks, startIndex = 0) => {
       if (tracks.length === 0) {
+        intendedPlaying = false;
         set({
           queue: [],
           currentIndex: 0,
@@ -192,10 +473,20 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
           isLoading: false,
           error: null,
         });
+        persistSessionNow();
         return;
       }
-      set({ queue: tracks, currentIndex: clamp(startIndex, 0, tracks.length - 1) });
-      await get().playTrackAt(clamp(startIndex, 0, tracks.length - 1));
+      const nextIndex = clamp(startIndex, 0, tracks.length - 1);
+      set({ queue: tracks, currentIndex: nextIndex });
+      await get().playTrackAt(nextIndex);
+    },
+
+    resumeSession: async () => {
+      if (!shouldResumeOnStart) return;
+      shouldResumeOnStart = false;
+      const { queue, currentIndex, currentTime } = get();
+      if (queue.length === 0) return;
+      await get().playTrackAt(currentIndex, currentTime);
     },
 
     enqueueTracks: (tracks) => {
@@ -204,21 +495,33 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         queue: [...state.queue, ...tracks],
         duration: state.queue.length === 0 ? tracks[0].durationSeconds : state.duration,
       }));
+      persistSessionNow();
     },
 
-    playTrackAt: async (index) => {
+    playTrackAt: async (index, startAt = 0) => {
       const queuedTrack = get().queue[index];
       if (!queuedTrack) return;
 
       playRequest += 1;
       const request = playRequest;
+      const trackDuration = safeDuration(queuedTrack.durationSeconds);
+      const requestedTime = Number.isFinite(startAt) ? Math.max(0, startAt) : 0;
+      const resumeTime =
+        trackDuration > 0 && requestedTime >= trackDuration - 1
+          ? 0
+          : trackDuration > 0
+            ? Math.min(requestedTime, trackDuration)
+            : requestedTime;
+
+      intendedPlaying = true;
       set({
         currentIndex: index,
-        currentTime: 0,
-        duration: queuedTrack.durationSeconds,
+        currentTime: resumeTime,
+        duration: trackDuration,
         isLoading: true,
         error: null,
       });
+      persistSessionNow();
 
       try {
         const track = await resolveTrackStream(queuedTrack);
@@ -228,13 +531,41 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
             queue: state.queue.map((item, itemIndex) => (itemIndex === index ? track : item)),
           }));
         }
+        const resolvedDuration = safeDuration(track.durationSeconds, trackDuration);
+        const startTime =
+          resolvedDuration > 0 && resumeTime >= resolvedDuration - 1
+            ? 0
+            : resolvedDuration > 0
+              ? Math.min(resumeTime, resolvedDuration)
+              : resumeTime;
+
         audio.pause();
         audio.src = track.streamUrl;
-        audio.currentTime = 0;
         audio.load();
+        try {
+          audio.currentTime = startTime;
+        } catch {}
         await audio.play();
+        if (request !== playRequest) return;
+        if (startTime > 0) {
+          try {
+            audio.currentTime = startTime;
+          } catch {}
+        }
+        set({
+          currentTime: startTime,
+          duration: safeDuration(audio.duration, resolvedDuration),
+        });
+        persistSessionNow();
       } catch (error) {
         if (request !== playRequest) return;
+        const errorName = error instanceof DOMException ? error.name : "";
+        intendedPlaying = false;
+        if (errorName === "NotAllowedError" || errorName === "AbortError") {
+          set({ isPlaying: false, isLoading: false, error: null });
+          persistSessionNow();
+          return;
+        }
         set({
           isPlaying: false,
           isLoading: false,
@@ -243,24 +574,44 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
               ? error.message
               : `无法开始播放《${queuedTrack.title}》。`,
         });
+        persistSessionNow();
       }
     },
 
     toggle: async () => {
-      const { queue, currentIndex } = get();
+      const { queue, currentIndex, currentTime, duration } = get();
       if (queue.length === 0) return;
       if (!audio.src) {
-        await get().playTrackAt(currentIndex);
+        await get().playTrackAt(currentIndex, currentTime);
         return;
       }
       if (audio.paused) {
+        intendedPlaying = true;
+        const target =
+          duration > 0 && currentTime >= duration - 0.5 ? 0 : Math.max(0, currentTime);
+        try {
+          audio.currentTime = duration > 0 ? Math.min(target, duration) : target;
+        } catch {}
         try {
           await audio.play();
+          if (target > 0) {
+            try {
+              audio.currentTime = target;
+            } catch {}
+          }
+          set({
+            currentTime: target,
+            duration: safeDuration(audio.duration, duration),
+          });
         } catch {
+          intendedPlaying = false;
           set({ isPlaying: false, isLoading: false, error: "无法继续播放当前音频。" });
+          persistSessionNow();
         }
       } else {
+        intendedPlaying = false;
         audio.pause();
+        persistSessionNow();
       }
     },
 
@@ -280,11 +631,16 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     previous: async () => {
-      const { queue, currentIndex } = get();
+      const { queue, currentIndex, currentTime } = get();
       if (queue.length === 0) return;
-      if (audio.currentTime > 3) {
-        audio.currentTime = 0;
+      if (currentTime > 3) {
         set({ currentTime: 0 });
+        if (audio.src) {
+          try {
+            audio.currentTime = 0;
+          } catch {}
+        }
+        persistProgressNow();
         return;
       }
       const previousIndex = currentIndex <= 0 ? queue.length - 1 : currentIndex - 1;
@@ -295,18 +651,25 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const duration = safeDuration(get().duration);
       if (duration <= 0) return;
       const target = clamp(seconds, 0, duration);
-      audio.currentTime = target;
+      if (audio.src) {
+        try {
+          audio.currentTime = target;
+        } catch {}
+      }
       set({ currentTime: target });
+      persistProgressNow();
     },
 
     setVolume: (volume) => {
       const nextVolume = clamp(volume, 0, 1);
       audio.volume = nextVolume;
       set({ volume: nextVolume });
+      scheduleSessionSave();
     },
 
     cyclePlayMode: () => {
       set({ playMode: get().playMode === "repeat" ? "shuffle" : "repeat" });
+      persistSessionNow();
     },
 
     clearError: () => set({ error: null }),

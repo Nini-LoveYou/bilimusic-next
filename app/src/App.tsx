@@ -41,6 +41,7 @@ function App() {
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const playerError = usePlayerStore((state) => state.error);
   const clearPlayerError = usePlayerStore((state) => state.clearError);
+  const resumeSession = usePlayerStore((state) => state.resumeSession);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -144,6 +145,10 @@ function App() {
     showToast(playerError);
     clearPlayerError();
   }, [playerError, clearPlayerError]);
+
+  useEffect(() => {
+    void resumeSession();
+  }, [resumeSession]);
 
   return (
     <>

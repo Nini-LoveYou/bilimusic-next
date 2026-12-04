@@ -210,6 +210,7 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
         durationSeconds: part.durationSeconds,
         source: "bilibili",
         qualityLabel: playback.qualityLabel,
+        bilibili: { bvid: video.bvid, cid: part.cid },
       };
       setLastPlayed({ video, part });
       setCurrentPlayback({ bvid: video.bvid, cid: part.cid, playback });
