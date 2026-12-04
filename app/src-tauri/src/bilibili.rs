@@ -250,18 +250,55 @@ impl BilibiliClient {
         let code = value["code"].as_i64().unwrap_or(-1);
         if code != 0 {
             let message = value["message"].as_str().unwrap_or("未知错误");
-            return Err(match code {
-                -101 => "需要登录 B站后才能使用这个功能。".into(),
-                -400 => format!("B站不接受这个请求：{message}"),
-                -404 => "视频不存在或已经被删除。".into(),
-                -412 => "B站触发了风控验证，请稍后再试。".into(),
-                -509 => "请求过于频繁，请稍后再试。".into(),
-                _ => format!("B站接口错误 {code}：{message}"),
-            });
+            return Err(api_error_message(code, message));
         }
 
         let data = value.get("data").cloned().unwrap_or_default();
         serde_json::from_value(data).map_err(|error| format!("B站响应解析失败：{error}"))
+    }
+
+    fn csrf_token(&self) -> Option<String> {
+        let url = Url::parse("https://api.bilibili.com/").ok()?;
+        let header = self.jar.cookies(&url)?;
+        let value = header.to_str().ok()?;
+        value.split("; ").find_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            (name == "bili_jct" && !value.is_empty()).then(|| value.to_string())
+        })
+    }
+
+    async fn post_form(&self, url: Url, form: &[(&str, String)]) -> Result<(), String> {
+        self.ensure_guest().await?;
+        let response = self
+            .client
+            .post(url)
+            .header(ACCEPT, "application/json, text/plain, */*")
+            .header(ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.8")
+            .header(REFERER, WEB_BASE)
+            .header(ORIGIN, "https://www.bilibili.com")
+            .form(form)
+            .send()
+            .await
+            .map_err(network_error)?;
+
+        let status = response.status();
+        if !status.is_success() {
+            return Err(match status.as_u16() {
+                412 => "B站暂时限制了请求（HTTP 412），请稍后再试。".into(),
+                429 => "请求太快了，请稍后再试。".into(),
+                _ => format!("B站请求失败（HTTP {status}）。"),
+            });
+        }
+
+        let body = response.bytes().await.map_err(network_error)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|_| "B站返回了无法读取的数据。".to_string())?;
+        let code = value["code"].as_i64().unwrap_or(-1);
+        if code != 0 {
+            let message = value["message"].as_str().unwrap_or("未知错误");
+            return Err(api_error_message(code, message));
+        }
+        Ok(())
     }
 
     async fn search(
@@ -507,6 +544,30 @@ impl BilibiliClient {
             has_more: data.has_more,
             items,
         })
+    }
+
+    async fn add_favorite(&self, bvid: &str, media_id: i64) -> Result<(), String> {
+        if !valid_bvid(bvid) {
+            return Err("视频编号无效。".into());
+        }
+        if media_id <= 0 {
+            return Err("收藏夹编号无效。".into());
+        }
+        let csrf = self
+            .csrf_token()
+            .ok_or_else(|| "请先登录 B站账号，再加入收藏夹。".to_string())?;
+        let video = self.video_parts(bvid).await?;
+        let url = Url::parse(&format!("{API_BASE}/x/v3/fav/resource/deal"))
+            .map_err(|_| "B站收藏夹地址无效。".to_string())?;
+        let form = vec![
+            ("rid", video.aid.to_string()),
+            ("type", "2".into()),
+            ("add_media_ids", media_id.to_string()),
+            ("del_media_ids", String::new()),
+            ("csrf", csrf),
+            ("platform", "web".into()),
+        ];
+        self.post_form(url, &form).await
     }
 }
 
@@ -806,6 +867,15 @@ pub async fn get_bilibili_favorite_items(
         }
     }
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn add_bilibili_favorite(
+    client: tauri::State<'_, BilibiliClient>,
+    bvid: String,
+    media_id: i64,
+) -> Result<(), String> {
+    client.add_favorite(&bvid, media_id).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -1520,6 +1590,19 @@ fn network_error(error: reqwest::Error) -> String {
     }
 }
 
+fn api_error_message(code: i64, message: &str) -> String {
+    match code {
+        -101 => "需要登录 B站后才能使用这个功能。".into(),
+        -111 => "B站登录校验已失效，请重新登录后再试。".into(),
+        -400 => format!("B站不接受这个请求：{message}"),
+        -403 => "当前账号没有执行这个操作的权限。".into(),
+        -404 => "视频不存在或已经被删除。".into(),
+        -412 => "B站触发了风控验证，请稍后再试。".into(),
+        -509 => "请求过于频繁，请稍后再试。".into(),
+        _ => format!("B站接口错误 {code}：{message}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1739,6 +1822,25 @@ mod tests {
         assert!(!value.contains("SESSDATA="));
         assert!(value.contains("buvid3=guest-id"));
         let _ = fs::remove_file(cookie_file);
+    }
+
+    #[test]
+    fn reads_csrf_token_from_cookie_jar() {
+        let client = test_client();
+        let url = Url::parse("https://api.bilibili.com/").unwrap();
+        client
+            .jar
+            .add_cookie_str("bili_jct=test-csrf; Domain=.bilibili.com; Path=/", &url);
+        assert_eq!(client.csrf_token().as_deref(), Some("test-csrf"));
+    }
+
+    #[tokio::test]
+    async fn favorite_add_requires_login_before_network() {
+        let error = test_client()
+            .add_favorite("BV1q4FTeBEMj", 123456)
+            .await
+            .unwrap_err();
+        assert!(error.contains("登录"));
     }
 
     #[test]

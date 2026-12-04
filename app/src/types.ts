@@ -31,6 +31,15 @@ export interface BiliLoginPoll {
   message: string;
 }
 
+export interface BiliFavoriteFolder {
+  id: number;
+  title: string;
+  coverUrl: string;
+  sourceCoverUrl: string;
+  mediaCount: number;
+  playCount: number;
+}
+
 export type RailKey =
   | "now-playing"
   | "playlists"

@@ -142,6 +142,7 @@ function App() {
       requestId: current.requestId + 1,
     }));
     setActiveSource("bilibili");
+    setActiveRail("now-playing");
   };
 
   useEffect(() => {
@@ -196,6 +197,7 @@ function App() {
                 searchRequest={bilibiliSearch}
                 account={account}
                 onNotify={showToast}
+                onOpenAccount={() => setAccountPanelOpen(true)}
               />
             ) : activeSource === "local" ? (
               <LocalImportView onNotify={showToast} />

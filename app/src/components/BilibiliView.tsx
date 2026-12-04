@@ -4,11 +4,13 @@ import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 
 interface BilibiliViewProps {
   searchRequest: GlobalSearchRequest;
   account: BiliAccount | null;
   onNotify: (message: string) => void;
+  onOpenAccount: () => void;
 }
 
 interface SearchItem {
@@ -74,6 +76,12 @@ interface PlaybackContext {
   playback: Playback;
 }
 
+interface SaveTarget {
+  track: PlayerTrack;
+  bvid: string;
+  title: string;
+}
+
 type SearchMode = "music" | "all";
 
 const suggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
@@ -116,7 +124,34 @@ function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
 }
 
-export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewProps) {
+function trackFromVideoPart(
+  video: VideoDetail,
+  part: VideoPart,
+  streamUrl = "",
+  qualityLabel?: string,
+): PlayerTrack {
+  const isCollection = video.parts.length > 1;
+  return {
+    id: `bilibili:${video.bvid}:${part.cid}`,
+    title: isCollection ? part.title : video.title,
+    artist: video.artist,
+    album: isCollection ? `合集 · ${video.title}` : "B站音乐",
+    coverUrl: video.coverUrl || null,
+    sourceCoverUrl: video.sourceCoverUrl || null,
+    streamUrl,
+    durationSeconds: part.durationSeconds,
+    source: "bilibili",
+    qualityLabel,
+    bilibili: { bvid: video.bvid, cid: part.cid },
+  };
+}
+
+export function BilibiliView({
+  searchRequest,
+  account,
+  onNotify,
+  onOpenAccount,
+}: BilibiliViewProps) {
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<SearchItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -133,6 +168,8 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
     null,
   );
   const [currentPlayback, setCurrentPlayback] = useState<PlaybackContext | null>(null);
+  const [saveTarget, setSaveTarget] = useState<SaveTarget | null>(null);
+  const [savingBvid, setSavingBvid] = useState("");
   const searchSequence = useRef(0);
   const detailSequence = useRef(0);
   const detailPanel = useRef<HTMLElement>(null);
@@ -199,20 +236,12 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
         cid: part.cid,
         qualityId,
       });
-      const isCollection = video.parts.length > 1;
-      const track: PlayerTrack = {
-        id: `bilibili:${video.bvid}:${part.cid}`,
-        title: isCollection ? part.title : video.title,
-        artist: video.artist,
-        album: isCollection ? `合集 · ${video.title}` : "B站音乐",
-        coverUrl: video.coverUrl || null,
-        sourceCoverUrl: video.sourceCoverUrl || null,
-        streamUrl: playback.streamUrl,
-        durationSeconds: part.durationSeconds,
-        source: "bilibili",
-        qualityLabel: playback.qualityLabel,
-        bilibili: { bvid: video.bvid, cid: part.cid },
-      };
+      const track = trackFromVideoPart(
+        video,
+        part,
+        playback.streamUrl,
+        playback.qualityLabel,
+      );
       setLastPlayed({ video, part });
       setCurrentPlayback({ bvid: video.bvid, cid: part.cid, playback });
       await playQueue([track], 0);
@@ -224,6 +253,30 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
       setSearchError(message);
     } finally {
       setPlayingCid(null);
+    }
+  }
+
+  async function openSavePicker(item: SearchItem) {
+    setSavingBvid(item.bvid);
+    try {
+      const video =
+        selectedVideo?.bvid === item.bvid
+          ? selectedVideo
+          : await invoke<VideoDetail>("get_bilibili_parts", { bvid: item.bvid });
+      const preferredPart =
+        lastPlayed?.video.bvid === video.bvid
+          ? video.parts.find((part) => part.cid === lastPlayed.part.cid) ?? video.parts[0]
+          : video.parts[0];
+      if (!preferredPart) throw new Error("这个视频没有可以保存的分 P。");
+      setSaveTarget({
+        track: trackFromVideoPart(video, preferredPart),
+        bvid: video.bvid,
+        title: video.title,
+      });
+    } catch (error) {
+      onNotify(errorMessage(error, "读取视频信息失败。"));
+    } finally {
+      setSavingBvid("");
     }
   }
 
@@ -493,7 +546,7 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                 ? isSearching
                   ? "正在向 B站发起搜索..."
                   : results.length > 0
-                    ? "点击直接播放；多 P 视频会展开分 P 供选择"
+                    ? "点击直接播放；+ 可保存；多 P 视频会展开分 P 供选择"
                     : "没有可以显示的条目"
                 : "搜索后会显示视频封面、UP 主和时长"}
             </span>
@@ -601,24 +654,52 @@ export function BilibiliView({ searchRequest, account, onNotify }: BilibiliViewP
                         </small>
                       </span>
                     </button>
-                    <button
-                      className="bili-result-play"
-                      type="button"
-                      aria-label={`播放 ${item.title}`}
-                      disabled={isLoadingVideo && selectedBvid === item.bvid}
-                      onClick={() => void openVideo(item)}
-                    >
-                      {isLoadingVideo && selectedBvid === item.bvid ? (
-                        <span className="bili-spinner" />
-                      ) : (
-                        <Icon name="play" />
-                      )}
-                    </button>
+                    <div className="bili-result-actions">
+                      <button
+                        className="bili-result-save"
+                        type="button"
+                        aria-label={`保存 ${item.title}`}
+                        title="保存到歌单或 B站收藏夹"
+                        disabled={savingBvid === item.bvid}
+                        onClick={() => void openSavePicker(item)}
+                      >
+                        {savingBvid === item.bvid ? (
+                          <span className="bili-spinner" />
+                        ) : (
+                          "+"
+                        )}
+                      </button>
+                      <button
+                        className="bili-result-play"
+                        type="button"
+                        aria-label={`播放 ${item.title}`}
+                        disabled={isLoadingVideo && selectedBvid === item.bvid}
+                        onClick={() => void openVideo(item)}
+                      >
+                        {isLoadingVideo && selectedBvid === item.bvid ? (
+                          <span className="bili-spinner" />
+                        ) : (
+                          <Icon name="play" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 ))}
           </div>
         )}
       </section>
+
+      <PlaylistPickerDialog
+        open={Boolean(saveTarget)}
+        tracks={saveTarget ? [saveTarget.track] : []}
+        bilibiliVideo={
+          saveTarget ? { bvid: saveTarget.bvid, title: saveTarget.title } : null
+        }
+        account={account}
+        onOpenAccount={onOpenAccount}
+        onClose={() => setSaveTarget(null)}
+        onNotify={onNotify}
+      />
     </div>
   );
 }
