@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::Cursor,
+    io::{Cursor, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
@@ -24,6 +24,189 @@ use symphonia::core::{
 pub const MP3_BITRATE_KBPS: u32 = 320;
 const MP3_FALLBACK_SAMPLE_RATE: u32 = 44_100;
 const MAX_COVER_SIDE: u32 = 1200;
+const FLAC_MAGIC: &[u8; 4] = b"fLaC";
+
+pub fn is_native_flac(path: &Path) -> Result<bool, String> {
+    let mut file = File::open(path).map_err(|error| format!("无法读取音频文件：{error}"))?;
+    let mut magic = [0_u8; 4];
+    file.read_exact(&mut magic)
+        .map_err(|error| format!("无法读取音频文件头：{error}"))?;
+    Ok(&magic == FLAC_MAGIC)
+}
+
+pub fn extract_flac_from_mp4(input: &Path, output: &Path) -> Result<(), String> {
+    let result = (|| {
+        let mut file = File::open(input).map_err(|error| format!("无法读取待处理音频：{error}"))?;
+        let file_length = file
+            .metadata()
+            .map_err(|error| format!("无法读取音频文件信息：{error}"))?
+            .len();
+        let mut offset = 0_u64;
+        let mut saw_ftyp = false;
+        let mut moov = None;
+        let mut mdat_parts = Vec::new();
+
+        while offset < file_length {
+            let (kind, size, header_size) = read_mp4_box(&mut file, offset, file_length)?;
+            if &kind == b"ftyp" {
+                saw_ftyp = true;
+            } else if &kind == b"moov" {
+                let body_length = size - header_size;
+                let body_length = usize::try_from(body_length)
+                    .map_err(|_| "MP4 元数据体积超出支持范围。".to_string())?;
+                let mut body = vec![0_u8; body_length];
+                file.seek(SeekFrom::Start(offset + header_size))
+                    .map_err(|error| format!("无法定位 MP4 元数据：{error}"))?;
+                file.read_exact(&mut body)
+                    .map_err(|error| format!("无法读取 MP4 元数据：{error}"))?;
+                moov = Some(body);
+            } else if &kind == b"mdat" {
+                mdat_parts.push((offset + header_size, size - header_size));
+            }
+            offset = offset
+                .checked_add(size)
+                .ok_or_else(|| "MP4 文件结构超出支持范围。".to_string())?;
+        }
+
+        if !saw_ftyp {
+            return Err("这个文件不是有效的 MP4 容器。".into());
+        }
+        let moov = moov.ok_or_else(|| "MP4 容器缺少 moov 元数据。".to_string())?;
+        let metadata = flac_metadata_from_moov(&moov)?;
+        if mdat_parts.is_empty() {
+            return Err("MP4 容器里没有可提取的音频数据。".into());
+        }
+
+        let mut output_file =
+            File::create(output).map_err(|error| format!("无法创建 FLAC 文件：{error}"))?;
+        output_file
+            .write_all(FLAC_MAGIC)
+            .and_then(|_| output_file.write_all(&metadata))
+            .map_err(|error| format!("无法写入 FLAC 文件头：{error}"))?;
+
+        for (start, length) in mdat_parts {
+            file.seek(SeekFrom::Start(start))
+                .map_err(|error| format!("无法定位 FLAC 音频数据：{error}"))?;
+            let mut sync = [0_u8; 2];
+            file.read_exact(&mut sync)
+                .map_err(|error| format!("无法读取 FLAC 音频帧：{error}"))?;
+            if sync[0] != 0xFF || sync[1] & 0xFE != 0xF8 {
+                return Err("MP4 容器里的音频不是可提取的 FLAC 帧。".into());
+            }
+            file.seek(SeekFrom::Start(start))
+                .map_err(|error| format!("无法定位 FLAC 音频数据：{error}"))?;
+            std::io::copy(&mut (&mut file).take(length), &mut output_file)
+                .map_err(|error| format!("无法写入 FLAC 音频数据：{error}"))?;
+        }
+        output_file
+            .flush()
+            .map_err(|error| format!("无法完成 FLAC 文件：{error}"))?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(output);
+    }
+    result
+}
+
+fn read_mp4_box(
+    file: &mut File,
+    offset: u64,
+    file_length: u64,
+) -> Result<([u8; 4], u64, u64), String> {
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|error| format!("无法定位 MP4 数据块：{error}"))?;
+    let mut header = [0_u8; 8];
+    file.read_exact(&mut header)
+        .map_err(|error| format!("无法读取 MP4 文件结构：{error}"))?;
+    let size32 = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+    let kind = [header[4], header[5], header[6], header[7]];
+    let (size, header_size) = if size32 == 1 {
+        let mut extended = [0_u8; 8];
+        file.read_exact(&mut extended)
+            .map_err(|error| format!("无法读取 MP4 扩展长度：{error}"))?;
+        (u64::from_be_bytes(extended), 16)
+    } else if size32 == 0 {
+        (file_length - offset, 8)
+    } else {
+        (u64::from(size32), 8)
+    };
+    if size < header_size || offset.saturating_add(size) > file_length {
+        return Err("MP4 文件结构无效或已损坏。".into());
+    }
+    Ok((kind, size, header_size))
+}
+
+fn flac_metadata_from_moov(moov: &[u8]) -> Result<Vec<u8>, String> {
+    let mut search_from = 0;
+    while let Some(relative) = moov[search_from..]
+        .windows(4)
+        .position(|window| window == b"dfLa")
+    {
+        let type_offset = search_from + relative;
+        if type_offset >= 4 {
+            let box_offset = type_offset - 4;
+            let size = u32::from_be_bytes([
+                moov[box_offset],
+                moov[box_offset + 1],
+                moov[box_offset + 2],
+                moov[box_offset + 3],
+            ]) as usize;
+            if size >= 12 && box_offset.saturating_add(size) <= moov.len() {
+                let payload = &moov[type_offset + 4..box_offset + size];
+                if payload.len() > 4 && payload[..4] == [0, 0, 0, 0] {
+                    return normalize_flac_metadata(&payload[4..]);
+                }
+            }
+        }
+        search_from = type_offset + 4;
+    }
+    Err("MP4 容器缺少 FLAC 的 dfLa 元数据。".into())
+}
+
+fn normalize_flac_metadata(metadata: &[u8]) -> Result<Vec<u8>, String> {
+    let mut offset = 0_usize;
+    let mut blocks = Vec::new();
+    while offset < metadata.len() {
+        if offset + 4 > metadata.len() {
+            return Err("FLAC 元数据块不完整。".into());
+        }
+        let block_start = offset;
+        let header = metadata[offset];
+        let block_type = header & 0x7F;
+        if block_type == 0x7F {
+            return Err("FLAC 元数据块类型无效。".into());
+        }
+        let length = ((metadata[offset + 1] as usize) << 16)
+            | ((metadata[offset + 2] as usize) << 8)
+            | metadata[offset + 3] as usize;
+        offset += 4;
+        let end = offset
+            .checked_add(length)
+            .ok_or_else(|| "FLAC 元数据块长度无效。".to_string())?;
+        if end > metadata.len() {
+            return Err("FLAC 元数据块长度超出文件范围。".into());
+        }
+        if blocks.is_empty() && (block_type != 0 || length != 34) {
+            return Err("FLAC 元数据缺少有效的 STREAMINFO。".into());
+        }
+        blocks.push((block_type, block_start, end));
+        offset = end;
+    }
+    if blocks.is_empty() {
+        return Err("FLAC 元数据为空。".into());
+    }
+
+    let mut normalized = Vec::with_capacity(metadata.len());
+    let last_index = blocks.len() - 1;
+    for (index, (block_type, start, end)) in blocks.into_iter().enumerate() {
+        let last = index == last_index;
+        normalized.push(if last { block_type | 0x80 } else { block_type });
+        normalized.extend_from_slice(&metadata[start + 1..end]);
+    }
+    Ok(normalized)
+}
 
 pub fn transcode_to_mp3(input: &Path, output: &Path) -> Result<(), String> {
     let file = File::open(input).map_err(|error| format!("无法读取待转码音频：{error}"))?;
@@ -368,7 +551,10 @@ mod tests {
         tag::Accessor,
     };
 
-    use super::{square_cover_jpeg, transcode_to_mp3, write_audio_tags};
+    use super::{
+        extract_flac_from_mp4, is_native_flac, square_cover_jpeg, transcode_to_mp3,
+        write_audio_tags,
+    };
 
     fn test_directory() -> PathBuf {
         std::env::temp_dir().join(format!("bilimusic-next-audio-{}", uuid::Uuid::new_v4()))
@@ -402,6 +588,14 @@ mod tests {
         file.write_all(&bytes).unwrap();
     }
 
+    fn mp4_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut output = Vec::with_capacity(8 + payload.len());
+        output.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+        output.extend_from_slice(kind);
+        output.extend_from_slice(payload);
+        output
+    }
+
     #[test]
     fn crops_cover_to_centered_square() {
         let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(400, 300, Rgb([30, 90, 140])));
@@ -415,6 +609,86 @@ mod tests {
         let square = square_cover_jpeg(&encoded).unwrap();
         let decoded = image::load_from_memory(&square).unwrap();
         assert_eq!(decoded.dimensions(), (300, 300));
+    }
+
+    #[test]
+    fn extracts_flac_frames_from_fragmented_mp4() {
+        let directory = test_directory();
+        fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("source.m4a");
+        let output = directory.join("source.flac");
+
+        let mut metadata = vec![0x80, 0x00, 0x00, 0x22];
+        metadata.extend([0_u8; 34]);
+        let mut df_la_payload = vec![0_u8; 4];
+        df_la_payload.extend_from_slice(&metadata);
+        let df_la = mp4_box(b"dfLa", &df_la_payload);
+        let moov = mp4_box(b"moov", &df_la);
+        let ftyp = mp4_box(b"ftyp", b"M4A \0\0\0\0isom");
+        let first_frame = [0xFF, 0xF8, 0x12, 0x34, 0x56, 0x78];
+        let second_frame = [0xFF, 0xF9, 0x87, 0x65, 0x43, 0x21];
+        let first_mdat = mp4_box(b"mdat", &first_frame);
+        let second_mdat = mp4_box(b"mdat", &second_frame);
+        let mut mp4 = Vec::new();
+        mp4.extend_from_slice(&ftyp);
+        mp4.extend_from_slice(&moov);
+        mp4.extend_from_slice(&first_mdat);
+        mp4.extend_from_slice(&second_mdat);
+        fs::write(&input, mp4).unwrap();
+
+        extract_flac_from_mp4(&input, &output).unwrap();
+        let flac = fs::read(&output).unwrap();
+        assert_eq!(&flac[..4], b"fLaC");
+        assert_eq!(flac[4], 0x80);
+        assert_eq!(
+            &flac[42..],
+            [first_frame.as_slice(), second_frame.as_slice()].concat()
+        );
+        assert!(!is_native_flac(&input).unwrap());
+        assert!(is_native_flac(&output).unwrap());
+
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    #[ignore = "set BILIMUSIC_MP4_FLAC_TEST to an MP4 FLAC file"]
+    fn extracts_real_mp4_flac_file() {
+        let input = PathBuf::from(
+            std::env::var("BILIMUSIC_MP4_FLAC_TEST").expect("set BILIMUSIC_MP4_FLAC_TEST"),
+        );
+        let directory = test_directory();
+        fs::create_dir_all(&directory).unwrap();
+        let output = directory.join("extracted.flac");
+
+        extract_flac_from_mp4(&input, &output).unwrap();
+        let cover = square_cover_jpeg(&{
+            let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(320, 240, Rgb([90, 40, 120])));
+            let mut encoded = Vec::new();
+            image
+                .write_to(
+                    &mut std::io::Cursor::new(&mut encoded),
+                    image::ImageFormat::Jpeg,
+                )
+                .unwrap();
+            encoded
+        })
+        .unwrap();
+        write_audio_tags(
+            &output,
+            "真实 FLAC 测试",
+            "测试歌手",
+            Some("B站音乐"),
+            Some(&cover),
+        )
+        .unwrap();
+        let tagged = Probe::open(&output).unwrap().read().unwrap();
+        assert!(tagged.properties().duration().as_secs_f64() > 1.0);
+        assert!(fs::metadata(&output).unwrap().len() > 1_000_000);
+        let tag = tagged.primary_tag().unwrap();
+        assert_eq!(tag.title().as_deref(), Some("真实 FLAC 测试"));
+        assert_eq!(tag.pictures().len(), 1);
+
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

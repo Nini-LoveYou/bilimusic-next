@@ -993,12 +993,8 @@ pub async fn download_bilibili_audio(
     let source = client
         .audio_source(&bvid, cid, quality_id.unwrap_or(0))
         .await?;
-    let source_extension = audio_download_extension(source.lossless, &source.mime_type);
-    let output_extension = if source_extension == "flac" {
-        "flac"
-    } else {
-        "mp3"
-    };
+    let source_extension = audio_download_extension(&source.mime_type);
+    let output_extension = if source.lossless { "flac" } else { "mp3" };
     let title = title.trim();
     let artist = artist.trim();
     let requested_name = if title.is_empty() {
@@ -1012,7 +1008,8 @@ pub async fn download_bilibili_audio(
     let directory = downloads::download_directory(&app)?;
     let target = downloads::unique_download_path(&directory, &stem, output_extension);
     let temporary_source = target.with_extension(format!("source.{source_extension}"));
-    let temporary_output = target.with_extension(format!("tmp.{output_extension}"));
+    let temporary_flac = target.with_extension("tmp.flac");
+    let temporary_mp3 = target.with_extension("tmp.mp3");
 
     let result = async {
         let mut last_error = String::new();
@@ -1055,7 +1052,7 @@ pub async fn download_bilibili_audio(
             None => None,
         };
 
-        let (format, quality_label) = if source_extension == "flac" {
+        let (format, quality_label) = if source.lossless {
             ("FLAC".to_string(), "FLAC 无损".to_string())
         } else {
             (
@@ -1064,21 +1061,42 @@ pub async fn download_bilibili_audio(
             )
         };
 
-        let cover_embedded = if source_extension == "flac" {
-            let embedded = write_download_tags(
-                &temporary_source,
-                title,
-                artist,
-                album.as_deref(),
-                cover.as_deref(),
-            );
-            tokio::fs::rename(&temporary_source, &target)
+        let cover_embedded = if source.lossless {
+            let input = temporary_source.clone();
+            let flac_output = temporary_flac.clone();
+            let title = title.to_owned();
+            let artist = artist.to_owned();
+            let album = album.clone();
+            let cover = cover.clone();
+            let (finished_path, extracted, embedded) =
+                tauri::async_runtime::spawn_blocking(move || {
+                    let (flac_path, extracted) = if audio_convert::is_native_flac(&input)? {
+                        (input, false)
+                    } else {
+                        audio_convert::extract_flac_from_mp4(&input, &flac_output)?;
+                        (flac_output, true)
+                    };
+                    let embedded = write_download_tags(
+                        &flac_path,
+                        &title,
+                        &artist,
+                        album.as_deref(),
+                        cover.as_deref(),
+                    );
+                    Ok::<_, String>((flac_path, extracted, embedded))
+                })
+                .await
+                .map_err(|error| format!("FLAC 整理任务失败：{error}"))??;
+            tokio::fs::rename(&finished_path, &target)
                 .await
                 .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
+            if extracted {
+                let _ = tokio::fs::remove_file(&temporary_source).await;
+            }
             embedded
         } else {
             let input = temporary_source.clone();
-            let output = temporary_output.clone();
+            let output = temporary_mp3.clone();
             let title = title.to_owned();
             let artist = artist.to_owned();
             let album = album.clone();
@@ -1095,7 +1113,7 @@ pub async fn download_bilibili_audio(
             })
             .await
             .map_err(|error| format!("MP3 转码任务失败：{error}"))??;
-            tokio::fs::rename(&temporary_output, &target)
+            tokio::fs::rename(&temporary_mp3, &target)
                 .await
                 .map_err(|error| format!("保存下载歌曲失败：{error}"))?;
             let _ = tokio::fs::remove_file(&temporary_source).await;
@@ -1117,7 +1135,8 @@ pub async fn download_bilibili_audio(
 
     if result.is_err() {
         let _ = tokio::fs::remove_file(&temporary_source).await;
-        let _ = tokio::fs::remove_file(&temporary_output).await;
+        let _ = tokio::fs::remove_file(&temporary_flac).await;
+        let _ = tokio::fs::remove_file(&temporary_mp3).await;
     }
     result
 }
@@ -1225,8 +1244,8 @@ async fn download_audio_url(client: &Client, url: &str, destination: &Path) -> R
     Ok(())
 }
 
-fn audio_download_extension(lossless: bool, mime_type: &str) -> &'static str {
-    if lossless || mime_type.to_ascii_lowercase().contains("flac") {
+fn audio_download_extension(mime_type: &str) -> &'static str {
+    if mime_type.to_ascii_lowercase().contains("flac") {
         "flac"
     } else {
         "m4a"
@@ -2154,8 +2173,8 @@ mod tests {
         assert!(!valid_bvid("av123"));
         assert!(quality_label(30280, 216_670, false).contains("高品质"));
         assert!(quality_label(30251, 1_500_000, true).contains("FLAC"));
-        assert_eq!(audio_download_extension(true, "audio/mp4"), "flac");
-        assert_eq!(audio_download_extension(false, "audio/mp4"), "m4a");
+        assert_eq!(audio_download_extension("audio/mp4"), "m4a");
+        assert_eq!(audio_download_extension("audio/flac"), "flac");
     }
 
     #[test]
@@ -2471,7 +2490,7 @@ mod tests {
             )
         };
         let audio = client.audio_source(&video.bvid, part.cid, 0).await.unwrap();
-        let extension = audio_download_extension(audio.lossless, &audio.mime_type);
+        let extension = audio_download_extension(&audio.mime_type);
         let directory = std::env::temp_dir().join(format!(
             "bilimusic-next-live-download-{}",
             uuid::Uuid::new_v4()
@@ -2489,7 +2508,24 @@ mod tests {
             }
         }
         assert!(downloaded);
-        if extension == "m4a" {
+        if audio.lossless {
+            let flac = if crate::audio_convert::is_native_flac(&source).unwrap() {
+                source.clone()
+            } else {
+                let flac = directory.join("source.flac");
+                crate::audio_convert::extract_flac_from_mp4(&source, &flac).unwrap();
+                flac
+            };
+            assert!(fs::metadata(&flac).unwrap().len() > source.metadata().unwrap().len() / 2);
+            crate::audio_convert::write_audio_tags(
+                &flac,
+                &video.title,
+                &video.artist,
+                Some("B站音乐"),
+                cover.as_deref(),
+            )
+            .unwrap();
+        } else if extension == "m4a" {
             let mp3 = directory.join("source.mp3");
             crate::audio_convert::transcode_to_mp3(&source, &mp3).unwrap();
             assert!(fs::metadata(&mp3).unwrap().len() > 8_000);
