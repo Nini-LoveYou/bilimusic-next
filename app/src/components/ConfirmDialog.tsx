@@ -7,6 +7,7 @@ interface ConfirmDialogProps {
   eyebrow: string;
   title: string;
   confirmLabel: string;
+  confirmDisabled?: boolean;
   children: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
@@ -17,6 +18,7 @@ export function ConfirmDialog({
   eyebrow,
   title,
   confirmLabel,
+  confirmDisabled = false,
   children,
   onConfirm,
   onClose,
@@ -50,7 +52,12 @@ export function ConfirmDialog({
           <button type="button" autoFocus onClick={onClose}>
             取消
           </button>
-          <button className="is-danger" type="button" onClick={onConfirm}>
+          <button
+            className="is-danger"
+            type="button"
+            disabled={confirmDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </button>
         </div>

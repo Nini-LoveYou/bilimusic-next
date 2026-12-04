@@ -267,7 +267,11 @@ impl BilibiliClient {
         })
     }
 
-    async fn post_form(&self, url: Url, form: &[(&str, String)]) -> Result<(), String> {
+    async fn post_form_data<T: serde::de::DeserializeOwned>(
+        &self,
+        url: Url,
+        form: &[(&str, String)],
+    ) -> Result<T, String> {
         self.ensure_guest().await?;
         let response = self
             .client
@@ -298,7 +302,15 @@ impl BilibiliClient {
             let message = value["message"].as_str().unwrap_or("未知错误");
             return Err(api_error_message(code, message));
         }
-        Ok(())
+
+        let data = value.get("data").cloned().unwrap_or_default();
+        serde_json::from_value(data).map_err(|error| format!("B站响应解析失败：{error}"))
+    }
+
+    async fn post_form(&self, url: Url, form: &[(&str, String)]) -> Result<(), String> {
+        self.post_form_data::<serde_json::Value>(url, form)
+            .await
+            .map(|_| ())
     }
 
     async fn search(
@@ -494,12 +506,14 @@ impl BilibiliClient {
         media_id: i64,
         page: u32,
         page_size: u32,
+        order: &str,
     ) -> Result<BiliFavoritePage, String> {
         if media_id <= 0 {
             return Err("收藏夹编号无效。".into());
         }
         let page = page.max(1);
         let page_size = page_size.clamp(1, FAVORITE_PAGE_SIZE);
+        let order = favorite_order(order);
         let mut url = Url::parse(&format!("{API_BASE}/x/v3/fav/resource/list"))
             .map_err(|_| "B站收藏夹内容地址无效。".to_string())?;
         url.query_pairs_mut()
@@ -507,7 +521,7 @@ impl BilibiliClient {
             .append_pair("pn", &page.to_string())
             .append_pair("ps", &page_size.to_string())
             .append_pair("keyword", "")
-            .append_pair("order", "mtime")
+            .append_pair("order", order)
             .append_pair("type", "0")
             .append_pair("tid", "0")
             .append_pair("platform", "web");
@@ -521,6 +535,7 @@ impl BilibiliClient {
             .into_iter()
             .filter(|media| valid_bvid(&media.bvid))
             .map(|media| BiliFavoriteMedia {
+                aid: media.id,
                 bvid: media.bvid,
                 title: clean_html(&media.title),
                 artist: media.upper.map(|upper| upper.name).unwrap_or_default(),
@@ -564,6 +579,98 @@ impl BilibiliClient {
             ("type", "2".into()),
             ("add_media_ids", media_id.to_string()),
             ("del_media_ids", String::new()),
+            ("csrf", csrf),
+            ("platform", "web".into()),
+        ];
+        self.post_form(url, &form).await
+    }
+
+    async fn create_favorite_folder(
+        &self,
+        title: &str,
+        intro: &str,
+        private: bool,
+    ) -> Result<BiliFavoriteFolder, String> {
+        let title = title.trim();
+        let intro = intro.trim();
+        if title.is_empty() {
+            return Err("收藏夹名称不能为空。".into());
+        }
+        if title.chars().count() > 20 {
+            return Err("收藏夹名称不能超过 20 个字。".into());
+        }
+        if intro.chars().count() > 200 {
+            return Err("收藏夹简介不能超过 200 个字。".into());
+        }
+        let csrf = self
+            .csrf_token()
+            .ok_or_else(|| "请先登录 B站账号，再新建收藏夹。".to_string())?;
+        let url = Url::parse(&format!("{API_BASE}/x/v3/fav/folder/add"))
+            .map_err(|_| "B站收藏夹地址无效。".to_string())?;
+        let form = vec![
+            ("title", title.to_string()),
+            ("intro", intro.to_string()),
+            ("privacy", if private { "1" } else { "0" }.to_string()),
+            ("cover", String::new()),
+            ("csrf", csrf),
+            ("platform", "web".into()),
+        ];
+        let created: CreatedFavoriteFolder = self.post_form_data(url, &form).await?;
+        if created.id <= 0 {
+            return Err("B站没有返回新收藏夹编号。".into());
+        }
+        Ok(BiliFavoriteFolder {
+            id: created.id,
+            title: clean_html(title),
+            cover_url: String::new(),
+            source_cover_url: String::new(),
+            media_count: 0,
+            play_count: 0,
+        })
+    }
+
+    async fn delete_favorite_folder(&self, media_id: i64) -> Result<(), String> {
+        if media_id <= 0 {
+            return Err("收藏夹编号无效。".into());
+        }
+        let csrf = self
+            .csrf_token()
+            .ok_or_else(|| "请先登录 B站账号，再删除收藏夹。".to_string())?;
+        let url = Url::parse(&format!("{API_BASE}/x/v3/fav/folder/del"))
+            .map_err(|_| "B站收藏夹地址无效。".to_string())?;
+        let form = vec![
+            ("media_ids", media_id.to_string()),
+            ("csrf", csrf),
+            ("platform", "web".into()),
+        ];
+        self.post_form(url, &form).await
+    }
+
+    async fn remove_favorite_items(&self, media_id: i64, aids: &[i64]) -> Result<(), String> {
+        if media_id <= 0 {
+            return Err("收藏夹编号无效。".into());
+        }
+        let mut seen = HashSet::new();
+        let resources = aids
+            .iter()
+            .copied()
+            .filter(|aid| *aid > 0 && seen.insert(*aid))
+            .map(|aid| format!("{aid}:2"))
+            .collect::<Vec<_>>();
+        if resources.is_empty() {
+            return Err("没有可移除的收藏视频。".into());
+        }
+        if resources.len() > 100 {
+            return Err("一次最多移除 100 个收藏视频。".into());
+        }
+        let csrf = self
+            .csrf_token()
+            .ok_or_else(|| "请先登录 B站账号，再移除收藏视频。".to_string())?;
+        let url = Url::parse(&format!("{API_BASE}/x/v3/fav/resource/batch-del"))
+            .map_err(|_| "B站收藏夹内容地址无效。".to_string())?;
+        let form = vec![
+            ("media_id", media_id.to_string()),
+            ("resources", resources.join(",")),
             ("csrf", csrf),
             ("platform", "web".into()),
         ];
@@ -682,6 +789,7 @@ pub struct BiliFavoriteFolder {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BiliFavoriteMedia {
+    pub aid: i64,
     pub bvid: String,
     pub title: String,
     pub artist: String,
@@ -848,12 +956,14 @@ pub async fn get_bilibili_favorite_items(
     media_id: i64,
     page: Option<u32>,
     page_size: Option<u32>,
+    order: Option<String>,
 ) -> Result<BiliFavoritePage, String> {
     let mut result = client
         .favorite_items(
             media_id,
             page.unwrap_or(1),
             page_size.unwrap_or(FAVORITE_PAGE_SIZE),
+            order.as_deref().unwrap_or("mtime"),
         )
         .await?;
     for item in &mut result.items {
@@ -876,6 +986,39 @@ pub async fn add_bilibili_favorite(
     media_id: i64,
 ) -> Result<(), String> {
     client.add_favorite(&bvid, media_id).await
+}
+
+#[tauri::command]
+pub async fn create_bilibili_favorite_folder(
+    client: tauri::State<'_, BilibiliClient>,
+    title: String,
+    intro: Option<String>,
+    private: Option<bool>,
+) -> Result<BiliFavoriteFolder, String> {
+    client
+        .create_favorite_folder(
+            &title,
+            intro.as_deref().unwrap_or_default(),
+            private.unwrap_or(false),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn delete_bilibili_favorite_folder(
+    client: tauri::State<'_, BilibiliClient>,
+    media_id: i64,
+) -> Result<(), String> {
+    client.delete_favorite_folder(media_id).await
+}
+
+#[tauri::command]
+pub async fn remove_bilibili_favorite_items(
+    client: tauri::State<'_, BilibiliClient>,
+    media_id: i64,
+    aids: Vec<i64>,
+) -> Result<(), String> {
+    client.remove_favorite_items(media_id, &aids).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -988,6 +1131,8 @@ struct FavoriteInfo {
 #[derive(Debug, Deserialize)]
 struct FavoriteMedia {
     #[serde(default)]
+    id: i64,
+    #[serde(default)]
     bvid: String,
     #[serde(default)]
     title: String,
@@ -1015,6 +1160,12 @@ struct FavoriteUpper {
 struct FavoriteUgc {
     #[serde(default)]
     first_cid: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreatedFavoriteFolder {
+    #[serde(default)]
+    id: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1590,6 +1741,14 @@ fn network_error(error: reqwest::Error) -> String {
     }
 }
 
+fn favorite_order(value: &str) -> &'static str {
+    match value {
+        "view" => "view",
+        "pubtime" => "pubtime",
+        _ => "mtime",
+    }
+}
+
 fn api_error_message(code: i64, message: &str) -> String {
     match code {
         -101 => "需要登录 B站后才能使用这个功能。".into(),
@@ -1607,9 +1766,9 @@ fn api_error_message(code: i64, message: &str) -> String {
 mod tests {
     use super::{
         BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderListData,
-        FavoriteResourceData, PlayData, SearchVideo, audio_options, clean_html, is_editorial_title,
-        is_music_search_result, normalize_search_text, parse_duration, quality_label, query_terms,
-        rerank_music_results, select_audio, valid_bvid,
+        FavoriteResourceData, PlayData, SearchVideo, audio_options, clean_html, favorite_order,
+        is_editorial_title, is_music_search_result, normalize_search_text, parse_duration,
+        quality_label, query_terms, rerank_music_results, select_audio, valid_bvid,
     };
     use reqwest::{Url, cookie::CookieStore};
     use std::{fs, path::PathBuf};
@@ -1843,6 +2002,33 @@ mod tests {
         assert!(error.contains("登录"));
     }
 
+    #[tokio::test]
+    async fn favorite_folder_writes_require_login_before_network() {
+        let client = test_client();
+        let create_error = client
+            .create_favorite_folder("夜间播放", "", false)
+            .await
+            .unwrap_err();
+        assert!(create_error.contains("登录"));
+
+        let delete_error = client.delete_favorite_folder(123456).await.unwrap_err();
+        assert!(delete_error.contains("登录"));
+
+        let remove_error = client
+            .remove_favorite_items(123456, &[987654])
+            .await
+            .unwrap_err();
+        assert!(remove_error.contains("登录"));
+    }
+
+    #[test]
+    fn normalizes_favorite_content_order() {
+        assert_eq!(favorite_order("mtime"), "mtime");
+        assert_eq!(favorite_order("view"), "view");
+        assert_eq!(favorite_order("pubtime"), "pubtime");
+        assert_eq!(favorite_order("unsupported"), "mtime");
+    }
+
     #[test]
     fn parses_favorite_folders_and_media_pages() {
         let folders: FavoriteFolderListData = serde_json::from_value(serde_json::json!({
@@ -1868,6 +2054,7 @@ mod tests {
             },
             "has_more": true,
             "medias": [{
+                "id": 987654321,
                 "bvid": "BV1q4FTeBEMj",
                 "title": "第一首 <em class=\"keyword\">歌</em>",
                 "cover": "//i0.hdslb.com/cover.jpg",
@@ -1886,6 +2073,7 @@ mod tests {
         assert_eq!(page.info.unwrap().media_count, 24);
         assert_eq!(media.len(), 2);
         assert!(valid_bvid(&media[0].bvid));
+        assert_eq!(media[0].id, 987654321);
         assert_eq!(media[0].page, 3);
         assert_eq!(media[0].ugc.as_ref().unwrap().first_cid, 987654);
         assert!(!valid_bvid(&media[1].bvid));
@@ -1978,7 +2166,7 @@ mod tests {
             .unwrap_or(&folders[0]);
         assert!(!first.source_cover_url.is_empty());
         let page = client
-            .favorite_items(first.id, 1, FAVORITE_PAGE_SIZE)
+            .favorite_items(first.id, 1, FAVORITE_PAGE_SIZE, "mtime")
             .await
             .unwrap();
         assert_eq!(page.page, 1);

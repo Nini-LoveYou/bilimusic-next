@@ -51,7 +51,10 @@ pub fn run() {
             bilibili::get_bilibili_playback,
             bilibili::get_bilibili_favorite_folders,
             bilibili::get_bilibili_favorite_items,
-            bilibili::add_bilibili_favorite
+            bilibili::add_bilibili_favorite,
+            bilibili::create_bilibili_favorite_folder,
+            bilibili::delete_bilibili_favorite_folder,
+            bilibili::remove_bilibili_favorite_items
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

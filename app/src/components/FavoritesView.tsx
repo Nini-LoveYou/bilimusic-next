@@ -1,9 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
 import type { BiliAccount } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
+import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { TrackActions } from "./TrackActions";
 
@@ -23,6 +31,7 @@ interface FavoriteFolder {
 }
 
 interface FavoriteMedia {
+  aid: number;
   bvid: string;
   title: string;
   artist: string;
@@ -64,9 +73,15 @@ interface VideoDetail {
 }
 
 type BulkAction = "play" | "queue" | "playlist" | null;
+type FavoriteOrder = "mtime" | "view" | "pubtime";
 
 const PAGE_SIZE = 20;
 const MAX_IMPORT_ITEMS = 600;
+const FAVORITE_ORDER_LABELS: Record<FavoriteOrder, string> = {
+  mtime: "最近收藏",
+  view: "最多播放",
+  pubtime: "最新投稿",
+};
 
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -87,6 +102,10 @@ function formatCount(value: number) {
 
 function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
+}
+
+function extractBvid(value: string) {
+  return value.match(/BV[0-9A-Za-z]{10}/)?.[0] ?? "";
 }
 
 function trackFromPart(video: VideoDetail, part: VideoPart): PlayerTrack {
@@ -143,6 +162,19 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const [busyBvid, setBusyBvid] = useState("");
   const [busyPartCid, setBusyPartCid] = useState<number | null>(null);
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
+  const [order, setOrder] = useState<FavoriteOrder>("mtime");
+  const [managingTracks, setManagingTracks] = useState(false);
+  const [createFolderOpen, setCreateFolderOpen] = useState(false);
+  const [newFolderTitle, setNewFolderTitle] = useState("");
+  const [newFolderIntro, setNewFolderIntro] = useState("");
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const [deleteFolderOpen, setDeleteFolderOpen] = useState(false);
+  const [isDeletingFolder, setIsDeletingFolder] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<FavoriteMedia | null>(null);
+  const [isRemovingItem, setIsRemovingItem] = useState(false);
+  const [addVideoOpen, setAddVideoOpen] = useState(false);
+  const [addVideoInput, setAddVideoInput] = useState("");
+  const [isAddingVideo, setIsAddingVideo] = useState(false);
   const folderSequence = useRef(0);
   const itemSequence = useRef(0);
   const detailSequence = useRef(0);
@@ -178,7 +210,12 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   );
 
   const loadFolderPage = useCallback(
-    async (folderId: number, nextPage: number, append: boolean) => {
+    async (
+      folderId: number,
+      nextPage: number,
+      append: boolean,
+      nextOrder: FavoriteOrder = order,
+    ) => {
       const sequence = ++itemSequence.current;
       if (append) {
         setIsLoadingMore(true);
@@ -196,6 +233,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           mediaId: folderId,
           page: nextPage,
           pageSize: PAGE_SIZE,
+          order: nextOrder,
         });
         if (sequence !== itemSequence.current) return;
         setMediaCount(result.mediaCount);
@@ -218,7 +256,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         }
       }
     },
-    [onNotify],
+    [onNotify, order],
   );
 
   const loadFolders = useCallback(async () => {
@@ -239,6 +277,127 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     }
   }, [onNotify]);
 
+  const openCreateFolder = () => {
+    setNewFolderTitle("");
+    setNewFolderIntro("");
+    setCreateFolderOpen(true);
+  };
+
+  const submitCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = newFolderTitle.trim();
+    if (!title || isCreatingFolder) return;
+    setIsCreatingFolder(true);
+    try {
+      const created = await invoke<FavoriteFolder>("create_bilibili_favorite_folder", {
+        title,
+        intro: newFolderIntro.trim(),
+      });
+      setFolders((current) => [...current, created]);
+      setCreateFolderOpen(false);
+      setNewFolderTitle("");
+      setNewFolderIntro("");
+      onNotify(`已新建 B站收藏夹「${created.title}」`);
+    } catch (createError) {
+      onNotify(errorMessage(createError, "新建 B站收藏夹失败。"));
+    } finally {
+      setIsCreatingFolder(false);
+    }
+  };
+
+  const changeOrder = (nextOrder: FavoriteOrder) => {
+    if (nextOrder === order) return;
+    setOrder(nextOrder);
+    if (selectedFolderId) {
+      void loadFolderPage(selectedFolderId, 1, false, nextOrder);
+    }
+  };
+
+  const startManagingTracks = () => {
+    detailSequence.current += 1;
+    setSelectedMedia(null);
+    setSelectedVideo(null);
+    setManagingTracks(true);
+  };
+
+  const openAddVideo = () => {
+    setAddVideoInput("");
+    setAddVideoOpen(true);
+  };
+
+  const submitAddVideo = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedFolderId || isAddingVideo) return;
+    const bvid = extractBvid(addVideoInput);
+    if (!bvid) {
+      onNotify("请输入有效的 BV 号或包含 BV 号的视频链接。");
+      return;
+    }
+    setIsAddingVideo(true);
+    try {
+      await invoke("add_bilibili_favorite", {
+        bvid,
+        mediaId: selectedFolderId,
+      });
+      setAddVideoOpen(false);
+      setAddVideoInput("");
+      onNotify(`已收藏到「${selectedFolder?.title || "B站收藏夹"}」`);
+      await Promise.all([
+        loadFolderPage(selectedFolderId, 1, false),
+        loadFolders(),
+      ]);
+    } catch (addError) {
+      onNotify(errorMessage(addError, "加入 B站收藏夹失败。"));
+    } finally {
+      setIsAddingVideo(false);
+    }
+  };
+
+  const confirmDeleteFolder = async () => {
+    if (!selectedFolderId || isDeletingFolder) return;
+    setIsDeletingFolder(true);
+    try {
+      await invoke("delete_bilibili_favorite_folder", { mediaId: selectedFolderId });
+      setFolders((current) => current.filter((folder) => folder.id !== selectedFolderId));
+      closeFolder();
+      onNotify("B站收藏夹已删除");
+    } catch (deleteError) {
+      onNotify(errorMessage(deleteError, "删除 B站收藏夹失败。"));
+    } finally {
+      setIsDeletingFolder(false);
+    }
+  };
+
+  const confirmRemoveItem = async () => {
+    if (!selectedFolderId || !removeTarget || isRemovingItem) return;
+    const target = removeTarget;
+    setIsRemovingItem(true);
+    try {
+      await invoke("remove_bilibili_favorite_items", {
+        mediaId: selectedFolderId,
+        aids: [target.aid],
+      });
+      setItems((current) => current.filter((item) => item.bvid !== target.bvid));
+      setMediaCount((current) => Math.max(0, current - 1));
+      setFolders((current) =>
+        current.map((folder) =>
+          folder.id === selectedFolderId
+            ? { ...folder, mediaCount: Math.max(0, folder.mediaCount - 1) }
+            : folder,
+        ),
+      );
+      setRemoveTarget(null);
+      onNotify(`已从收藏夹移除《${target.title}》`);
+      if (hasMore) {
+        await loadFolderPage(selectedFolderId, 1, false);
+      }
+    } catch (removeError) {
+      onNotify(errorMessage(removeError, "移除收藏视频失败。"));
+    } finally {
+      setIsRemovingItem(false);
+    }
+  };
+
   useEffect(() => {
     if (!account?.isLoggedIn) {
       folderSequence.current += 1;
@@ -249,6 +408,11 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       setItems([]);
       setSelectedMedia(null);
       setSelectedVideo(null);
+      setManagingTracks(false);
+      setCreateFolderOpen(false);
+      setRemoveTarget(null);
+      setDeleteFolderOpen(false);
+      setAddVideoOpen(false);
       setError("");
       return;
     }
@@ -260,6 +424,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     setSelectedFolderId(folderId);
     setSelectedMedia(null);
     setSelectedVideo(null);
+    setManagingTracks(false);
     void loadFolderPage(folderId, 1, false);
   };
 
@@ -271,6 +436,10 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     setItems([]);
     setSelectedMedia(null);
     setSelectedVideo(null);
+    setManagingTracks(false);
+    setRemoveTarget(null);
+    setDeleteFolderOpen(false);
+    setAddVideoOpen(false);
     setError("");
   };
 
@@ -336,6 +505,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         mediaId: folderId,
         page: nextPage,
         pageSize: PAGE_SIZE,
+        order,
       });
       for (const item of result.items) {
         if (!seen.has(item.bvid) && allItems.length < MAX_IMPORT_ITEMS) {
@@ -446,13 +616,22 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         <header className="view-head">
           <div>
             <h1>B站收藏夹</h1>
-            <p>点开收藏夹，可以整夹生成歌单，也可以把喜欢的视频逐首加入歌单。</p>
+            <p>新建或删除收藏夹，也可以把喜欢的视频逐首整理进来。</p>
           </div>
           <div className="collection-head-actions">
             <div className="source-status">
               <span className="dot" aria-hidden="true" />
               {isLoggedIn ? `已登录 ${account?.name}` : "需要登录 B站账号"}
             </div>
+            <button
+              className="collection-primary"
+              type="button"
+              disabled={!isLoggedIn || isLoadingFolders}
+              onClick={openCreateFolder}
+            >
+              <span className="collection-add-mark">+</span>
+              新建收藏夹
+            </button>
             <button
               className="collection-secondary"
               type="button"
@@ -488,9 +667,19 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
             </span>
             <h2>{error ? "收藏夹读取失败" : "还没有收藏夹"}</h2>
             <p>{error || "在 B站收藏视频后，回到这里点击刷新就能看到。"}</p>
-            <button className="collection-primary" type="button" onClick={() => void loadFolders()}>
-              再试一次
-            </button>
+            {error ? (
+              <button
+                className="collection-primary"
+                type="button"
+                onClick={() => void loadFolders()}
+              >
+                再试一次
+              </button>
+            ) : (
+              <button className="collection-primary" type="button" onClick={openCreateFolder}>
+                新建收藏夹
+              </button>
+            )}
           </section>
         ) : (
           <div className="collection-grid">
@@ -517,6 +706,64 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
             ))}
           </div>
         )}
+
+        {createFolderOpen ? (
+          <ModalOverlay
+            className="playlist-modal-backdrop"
+            onClose={() => setCreateFolderOpen(false)}
+          >
+            <form className="playlist-modal playlist-info-form" onSubmit={submitCreateFolder}>
+              <header className="playlist-modal-head">
+                <div className="playlist-modal-title-wrap">
+                  <span>B站收藏夹</span>
+                  <h2 className="playlist-modal-title">新建收藏夹</h2>
+                </div>
+                <button
+                  className="playlist-modal-close"
+                  type="button"
+                  aria-label="关闭"
+                  onClick={() => setCreateFolderOpen(false)}
+                >
+                  <Icon name="close" />
+                </button>
+              </header>
+              <label>
+                <span>收藏夹名称</span>
+                <input
+                  value={newFolderTitle}
+                  maxLength={20}
+                  autoFocus
+                  placeholder="例如：夜里循环的歌"
+                  onChange={(event) => setNewFolderTitle(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>简介（可选）</span>
+                <input
+                  value={newFolderIntro}
+                  maxLength={200}
+                  placeholder="给这个收藏夹留一句话"
+                  onChange={(event) => setNewFolderIntro(event.target.value)}
+                />
+              </label>
+              <p className="save-picker-note">
+                收藏夹会创建到当前登录的 B站账号，默认公开。
+              </p>
+              <div className="playlist-create-actions">
+                <button type="button" onClick={() => setCreateFolderOpen(false)}>
+                  取消
+                </button>
+                <button
+                  className="is-primary"
+                  type="submit"
+                  disabled={!newFolderTitle.trim() || isCreatingFolder}
+                >
+                  {isCreatingFolder ? "正在创建..." : "创建收藏夹"}
+                </button>
+              </div>
+            </form>
+          </ModalOverlay>
+        ) : null}
       </div>
     );
   }
@@ -539,43 +786,106 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           variant="card"
         />
         <div className="collection-detail-copy">
-          <span>B站收藏夹</span>
+          <span>{managingTracks ? "收藏夹管理" : "B站收藏夹"}</span>
           <h1>{selectedFolder?.title || "正在读取..."}</h1>
           <p>
-            点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单时，每个视频默认取首 P。
+            {managingTracks
+              ? "可逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。"
+              : "点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单时，每个视频默认取首 P。"}
           </p>
           <small>
             {formatCount(mediaCount)} 首音乐 · {formatCount(selectedFolder?.playCount ?? 0)} 次播放
           </small>
         </div>
-        <div className="collection-detail-actions">
-          <button
-            className="collection-secondary"
-            type="button"
-            disabled={isBulkBusy || mediaCount === 0}
-            onClick={() => void importFolder("playlist")}
-          >
-            {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
-          </button>
-          <button
-            className="collection-secondary"
-            type="button"
-            disabled={isBulkBusy || mediaCount === 0}
-            onClick={() => void importFolder("queue")}
-          >
-            {bulkAction === "queue" ? "正在整理..." : "全部加入队列"}
-          </button>
-          <button
-            className="collection-primary"
-            type="button"
-            disabled={isBulkBusy || mediaCount === 0}
-            onClick={() => void importFolder("play")}
-          >
-            <Icon name="play" />
-            {bulkAction === "play" ? "正在整理..." : "播放全部"}
-          </button>
+        <div className="collection-detail-action-stack">
+          <div className="collection-detail-actions">
+            {managingTracks ? (
+              <>
+                <button
+                  className="collection-danger"
+                  type="button"
+                  onClick={() => setDeleteFolderOpen(true)}
+                >
+                  删除收藏夹
+                </button>
+                <button
+                  className="collection-primary"
+                  type="button"
+                  onClick={() => setManagingTracks(false)}
+                >
+                  完成
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="collection-secondary"
+                  type="button"
+                  onClick={openAddVideo}
+                >
+                  <span className="collection-add-mark">+</span>
+                  添加视频
+                </button>
+                <button
+                  className="collection-secondary"
+                  type="button"
+                  onClick={startManagingTracks}
+                >
+                  <Icon name="settings" />
+                  歌曲管理
+                </button>
+              </>
+            )}
+          </div>
+          {!managingTracks ? (
+            <div className="collection-detail-actions">
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("playlist")}
+              >
+                {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
+              </button>
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("queue")}
+              >
+                {bulkAction === "queue" ? "正在整理..." : "全部加入队列"}
+              </button>
+              <button
+                className="collection-primary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("play")}
+              >
+                <Icon name="play" />
+                {bulkAction === "play" ? "正在整理..." : "播放全部"}
+              </button>
+            </div>
+          ) : null}
         </div>
       </header>
+
+      <div className="fav-list-toolbar">
+        <label>
+          <span>排序方式</span>
+          <select
+            value={order}
+            disabled={isLoadingItems}
+            onChange={(event) => changeOrder(event.target.value as FavoriteOrder)}
+          >
+            {Object.entries(FAVORITE_ORDER_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <small>顺序由 B站提供，暂不支持手动拖动排序。</small>
+      </div>
 
       {selectedMedia ? (
         <section className="fav-detail" ref={detailPanel} aria-busy={isLoadingDetail}>
@@ -672,7 +982,10 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         <div className="fav-inline-error">
           <Icon name="bookmark" />
           <strong>这个收藏夹还是空的</strong>
-          <span>换个收藏夹看看，或者去 B站收藏一些视频。</span>
+          <span>输入 BV 号添加视频，或者去 B站收藏一些视频。</span>
+          <button type="button" onClick={openAddVideo}>
+            添加视频
+          </button>
         </div>
       ) : (
         <>
@@ -681,7 +994,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
               const immediateTrack = immediateTrackFromMedia(media);
               return (
                 <article
-                  className={`fav-item${
+                  className={`fav-item${managingTracks ? " is-managing" : ""}${
                     selectedMedia?.bvid === media.bvid ? " is-selected" : ""
                   }`}
                   key={media.bvid}
@@ -689,6 +1002,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                   <button
                     className="fav-item-main"
                     type="button"
+                    disabled={managingTracks}
                     onClick={() => void playMedia(media)}
                   >
                     <span className="fav-item-cover-wrap">
@@ -712,16 +1026,29 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                     </span>
                   </button>
                   <div className="fav-item-actions">
-                    <TrackActions
-                      className="is-compact"
-                      track={immediateTrack}
-                      resolveTrack={() => firstPartTrack(media)}
-                      onPlay={() => void playMedia(media)}
-                      onNotify={onNotify}
-                      playTitle={`播放 ${media.title}`}
-                      playDisabled={busyBvid === media.bvid}
-                      playBusy={busyBvid === media.bvid}
-                    />
+                    {managingTracks ? (
+                      <button
+                        className="fav-item-remove"
+                        type="button"
+                        disabled={media.aid <= 0}
+                        aria-label={`从收藏夹移除 ${media.title}`}
+                        title="从收藏夹移除"
+                        onClick={() => setRemoveTarget(media)}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    ) : (
+                      <TrackActions
+                        className="is-compact"
+                        track={immediateTrack}
+                        resolveTrack={() => firstPartTrack(media)}
+                        onPlay={() => void playMedia(media)}
+                        onNotify={onNotify}
+                        playTitle={`播放 ${media.title}`}
+                        playDisabled={busyBvid === media.bvid}
+                        playBusy={busyBvid === media.bvid}
+                      />
+                    )}
                   </div>
                 </article>
               );
@@ -739,6 +1066,83 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           ) : null}
         </>
       )}
+
+      {addVideoOpen ? (
+        <ModalOverlay
+          className="playlist-modal-backdrop"
+          onClose={() => setAddVideoOpen(false)}
+        >
+          <form className="playlist-modal playlist-info-form" onSubmit={submitAddVideo}>
+            <header className="playlist-modal-head">
+              <div className="playlist-modal-title-wrap">
+                <span>添加到「{selectedFolder?.title || "B站收藏夹"}」</span>
+                <h2 className="playlist-modal-title">收藏一个视频</h2>
+              </div>
+              <button
+                className="playlist-modal-close"
+                type="button"
+                aria-label="关闭"
+                onClick={() => setAddVideoOpen(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </header>
+            <label>
+              <span>BV 号或含 BV 号的视频链接</span>
+              <input
+                value={addVideoInput}
+                autoFocus
+                placeholder="例如：BV1q4FTeBEMj 或 bilibili.com/video/BV..."
+                onChange={(event) => setAddVideoInput(event.target.value)}
+              />
+            </label>
+            <p className="save-picker-note">
+              B站收藏夹保存整个视频，不区分分 P；b23.tv 短链接请先打开后复制 BV 号。
+            </p>
+            <div className="playlist-create-actions">
+              <button type="button" onClick={() => setAddVideoOpen(false)}>
+                取消
+              </button>
+              <button
+                className="is-primary"
+                type="submit"
+                disabled={!extractBvid(addVideoInput) || isAddingVideo}
+              >
+                {isAddingVideo ? "正在收藏..." : "添加到收藏夹"}
+              </button>
+            </div>
+          </form>
+        </ModalOverlay>
+      ) : null}
+
+      <ConfirmDialog
+        open={deleteFolderOpen}
+        eyebrow="危险操作"
+        title="删除这个 B站收藏夹？"
+        confirmLabel={isDeletingFolder ? "正在删除..." : "删除收藏夹"}
+        confirmDisabled={isDeletingFolder}
+        onClose={() => setDeleteFolderOpen(false)}
+        onConfirm={() => void confirmDeleteFolder()}
+      >
+        <p>
+          「{selectedFolder?.title || "这个收藏夹"}」及其中的{" "}
+          {formatCount(mediaCount)} 个收藏会从 B站账号移除，视频本身不会被删除。此操作无法撤销。
+        </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        eyebrow="移除收藏"
+        title="从这个收藏夹移除？"
+        confirmLabel={isRemovingItem ? "正在移除..." : "移除视频"}
+        confirmDisabled={isRemovingItem}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => void confirmRemoveItem()}
+      >
+        <p>
+          将移除《{removeTarget?.title}》在这一个收藏夹里的收藏记录，不会删除视频本身。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
