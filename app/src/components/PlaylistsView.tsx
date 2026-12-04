@@ -399,6 +399,79 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     reorderTracks(playlist.id, String(active.id), String(over.id));
   };
 
+  const playlistDialogs = (
+    <>
+      {renameTarget && !isLikedPlaylist(renameTarget) ? (
+        <ModalOverlay
+          className="playlist-modal-backdrop"
+          onClose={() => setRenameTarget(null)}
+        >
+          <form className="playlist-modal playlist-info-form" onSubmit={submitRename}>
+            <header className="playlist-modal-head">
+              <div className="playlist-modal-title-wrap">
+                <span>歌单信息</span>
+                <h2 className="playlist-modal-title">编辑歌单</h2>
+              </div>
+              <button
+                className="playlist-modal-close"
+                type="button"
+                aria-label="关闭"
+                onClick={() => setRenameTarget(null)}
+              >
+                <Icon name="close" />
+              </button>
+            </header>
+            <label>
+              <span>歌单名称</span>
+              <input
+                value={renameTitle}
+                maxLength={60}
+                autoFocus
+                onChange={(event) => setRenameTitle(event.target.value)}
+              />
+            </label>
+            <label>
+              <span>描述</span>
+              <input
+                value={renameDescription}
+                maxLength={120}
+                onChange={(event) => setRenameDescription(event.target.value)}
+              />
+            </label>
+            <PlaylistCoverEditor
+              coverUrl={renameCover}
+              tracks={renameTarget.tracks}
+              onChange={setRenameCover}
+              onNotify={onNotify}
+            />
+            <div className="playlist-create-actions">
+              <button type="button" onClick={() => setRenameTarget(null)}>
+                取消
+              </button>
+              <button className="is-primary" type="submit" disabled={!renameTitle.trim()}>
+                保存
+              </button>
+            </div>
+          </form>
+        </ModalOverlay>
+      ) : null}
+
+      <ConfirmDialog
+        open={deleteTarget !== null && !isLikedPlaylist(deleteTarget)}
+        eyebrow="危险操作"
+        title="删除这个歌单？"
+        confirmLabel="删除歌单"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      >
+        <p>
+          「{deleteTarget?.title}」将从我的歌单中移除，歌单内的{" "}
+          {deleteTarget?.tracks.length ?? 0} 首音乐不会被删除。此操作无法撤销。
+        </p>
+      </ConfirmDialog>
+    </>
+  );
+
   if (selected) {
     const liked = isLikedPlaylist(selected);
     return (
@@ -581,74 +654,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </div>
         )}
 
-        {renameTarget && !isLikedPlaylist(renameTarget) ? (
-          <ModalOverlay
-            className="playlist-modal-backdrop"
-            onClose={() => setRenameTarget(null)}
-          >
-            <form className="playlist-modal playlist-info-form" onSubmit={submitRename}>
-              <header className="playlist-modal-head">
-                <div className="playlist-modal-title-wrap">
-                  <span>歌单信息</span>
-                  <h2 className="playlist-modal-title">编辑歌单</h2>
-                </div>
-                <button
-                  className="playlist-modal-close"
-                  type="button"
-                  aria-label="关闭"
-                  onClick={() => setRenameTarget(null)}
-                >
-                  <Icon name="close" />
-                </button>
-              </header>
-              <label>
-                <span>歌单名称</span>
-                <input
-                  value={renameTitle}
-                  maxLength={60}
-                  autoFocus
-                  onChange={(event) => setRenameTitle(event.target.value)}
-                />
-              </label>
-              <label>
-                <span>描述</span>
-                <input
-                  value={renameDescription}
-                  maxLength={120}
-                  onChange={(event) => setRenameDescription(event.target.value)}
-                />
-              </label>
-              <PlaylistCoverEditor
-                coverUrl={renameCover}
-                tracks={renameTarget.tracks}
-                onChange={setRenameCover}
-                onNotify={onNotify}
-              />
-              <div className="playlist-create-actions">
-                <button type="button" onClick={() => setRenameTarget(null)}>
-                  取消
-                </button>
-                <button className="is-primary" type="submit" disabled={!renameTitle.trim()}>
-                  保存
-                </button>
-              </div>
-            </form>
-          </ModalOverlay>
-        ) : null}
-
-        <ConfirmDialog
-          open={deleteTarget !== null && !isLikedPlaylist(deleteTarget)}
-          eyebrow="危险操作"
-          title="删除这个歌单？"
-          confirmLabel="删除歌单"
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={confirmDelete}
-        >
-          <p>
-            「{deleteTarget?.title}」将从我的歌单中移除，歌单内的{" "}
-            {deleteTarget?.tracks.length ?? 0} 首音乐不会被删除。此操作无法撤销。
-          </p>
-        </ConfirmDialog>
+        {playlistDialogs}
       </div>
     );
   }
@@ -808,6 +814,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </form>
         </ModalOverlay>
       ) : null}
+
+      {playlistDialogs}
     </div>
   );
 }
