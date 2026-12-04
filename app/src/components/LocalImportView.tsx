@@ -15,6 +15,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { TrackActions } from "./TrackActions";
 
 interface LocalImportViewProps {
   onNotify: (message: string) => void;
@@ -258,18 +259,24 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
                   <span className="playlist-track-duration">
                     {formatDuration(track.durationSeconds)}
                   </span>
-                  <span className="playlist-track-play" aria-hidden="true">
-                    <Icon name="play" />
-                  </span>
                 </button>
-                <button
-                  className="playlist-track-remove"
-                  type="button"
-                  aria-label={`从本地文件夹移除 ${track.title}`}
-                  onClick={() => removeTrack(selected.id, track.id)}
-                >
-                  ×
-                </button>
+                <div className="playlist-track-actions">
+                  <TrackActions
+                    track={playlistTrackToPlayerTrack(track)}
+                    onPlay={() => void playFolder(selected, index)}
+                    onNotify={onNotify}
+                    playTitle={`播放 ${track.title}`}
+                  />
+                  <button
+                    className="playlist-track-remove"
+                    type="button"
+                    aria-label={`从本地文件夹移除 ${track.title}`}
+                    title="从本地文件夹移除"
+                    onClick={() => removeTrack(selected.id, track.id)}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
               </article>
             ))}
           </div>

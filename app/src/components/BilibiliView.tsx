@@ -4,7 +4,7 @@ import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
-import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
+import { TrackActions } from "./TrackActions";
 
 interface BilibiliViewProps {
   searchRequest: GlobalSearchRequest;
@@ -74,12 +74,6 @@ interface PlaybackContext {
   bvid: string;
   cid: number;
   playback: Playback;
-}
-
-interface SaveTarget {
-  track: PlayerTrack;
-  bvid: string;
-  title: string;
 }
 
 type SearchMode = "music" | "all";
@@ -168,8 +162,6 @@ export function BilibiliView({
     null,
   );
   const [currentPlayback, setCurrentPlayback] = useState<PlaybackContext | null>(null);
-  const [saveTarget, setSaveTarget] = useState<SaveTarget | null>(null);
-  const [savingBvid, setSavingBvid] = useState("");
   const searchSequence = useRef(0);
   const detailSequence = useRef(0);
   const detailPanel = useRef<HTMLElement>(null);
@@ -256,28 +248,32 @@ export function BilibiliView({
     }
   }
 
-  async function openSavePicker(item: SearchItem) {
-    setSavingBvid(item.bvid);
-    try {
-      const video =
-        selectedVideo?.bvid === item.bvid
-          ? selectedVideo
-          : await invoke<VideoDetail>("get_bilibili_parts", { bvid: item.bvid });
-      const preferredPart =
-        lastPlayed?.video.bvid === video.bvid
-          ? video.parts.find((part) => part.cid === lastPlayed.part.cid) ?? video.parts[0]
-          : video.parts[0];
-      if (!preferredPart) throw new Error("这个视频没有可以保存的分 P。");
-      setSaveTarget({
-        track: trackFromVideoPart(video, preferredPart),
-        bvid: video.bvid,
-        title: video.title,
-      });
-    } catch (error) {
-      onNotify(errorMessage(error, "读取视频信息失败。"));
-    } finally {
-      setSavingBvid("");
-    }
+  function immediateTrackForItem(item: SearchItem) {
+    const video =
+      selectedVideo?.bvid === item.bvid
+        ? selectedVideo
+        : lastPlayed?.video.bvid === item.bvid
+          ? lastPlayed.video
+          : null;
+    if (!video) return null;
+    const preferredPart =
+      lastPlayed?.video.bvid === video.bvid
+        ? video.parts.find((part) => part.cid === lastPlayed.part.cid) ?? video.parts[0]
+        : video.parts[0];
+    return preferredPart ? trackFromVideoPart(video, preferredPart) : null;
+  }
+
+  async function resolveTrackForItem(item: SearchItem) {
+    const video =
+      selectedVideo?.bvid === item.bvid
+        ? selectedVideo
+        : await invoke<VideoDetail>("get_bilibili_parts", { bvid: item.bvid });
+    const preferredPart =
+      lastPlayed?.video.bvid === video.bvid
+        ? video.parts.find((part) => part.cid === lastPlayed.part.cid) ?? video.parts[0]
+        : video.parts[0];
+    if (!preferredPart) throw new Error("这个视频没有可以加入歌单的分 P。");
+    return trackFromVideoPart(video, preferredPart);
   }
 
   async function openVideo(item: SearchItem) {
@@ -513,22 +509,35 @@ export function BilibiliView({
                 {selectedVideo.parts.map((part) => {
                   const isPlaying = playingCid === part.cid;
                   return (
-                    <button
-                      className="bili-part"
-                      type="button"
-                      key={part.cid}
-                      disabled={playingCid !== null}
-                      onClick={() => void playPart(selectedVideo, part)}
-                    >
-                      <span className="bili-part-index">P{part.page}</span>
-                      <span className="bili-part-title">{part.title}</span>
-                      <span className="bili-part-duration">
-                        {formatDuration(part.durationSeconds)}
-                      </span>
-                      <span className="bili-part-play" aria-hidden="true">
-                        {isPlaying ? <span className="bili-spinner" /> : <Icon name="play" />}
-                      </span>
-                    </button>
+                    <article className="bili-part-row" key={part.cid}>
+                      <button
+                        className="bili-part"
+                        type="button"
+                        disabled={playingCid !== null}
+                        onClick={() => void playPart(selectedVideo, part)}
+                      >
+                        <span className="bili-part-index">P{part.page}</span>
+                        <span className="bili-part-title">{part.title}</span>
+                        <span className="bili-part-duration">
+                          {formatDuration(part.durationSeconds)}
+                        </span>
+                      </button>
+                      <TrackActions
+                        className="is-compact"
+                        track={trackFromVideoPart(selectedVideo, part)}
+                        onPlay={() => void playPart(selectedVideo, part)}
+                        onNotify={onNotify}
+                        playTitle={`播放 ${part.title}`}
+                        playDisabled={playingCid !== null}
+                        playBusy={isPlaying}
+                        bilibiliVideo={{
+                          bvid: selectedVideo.bvid,
+                          title: selectedVideo.title,
+                        }}
+                        account={account}
+                        onOpenAccount={onOpenAccount}
+                      />
+                    </article>
                   );
                 })}
               </div>
@@ -546,7 +555,7 @@ export function BilibiliView({
                 ? isSearching
                   ? "正在向 B站发起搜索..."
                   : results.length > 0
-                    ? "点击直接播放；+ 可保存；多 P 视频会展开分 P 供选择"
+                    ? "点击直接播放；歌单图标收藏、爱心喜欢；多 P 视频会展开分 P"
                     : "没有可以显示的条目"
                 : "搜索后会显示视频封面、UP 主和时长"}
             </span>
@@ -626,80 +635,59 @@ export function BilibiliView({
                     </span>
                   </div>
                 ))
-              : results.map((item) => (
-                  <div
-                    className={`bili-result-card${selectedBvid === item.bvid ? " is-selected" : ""}`}
-                    key={item.bvid}
-                  >
-                    <button
-                      className="bili-result-main"
-                      type="button"
-                      onClick={() => void openVideo(item)}
+              : results.map((item) => {
+                  const immediateTrack = immediateTrackForItem(item);
+                  return (
+                    <div
+                      className={`bili-result-card${
+                        selectedBvid === item.bvid ? " is-selected" : ""
+                      }`}
+                      key={item.bvid}
                     >
-                      <span className="bili-result-cover">
-                        <CoverImage
-                          src={item.sourceCoverUrl || item.coverUrl}
-                          variant="card"
-                        />
-                        <span className="bili-result-duration">
-                          {formatDuration(item.durationSeconds)}
-                        </span>
-                      </span>
-                      <span className="bili-result-copy">
-                        <strong>{item.title}</strong>
-                        <span>{item.artist}</span>
-                        <small>
-                          {item.category ? `${item.category} · ` : ""}
-                          {formatCount(item.playCount)} 次播放
-                        </small>
-                      </span>
-                    </button>
-                    <div className="bili-result-actions">
                       <button
-                        className="bili-result-save"
+                        className="bili-result-main"
                         type="button"
-                        aria-label={`保存 ${item.title}`}
-                        title="保存到歌单或 B站收藏夹"
-                        disabled={savingBvid === item.bvid}
-                        onClick={() => void openSavePicker(item)}
-                      >
-                        {savingBvid === item.bvid ? (
-                          <span className="bili-spinner" />
-                        ) : (
-                          "+"
-                        )}
-                      </button>
-                      <button
-                        className="bili-result-play"
-                        type="button"
-                        aria-label={`播放 ${item.title}`}
-                        disabled={isLoadingVideo && selectedBvid === item.bvid}
                         onClick={() => void openVideo(item)}
                       >
-                        {isLoadingVideo && selectedBvid === item.bvid ? (
-                          <span className="bili-spinner" />
-                        ) : (
-                          <Icon name="play" />
-                        )}
+                        <span className="bili-result-cover">
+                          <CoverImage
+                            src={item.sourceCoverUrl || item.coverUrl}
+                            variant="card"
+                          />
+                          <span className="bili-result-duration">
+                            {formatDuration(item.durationSeconds)}
+                          </span>
+                        </span>
+                        <span className="bili-result-copy">
+                          <strong>{item.title}</strong>
+                          <span>{item.artist}</span>
+                          <small>
+                            {item.category ? `${item.category} · ` : ""}
+                            {formatCount(item.playCount)} 次播放
+                          </small>
+                        </span>
                       </button>
+                      <div className="bili-result-actions">
+                        <TrackActions
+                          className="is-compact"
+                          track={immediateTrack}
+                          resolveTrack={() => resolveTrackForItem(item)}
+                          onPlay={() => void openVideo(item)}
+                          onNotify={onNotify}
+                          playTitle={`播放 ${item.title}`}
+                          playDisabled={isLoadingVideo && selectedBvid === item.bvid}
+                          playBusy={isLoadingVideo && selectedBvid === item.bvid}
+                          bilibiliVideo={{ bvid: item.bvid, title: item.title }}
+                          account={account}
+                          onOpenAccount={onOpenAccount}
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
           </div>
         )}
       </section>
-
-      <PlaylistPickerDialog
-        open={Boolean(saveTarget)}
-        tracks={saveTarget ? [saveTarget.track] : []}
-        bilibiliVideo={
-          saveTarget ? { bvid: saveTarget.bvid, title: saveTarget.title } : null
-        }
-        account={account}
-        onOpenAccount={onOpenAccount}
-        onClose={() => setSaveTarget(null)}
-        onNotify={onNotify}
-      />
     </div>
   );
 }

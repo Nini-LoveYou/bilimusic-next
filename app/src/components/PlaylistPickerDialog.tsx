@@ -5,6 +5,7 @@ import {
   isLikedPlaylist,
   playlistCoverUrl,
   usePlaylistStore,
+  type TrackTransferMode,
 } from "../playlistStore";
 import type { BiliAccount, BiliFavoriteFolder } from "../types";
 import { Icon } from "./Icon";
@@ -17,6 +18,8 @@ interface PlaylistPickerDialogProps {
   bilibiliVideo?: { bvid: string; title: string } | null;
   account?: BiliAccount | null;
   onOpenAccount?: () => void;
+  excludedPlaylistId?: string | null;
+  sourcePlaylistId?: string | null;
   onClose: () => void;
   onNotify: (message: string) => void;
 }
@@ -33,16 +36,20 @@ export function PlaylistPickerDialog({
   bilibiliVideo = null,
   account = null,
   onOpenAccount,
+  excludedPlaylistId = null,
+  sourcePlaylistId = null,
   onClose,
   onNotify,
 }: PlaylistPickerDialogProps) {
   const playlists = usePlaylistStore((state) => state.playlists);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const addTracks = usePlaylistStore((state) => state.addTracks);
+  const transferTracks = usePlaylistStore((state) => state.transferTracks);
   const [isCreating, setIsCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tab, setTab] = useState<SaveTab>("playlist");
+  const [transferMode, setTransferMode] = useState<TrackTransferMode>("copy");
   const [folders, setFolders] = useState<BiliFavoriteFolder[]>([]);
   const [isLoadingFolders, setIsLoadingFolders] = useState(false);
   const [favoritesError, setFavoritesError] = useState("");
@@ -56,6 +63,15 @@ export function PlaylistPickerDialog({
   const isLoggedIn = Boolean(account?.isLoggedIn);
   const dialogTitle =
     tracks.length === 1 ? tracks[0]?.title ?? "" : `${tracks.length} 首音乐`;
+  const availablePlaylists = excludedPlaylistId
+    ? playlists.filter((playlist) => playlist.id !== excludedPlaylistId)
+    : playlists;
+  const isTransferring = Boolean(sourcePlaylistId);
+  const dialogLabel = hasBilibiliTarget
+    ? "保存音乐"
+    : isTransferring
+      ? "加入其他歌单"
+      : "加入歌单";
 
   useEffect(() => {
     if (!open) return;
@@ -63,10 +79,11 @@ export function PlaylistPickerDialog({
     setTitle("");
     setDescription("");
     setTab("playlist");
+    setTransferMode("copy");
     setFolders([]);
     setFavoritesError("");
     setAddingFolderId(null);
-  }, [open, playlists.length]);
+  }, [open, playlists.length, excludedPlaylistId, sourcePlaylistId]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -125,6 +142,26 @@ export function PlaylistPickerDialog({
   if (!open) return null;
 
   const addToPlaylist = (playlistId: string) => {
+    if (sourcePlaylistId) {
+      const result = transferTracks(sourcePlaylistId, playlistId, tracks, transferMode);
+      if (transferMode === "move") {
+        if (result.moved === 0) {
+          onNotify("没有可移动的歌曲");
+          return;
+        }
+        onNotify(`已移动 ${result.moved} 首音乐`);
+        onClose();
+        return;
+      }
+      if (result.added === 0) {
+        onNotify("这些歌曲已经在歌单里了");
+        return;
+      }
+      onNotify(`已复制 ${result.added} 首音乐`);
+      onClose();
+      return;
+    }
+
     const added = addTracks(playlistId, tracks);
     if (added === 0) {
       onNotify("这些歌曲已经在歌单里了");
@@ -143,8 +180,17 @@ export function PlaylistPickerDialog({
       description,
       coverUrl: firstCover?.sourceCoverUrl ?? firstCover?.coverUrl ?? null,
     });
-    addTracks(playlist.id, tracks);
-    onNotify(`已新建歌单「${playlist.title}」并加入 ${tracks.length} 首音乐`);
+    if (sourcePlaylistId) {
+      const result = transferTracks(sourcePlaylistId, playlist.id, tracks, transferMode);
+      onNotify(
+        transferMode === "move"
+          ? `已新建歌单「${playlist.title}」并移动 ${result.moved} 首音乐`
+          : `已新建歌单「${playlist.title}」并复制 ${result.added} 首音乐`,
+      );
+    } else {
+      addTracks(playlist.id, tracks);
+      onNotify(`已新建歌单「${playlist.title}」并加入 ${tracks.length} 首音乐`);
+    }
     onClose();
   };
 
@@ -177,11 +223,11 @@ export function PlaylistPickerDialog({
         className="playlist-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={hasBilibiliTarget ? "保存音乐" : "加入歌单"}
+        aria-label={dialogLabel}
       >
         <header className="playlist-modal-head">
           <div className="playlist-modal-title-wrap">
-            <span>{hasBilibiliTarget ? "保存音乐" : "加入歌单"}</span>
+            <span>{dialogLabel}</span>
             <h2 ref={titleViewportRef} className="playlist-modal-title">
               <span
                 ref={titleTrackRef}
@@ -220,30 +266,66 @@ export function PlaylistPickerDialog({
           </div>
         ) : null}
 
+        {tab === "playlist" && isTransferring ? (
+          <div className="playlist-transfer-panel">
+            <div className="playlist-transfer-mode" role="group" aria-label="转移方式">
+              <button
+                className={transferMode === "copy" ? "is-active" : ""}
+                type="button"
+                aria-pressed={transferMode === "copy"}
+                onClick={() => setTransferMode("copy")}
+              >
+                复制
+              </button>
+              <button
+                className={transferMode === "move" ? "is-active" : ""}
+                type="button"
+                aria-pressed={transferMode === "move"}
+                onClick={() => setTransferMode("move")}
+              >
+                移动
+              </button>
+            </div>
+            <p>
+              {transferMode === "move"
+                ? "移动后会从当前歌单移除。"
+                : "复制后会同时保留在当前歌单。"}
+            </p>
+          </div>
+        ) : null}
+
         {tab === "playlist" ? (
           !isCreating ? (
             <>
-              <div className="playlist-picker-list">
-                {playlists.map((playlist) => (
-                  <button
-                    type="button"
-                    className="playlist-picker-item"
-                    key={playlist.id}
-                    onClick={() => addToPlaylist(playlist.id)}
-                  >
-                    <RemoteArtwork
-                      src={isLikedPlaylist(playlist) ? null : playlistCoverUrl(playlist)}
-                      fallbackIcon={isLikedPlaylist(playlist) ? "heart" : "playlist"}
-                      variant="thumb"
-                    />
-                    <span>
-                      <strong>{playlist.title}</strong>
-                      <small>{playlist.tracks.length} 首音乐</small>
-                    </span>
-                    <Icon name="arrow" />
-                  </button>
-                ))}
-              </div>
+              {availablePlaylists.length > 0 ? (
+                <div className="playlist-picker-list">
+                  {availablePlaylists.map((playlist) => (
+                    <button
+                      type="button"
+                      className="playlist-picker-item"
+                      key={playlist.id}
+                      onClick={() => addToPlaylist(playlist.id)}
+                    >
+                      <RemoteArtwork
+                        src={isLikedPlaylist(playlist) ? null : playlistCoverUrl(playlist)}
+                        fallbackIcon={isLikedPlaylist(playlist) ? "heart" : "playlist"}
+                        variant="thumb"
+                      />
+                      <span>
+                        <strong>{playlist.title}</strong>
+                        <small>{playlist.tracks.length} 首音乐</small>
+                      </span>
+                      <Icon name="arrow" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="playlist-picker-empty">
+                  <Icon name="playlist" />
+                  <strong>没有其他歌单</strong>
+                  <span>先新建一个歌单，再把这首歌放进去。</span>
+                </div>
+              )}
               <button
                 className="playlist-picker-new"
                 type="button"
@@ -281,7 +363,9 @@ export function PlaylistPickerDialog({
                   </button>
                 ) : null}
                 <button className="is-primary" type="submit" disabled={!title.trim()}>
-                  新建并加入
+                  {sourcePlaylistId
+                    ? `新建并${transferMode === "move" ? "移动" : "复制"}`
+                    : "新建并加入"}
                 </button>
               </div>
             </form>

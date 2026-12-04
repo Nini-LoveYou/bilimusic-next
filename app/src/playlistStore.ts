@@ -55,12 +55,25 @@ interface UpdatePlaylistInput {
   coverUrl?: string | null;
 }
 
+export type TrackTransferMode = "copy" | "move";
+
+export interface TrackTransferResult {
+  added: number;
+  moved: number;
+}
+
 interface PlaylistStore {
   playlists: MusicPlaylist[];
   createPlaylist: (input: CreatePlaylistInput) => MusicPlaylist;
   updatePlaylist: (playlistId: string, input: UpdatePlaylistInput) => void;
   deletePlaylist: (playlistId: string) => void;
   addTracks: (playlistId: string, tracks: PlayerTrack[]) => number;
+  transferTracks: (
+    sourcePlaylistId: string,
+    targetPlaylistId: string,
+    tracks: PlayerTrack[],
+    mode: TrackTransferMode,
+  ) => TrackTransferResult;
   removeTrack: (playlistId: string, trackId: string) => void;
   recordPlay: (playlistId: string) => void;
   toggleTrackLike: (track: PlayerTrack) => boolean;
@@ -224,6 +237,65 @@ export const usePlaylistStore = create<PlaylistStore>()(
           ),
         }));
         return additions.length;
+      },
+
+      transferTracks: (sourcePlaylistId, targetPlaylistId, tracks, mode) => {
+        if (
+          sourcePlaylistId === targetPlaylistId ||
+          tracks.length === 0 ||
+          !get().playlists.some((item) => item.id === sourcePlaylistId) ||
+          !get().playlists.some((item) => item.id === targetPlaylistId)
+        ) {
+          return { added: 0, moved: 0 };
+        }
+
+        const trackIds = new Set(tracks.map((track) => track.id));
+        let added = 0;
+        let moved = 0;
+        set((state) => ({
+          playlists: state.playlists.map((playlist) => {
+            if (playlist.id === targetPlaylistId) {
+              const existing = new Set(playlist.tracks.map((track) => track.id));
+              const additions = tracks
+                .filter((track) => !existing.has(track.id))
+                .map(playerTrackToPlaylistTrack);
+              added = additions.length;
+              if (additions.length === 0) return playlist;
+              const firstCover = additions.find(
+                (track) => track.sourceCoverUrl || track.coverUrl,
+              );
+              return {
+                ...playlist,
+                coverUrl:
+                  playlist.id === LIKED_PLAYLIST_ID
+                    ? null
+                    : playlist.coverUrl ||
+                      firstCover?.sourceCoverUrl ||
+                      firstCover?.coverUrl ||
+                      null,
+                tracks: [...playlist.tracks, ...additions],
+                updatedAt: Date.now(),
+              };
+            }
+
+            if (mode === "move" && playlist.id === sourcePlaylistId) {
+              const nextTracks = playlist.tracks.filter((track) => {
+                if (!trackIds.has(track.id)) return true;
+                moved += 1;
+                return false;
+              });
+              if (moved === 0) return playlist;
+              return {
+                ...playlist,
+                tracks: nextTracks,
+                updatedAt: Date.now(),
+              };
+            }
+
+            return playlist;
+          }),
+        }));
+        return { added, moved };
       },
 
       removeTrack: (playlistId, trackId) => {

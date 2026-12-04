@@ -28,6 +28,7 @@ import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { TrackActions } from "./TrackActions";
 
 interface PlaylistsViewProps {
   onNotify: (message: string) => void;
@@ -348,18 +349,25 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   <span className="playlist-track-duration">
                     {formatDuration(track.durationSeconds)}
                   </span>
-                  <span className="playlist-track-play" aria-hidden="true">
-                    <Icon name="play" />
-                  </span>
                 </button>
-                <button
-                  className="playlist-track-remove"
-                  type="button"
-                  aria-label={`从歌单移除 ${track.title}`}
-                  onClick={() => removeTrack(selected.id, track.id)}
-                >
-                  ×
-                </button>
+                <div className="playlist-track-actions">
+                  <TrackActions
+                    track={playlistTrackToPlayerTrack(track)}
+                    onPlay={() => void playPlaylist(selected, index)}
+                    onNotify={onNotify}
+                    playTitle={`播放 ${track.title}`}
+                    sourcePlaylistId={selected.id}
+                  />
+                  <button
+                    className="playlist-track-remove"
+                    type="button"
+                    aria-label={`从歌单移除 ${track.title}`}
+                    title="从歌单移除"
+                    onClick={() => removeTrack(selected.id, track.id)}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
               </article>
             ))}
           </div>

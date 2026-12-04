@@ -2,10 +2,12 @@ import { useEffect, useRef } from "react";
 import { usePlayerStore } from "../playerStore";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { TrackActions } from "./TrackActions";
 
 interface QueueDrawerProps {
   open: boolean;
   onClose: () => void;
+  onNotify: (message: string) => void;
 }
 
 function formatTime(seconds: number) {
@@ -13,7 +15,7 @@ function formatTime(seconds: number) {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
+export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -41,6 +43,14 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
   }, [open, currentIndex]);
 
   if (!open) return null;
+
+  const activateTrack = (index: number) => {
+    if (index === currentIndex) {
+      if (!isPlaying) void toggle();
+      return;
+    }
+    void playTrackAt(index);
+  };
 
   return (
     <div
@@ -89,7 +99,10 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
             {queue.map((track, index) => {
               const isCurrent = index === currentIndex;
               return (
-                <li key={`${track.id}:${index}`}>
+                <li
+                  className={`queue-drawer-item${isCurrent ? " is-current" : ""}`}
+                  key={`${track.id}:${index}`}
+                >
                   <button
                     className={`queue-drawer-row${isCurrent ? " is-current" : ""}`}
                     type="button"
@@ -101,13 +114,7 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
                         : `播放 ${track.title}`
                     }
                     ref={isCurrent ? currentRowRef : undefined}
-                    onClick={() => {
-                      if (isCurrent) {
-                        if (!isPlaying) void toggle();
-                        return;
-                      }
-                      void playTrackAt(index);
-                    }}
+                    onClick={() => activateTrack(index)}
                   >
                     <span className="queue-drawer-position">
                       {isCurrent ? (
@@ -137,10 +144,14 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
                     <span className="queue-drawer-duration">
                       {formatTime(track.durationSeconds)}
                     </span>
-                    <span className="queue-drawer-row-icon" aria-hidden="true">
-                      <Icon name={isCurrent && isPlaying ? "volume" : "play"} />
-                    </span>
                   </button>
+                  <TrackActions
+                    className="is-compact"
+                    track={track}
+                    onPlay={() => activateTrack(index)}
+                    onNotify={onNotify}
+                    playTitle={`播放 ${track.title}`}
+                  />
                 </li>
               );
             })}

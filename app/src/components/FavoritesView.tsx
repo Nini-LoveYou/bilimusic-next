@@ -4,8 +4,8 @@ import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
 import type { BiliAccount } from "../types";
 import { Icon } from "./Icon";
-import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { TrackActions } from "./TrackActions";
 
 interface FavoritesViewProps {
   account: BiliAccount | null;
@@ -120,6 +120,12 @@ function trackFromMedia(media: FavoriteMedia, cid: number): PlayerTrack {
   };
 }
 
+function immediateTrackFromMedia(media: FavoriteMedia) {
+  return media.partCount <= 1 && media.firstCid
+    ? trackFromMedia(media, media.firstCid)
+    : null;
+}
+
 export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesViewProps) {
   const [folders, setFolders] = useState<FavoriteFolder[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
@@ -137,7 +143,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const [busyBvid, setBusyBvid] = useState("");
   const [busyPartCid, setBusyPartCid] = useState<number | null>(null);
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
-  const [pickerTracks, setPickerTracks] = useState<PlayerTrack[] | null>(null);
   const folderSequence = useRef(0);
   const itemSequence = useRef(0);
   const detailSequence = useRef(0);
@@ -306,17 +311,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     }
   };
 
-  const openMediaPicker = async (media: FavoriteMedia) => {
-    setBusyBvid(media.bvid);
-    try {
-      setPickerTracks([await firstPartTrack(media)]);
-    } catch (pickerError) {
-      onNotify(errorMessage(pickerError, "读取歌曲信息失败。"));
-    } finally {
-      setBusyBvid("");
-    }
-  };
-
   const playPart = async (part: VideoPart) => {
     if (!selectedVideo) return;
     setBusyBvid(selectedVideo.bvid);
@@ -330,11 +324,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       setBusyBvid("");
       setBusyPartCid(null);
     }
-  };
-
-  const openPartPicker = (part: VideoPart) => {
-    if (!selectedVideo) return;
-    setPickerTracks([trackFromPart(selectedVideo, part)]);
   };
 
   const collectFolderTracks = async (folderId: number) => {
@@ -627,7 +616,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
               </div>
               <div className="fav-parts" aria-label="选择分 P">
                 {selectedVideo.parts.map((part) => (
-                  <div className="fav-part-row" key={part.cid}>
+                  <article className="fav-part-row" key={part.cid}>
                     <button
                       className="fav-part-main"
                       type="button"
@@ -639,24 +628,17 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                       <span className="fav-part-duration">
                         {formatDuration(part.durationSeconds)}
                       </span>
-                      <span className="fav-part-play" aria-hidden="true">
-                        {busyPartCid === part.cid ? (
-                          <span className="bili-spinner" />
-                        ) : (
-                          <Icon name="play" />
-                        )}
-                      </span>
                     </button>
-                    <button
-                      className="fav-part-add"
-                      type="button"
-                      aria-label={`将 P${part.page} 加入歌单`}
-                      title="加入歌单"
-                      onClick={() => openPartPicker(part)}
-                    >
-                      +
-                    </button>
-                  </div>
+                    <TrackActions
+                      className="is-compact"
+                      track={trackFromPart(selectedVideo, part)}
+                      onPlay={() => void playPart(part)}
+                      onNotify={onNotify}
+                      playTitle={`播放 ${part.title}`}
+                      playDisabled={busyPartCid !== null}
+                      playBusy={busyPartCid === part.cid}
+                    />
+                  </article>
                 ))}
               </div>
             </>
@@ -695,63 +677,55 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       ) : (
         <>
           <div className="fav-list">
-            {items.map((media) => (
-              <article
-                className={`fav-item${selectedMedia?.bvid === media.bvid ? " is-selected" : ""}`}
-                key={media.bvid}
-              >
-                <button
-                  className="fav-item-main"
-                  type="button"
-                  onClick={() => void playMedia(media)}
+            {items.map((media) => {
+              const immediateTrack = immediateTrackFromMedia(media);
+              return (
+                <article
+                  className={`fav-item${
+                    selectedMedia?.bvid === media.bvid ? " is-selected" : ""
+                  }`}
+                  key={media.bvid}
                 >
-                  <span className="fav-item-cover-wrap">
-                    <RemoteArtwork
-                      className="fav-item-cover"
-                      src={media.sourceCoverUrl || media.coverUrl}
-                      fallbackIcon="search-play"
-                      variant="card"
-                    />
-                    <span className="fav-item-cover-duration">
-                      {formatDuration(media.durationSeconds)}
-                    </span>
-                  </span>
-                  <span className="fav-item-copy">
-                    <strong>{media.title}</strong>
-                    <span>{media.artist || "B站视频"}</span>
-                    <small>
-                      {media.partCount > 1 ? `合集 ${media.partCount} P · ` : ""}
-                      {media.description || "点击播放，整夹会加入队列"}
-                    </small>
-                  </span>
-                </button>
-                <div className="fav-item-actions">
                   <button
-                    className="fav-item-add"
+                    className="fav-item-main"
                     type="button"
-                    disabled={busyBvid === media.bvid}
-                    aria-label={`将 ${media.title} 加入歌单`}
-                    title="加入歌单"
-                    onClick={() => void openMediaPicker(media)}
-                  >
-                    +
-                  </button>
-                  <button
-                    className="fav-item-play"
-                    type="button"
-                    disabled={busyBvid === media.bvid}
-                    aria-label={`播放 ${media.title}`}
                     onClick={() => void playMedia(media)}
                   >
-                    {busyBvid === media.bvid ? (
-                      <span className="bili-spinner" />
-                    ) : (
-                      <Icon name="play" />
-                    )}
+                    <span className="fav-item-cover-wrap">
+                      <RemoteArtwork
+                        className="fav-item-cover"
+                        src={media.sourceCoverUrl || media.coverUrl}
+                        fallbackIcon="search-play"
+                        variant="card"
+                      />
+                      <span className="fav-item-cover-duration">
+                        {formatDuration(media.durationSeconds)}
+                      </span>
+                    </span>
+                    <span className="fav-item-copy">
+                      <strong>{media.title}</strong>
+                      <span>{media.artist || "B站视频"}</span>
+                      <small>
+                        {media.partCount > 1 ? `合集 ${media.partCount} P · ` : ""}
+                        {media.description || "点击播放，整夹会加入队列"}
+                      </small>
+                    </span>
                   </button>
-                </div>
-              </article>
-            ))}
+                  <div className="fav-item-actions">
+                    <TrackActions
+                      className="is-compact"
+                      track={immediateTrack}
+                      resolveTrack={() => firstPartTrack(media)}
+                      onPlay={() => void playMedia(media)}
+                      onNotify={onNotify}
+                      playTitle={`播放 ${media.title}`}
+                      playDisabled={busyBvid === media.bvid}
+                      playBusy={busyBvid === media.bvid}
+                    />
+                  </div>
+                </article>
+              );
+            })}
           </div>
           {hasMore ? (
             <button
@@ -765,13 +739,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           ) : null}
         </>
       )}
-
-      <PlaylistPickerDialog
-        open={Boolean(pickerTracks)}
-        tracks={pickerTracks ?? []}
-        onClose={() => setPickerTracks(null)}
-        onNotify={onNotify}
-      />
     </div>
   );
 }

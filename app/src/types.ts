@@ -76,6 +76,7 @@ export type IconName =
   | "queue"
   | "lyrics"
   | "more"
+  | "trash"
   | "folder"
   | "link"
   | "minimize"

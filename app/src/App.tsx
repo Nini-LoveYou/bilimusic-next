@@ -205,6 +205,9 @@ function App() {
                 runtimeLabel={runtimeLabel}
                 onLikeToggle={toggleLike}
                 onNotify={showToast}
+                onAddToPlaylist={() => {
+                  if (currentTrack) setPlaylistPickerTracks([currentTrack]);
+                }}
                 onOpenLocal={() => setActiveSource("local")}
                 onOpenHistory={() => setActiveRail("history")}
                 onOpenQueue={() => setQueueOpen(true)}
@@ -251,7 +254,7 @@ function App() {
         onNotify={showToast}
       />
 
-      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} />
+      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} onNotify={showToast} />
 
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}

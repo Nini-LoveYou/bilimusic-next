@@ -10,12 +10,14 @@ import { useCoverAccent } from "../coverAccent";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
+import { TrackActions } from "./TrackActions";
 
 interface HomeViewProps {
   liked: boolean;
   runtimeLabel: string;
   onLikeToggle: () => void;
   onNotify: (message: string) => void;
+  onAddToPlaylist: () => void;
   onOpenLocal: () => void;
   onOpenHistory: () => void;
   onOpenQueue: () => void;
@@ -33,6 +35,7 @@ export function HomeView({
   runtimeLabel,
   onLikeToggle,
   onNotify,
+  onAddToPlaylist,
   onOpenLocal,
   onOpenHistory,
   onOpenQueue,
@@ -159,10 +162,11 @@ export function HomeView({
               <button
                 className="round-action"
                 type="button"
-                aria-label="更多操作"
-                onClick={() => onNotify("更多操作将在这里展开")}
+                aria-label="加入歌单"
+                title="加入歌单"
+                onClick={onAddToPlaylist}
               >
-                <Icon name="more" />
+                <Icon name="playlist" />
               </button>
             </div>
           </div>
@@ -201,20 +205,33 @@ export function HomeView({
                   <li
                     className={`queue-item${index === currentIndex ? " is-current" : ""}`}
                     key={track.id}
-                    onClick={() => void playTrackAt(index)}
                   >
-                    <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
-                      <CoverImage
-                        src={track.sourceCoverUrl || track.coverUrl}
-                        variant="thumb"
-                        fallback={String(index + 1).padStart(2, "0")}
-                      />
-                    </span>
-                    <span className="queue-meta">
-                      <strong>{track.title}</strong>
-                      <span>{track.artist}</span>
-                    </span>
-                    <span className="queue-time">{formatTime(track.durationSeconds)}</span>
+                    <button
+                      className="queue-item-main"
+                      type="button"
+                      aria-label={`播放 ${track.title}`}
+                      onClick={() => void playTrackAt(index)}
+                    >
+                      <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
+                        <CoverImage
+                          src={track.sourceCoverUrl || track.coverUrl}
+                          variant="thumb"
+                          fallback={String(index + 1).padStart(2, "0")}
+                        />
+                      </span>
+                      <span className="queue-meta">
+                        <strong>{track.title}</strong>
+                        <span>{track.artist}</span>
+                      </span>
+                      <span className="queue-time">{formatTime(track.durationSeconds)}</span>
+                    </button>
+                    <TrackActions
+                      className="is-compact"
+                      track={track}
+                      onPlay={() => void playTrackAt(index)}
+                      onNotify={onNotify}
+                      playTitle={`播放 ${track.title}`}
+                    />
                   </li>
                 );
               })
@@ -254,33 +271,41 @@ export function HomeView({
       ) : (
         <div className="recent-grid">
           {recentHistory.map((entry, index) => (
-            <button
-              className="recent-track"
-              type="button"
-              key={entry.track.id}
-              onClick={() => void playRecent(index)}
-            >
-              <RemoteArtwork
-                className="recent-cover"
-                src={entry.track.sourceCoverUrl || entry.track.coverUrl}
-                fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
-                variant="thumb"
-              />
-              <span className="recent-copy">
-                <strong>{entry.track.title}</strong>
-                <span>
-                  {entry.track.artist || "未知艺人"} /{" "}
-                  {formatRecentPlayedAt(entry.playedAt)}
-                </span>
-              </span>
-              <span
-                className={`source-pill${
-                  entry.track.source === "bilibili" ? " is-bili" : ""
-                }`}
+            <article className="recent-track" key={entry.track.id}>
+              <button
+                className="recent-track-main"
+                type="button"
+                onClick={() => void playRecent(index)}
               >
-                {entry.track.source === "bilibili" ? "B站" : "本地"}
-              </span>
-            </button>
+                <RemoteArtwork
+                  className="recent-cover"
+                  src={entry.track.sourceCoverUrl || entry.track.coverUrl}
+                  fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
+                  variant="thumb"
+                />
+                <span className="recent-copy">
+                  <strong>{entry.track.title}</strong>
+                  <span>
+                    {entry.track.artist || "未知艺人"} /{" "}
+                    {formatRecentPlayedAt(entry.playedAt)}
+                  </span>
+                </span>
+                <span
+                  className={`source-pill${
+                    entry.track.source === "bilibili" ? " is-bili" : ""
+                  }`}
+                >
+                  {entry.track.source === "bilibili" ? "B站" : "本地"}
+                </span>
+              </button>
+              <TrackActions
+                className="is-compact"
+                track={historyTrackToPlayerTrack(entry.track)}
+                onPlay={() => void playRecent(index)}
+                onNotify={onNotify}
+                playTitle={`播放 ${entry.track.title}`}
+              />
+            </article>
           ))}
         </div>
       )}
