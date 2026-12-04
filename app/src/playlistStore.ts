@@ -75,6 +75,7 @@ interface PlaylistStore {
     mode: TrackTransferMode,
   ) => TrackTransferResult;
   removeTrack: (playlistId: string, trackId: string) => void;
+  reorderTracks: (playlistId: string, activeTrackId: string, overTrackId: string) => void;
   recordPlay: (playlistId: string) => void;
   toggleTrackLike: (track: PlayerTrack) => boolean;
   setPlaylistHidden: (playlistId: string, hidden: boolean) => void;
@@ -309,6 +310,23 @@ export const usePlaylistStore = create<PlaylistStore>()(
                 }
               : playlist,
           ),
+        }));
+      },
+
+      reorderTracks: (playlistId, activeTrackId, overTrackId) => {
+        set((state) => ({
+          playlists: state.playlists.map((playlist) => {
+            if (playlist.id !== playlistId) return playlist;
+            const fromIndex = playlist.tracks.findIndex(
+              (track) => track.id === activeTrackId,
+            );
+            const toIndex = playlist.tracks.findIndex((track) => track.id === overTrackId);
+            if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return playlist;
+            const tracks = [...playlist.tracks];
+            const [moved] = tracks.splice(fromIndex, 1);
+            tracks.splice(toIndex, 0, moved);
+            return { ...playlist, tracks, updatedAt: Date.now() };
+          }),
         }));
       },
 

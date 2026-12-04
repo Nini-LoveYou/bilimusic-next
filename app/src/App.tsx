@@ -254,7 +254,7 @@ function App() {
         onNotify={showToast}
       />
 
-      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} onNotify={showToast} />
+      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} />
 
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}

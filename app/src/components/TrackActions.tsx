@@ -18,6 +18,7 @@ interface TrackActionsProps {
   account?: BiliAccount | null;
   onOpenAccount?: () => void;
   sourcePlaylistId?: string | null;
+  showLike?: boolean;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -37,6 +38,7 @@ export function TrackActions({
   account = null,
   onOpenAccount,
   sourcePlaylistId = null,
+  showLike = true,
 }: TrackActionsProps) {
   const [resolvedTrack, setResolvedTrack] = useState<PlayerTrack | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -106,8 +108,14 @@ export function TrackActions({
         <button
           className="track-action-button"
           type="button"
-          title="加入歌单"
-          aria-label={effectiveTrack ? `将 ${effectiveTrack.title} 加入歌单` : "加入歌单"}
+          title={sourcePlaylistId ? "加入其他歌单" : "加入歌单"}
+          aria-label={
+            effectiveTrack
+              ? `将 ${effectiveTrack.title} 加入${sourcePlaylistId ? "其他" : ""}歌单`
+              : sourcePlaylistId
+                ? "加入其他歌单"
+                : "加入歌单"
+          }
           disabled={resolving}
           onClick={(event) => {
             event.stopPropagation();
@@ -116,24 +124,26 @@ export function TrackActions({
         >
           {resolving ? <span className="bili-spinner" /> : <Icon name="playlist" />}
         </button>
-        <button
-          className={`track-action-button is-like${liked ? " is-liked" : ""}`}
-          type="button"
-          title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
-          aria-label={
-            effectiveTrack
-              ? `${liked ? "取消喜欢" : "喜欢"}${effectiveTrack.title}`
-              : "喜欢这首歌曲"
-          }
-          aria-pressed={liked}
-          disabled={resolving}
-          onClick={(event) => {
-            event.stopPropagation();
-            void toggleLike();
-          }}
-        >
-          <Icon name="heart" />
-        </button>
+        {showLike ? (
+          <button
+            className={`track-action-button is-like${liked ? " is-liked" : ""}`}
+            type="button"
+            title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
+            aria-label={
+              effectiveTrack
+                ? `${liked ? "取消喜欢" : "喜欢"}${effectiveTrack.title}`
+                : "喜欢这首歌曲"
+            }
+            aria-pressed={liked}
+            disabled={resolving}
+            onClick={(event) => {
+              event.stopPropagation();
+              void toggleLike();
+            }}
+          >
+            <Icon name="heart" />
+          </button>
+        ) : null}
         <button
           className="track-action-button is-play"
           type="button"

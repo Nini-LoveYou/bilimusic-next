@@ -10,7 +10,6 @@ import { useCoverAccent } from "../coverAccent";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
-import { TrackActions } from "./TrackActions";
 
 interface HomeViewProps {
   liked: boolean;
@@ -202,12 +201,9 @@ export function HomeView({
               queuePreview.map((track, offset) => {
                 const index = queuePreviewStart + offset;
                 return (
-                  <li
-                    className={`queue-item${index === currentIndex ? " is-current" : ""}`}
-                    key={track.id}
-                  >
+                  <li className="queue-item" key={track.id}>
                     <button
-                      className="queue-item-main"
+                      className={`queue-item-main${index === currentIndex ? " is-current" : ""}`}
                       type="button"
                       aria-label={`播放 ${track.title}`}
                       onClick={() => void playTrackAt(index)}
@@ -225,13 +221,6 @@ export function HomeView({
                       </span>
                       <span className="queue-time">{formatTime(track.durationSeconds)}</span>
                     </button>
-                    <TrackActions
-                      className="is-compact"
-                      track={track}
-                      onPlay={() => void playTrackAt(index)}
-                      onNotify={onNotify}
-                      playTitle={`播放 ${track.title}`}
-                    />
                   </li>
                 );
               })
@@ -271,41 +260,33 @@ export function HomeView({
       ) : (
         <div className="recent-grid">
           {recentHistory.map((entry, index) => (
-            <article className="recent-track" key={entry.track.id}>
-              <button
-                className="recent-track-main"
-                type="button"
-                onClick={() => void playRecent(index)}
-              >
-                <RemoteArtwork
-                  className="recent-cover"
-                  src={entry.track.sourceCoverUrl || entry.track.coverUrl}
-                  fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
-                  variant="thumb"
-                />
-                <span className="recent-copy">
-                  <strong>{entry.track.title}</strong>
-                  <span>
-                    {entry.track.artist || "未知艺人"} /{" "}
-                    {formatRecentPlayedAt(entry.playedAt)}
-                  </span>
-                </span>
-                <span
-                  className={`source-pill${
-                    entry.track.source === "bilibili" ? " is-bili" : ""
-                  }`}
-                >
-                  {entry.track.source === "bilibili" ? "B站" : "本地"}
-                </span>
-              </button>
-              <TrackActions
-                className="is-compact"
-                track={historyTrackToPlayerTrack(entry.track)}
-                onPlay={() => void playRecent(index)}
-                onNotify={onNotify}
-                playTitle={`播放 ${entry.track.title}`}
+            <button
+              className="recent-track"
+              type="button"
+              key={entry.track.id}
+              onClick={() => void playRecent(index)}
+            >
+              <RemoteArtwork
+                className="recent-cover"
+                src={entry.track.sourceCoverUrl || entry.track.coverUrl}
+                fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
+                variant="thumb"
               />
-            </article>
+              <span className="recent-copy">
+                <strong>{entry.track.title}</strong>
+                <span>
+                  {entry.track.artist || "未知艺人"} /{" "}
+                  {formatRecentPlayedAt(entry.playedAt)}
+                </span>
+              </span>
+              <span
+                className={`source-pill${
+                  entry.track.source === "bilibili" ? " is-bili" : ""
+                }`}
+              >
+                {entry.track.source === "bilibili" ? "B站" : "本地"}
+              </span>
+            </button>
           ))}
         </div>
       )}
