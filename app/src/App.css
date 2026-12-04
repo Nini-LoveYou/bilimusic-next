@@ -4646,19 +4646,14 @@
 
     .player-actions { justify-content: flex-end; gap: 5px; }
 
-    .lyrics-preview {
-      max-width: 145px;
-      min-width: 0;
-      margin-right: 4px;
-      color: var(--muted);
-      font-size: 12px;
+    .download-panel-toggle.is-active {
+      color: var(--accent);
+      background: var(--accent-soft);
     }
 
-    .lyrics-preview span {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .download-panel-toggle.is-active:hover {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent-soft) 76%, var(--panel-soft));
     }
 
     .volume-wrap { display: flex; align-items: center; gap: 7px; margin-left: 2px; color: var(--muted); }
@@ -5164,24 +5159,6 @@
       height: 13px;
     }
 
-    .download-task-countdown {
-      position: absolute;
-      right: 18px;
-      bottom: 0;
-      left: 18px;
-      height: 2px;
-      border-radius: 999px;
-      background: var(--accent);
-      transform: scaleX(1);
-      transform-origin: left center;
-      animation: download-task-countdown 5s linear forwards;
-    }
-
-    @keyframes download-task-countdown {
-      from { transform: scaleX(1); }
-      to { transform: scaleX(0); }
-    }
-
     [data-theme="dark"] .download-task.is-completed .download-task-stage {
       color: var(--teal);
     }
@@ -5328,7 +5305,7 @@
       .queue-card { min-height: 228px; }
       .player { grid-template-columns: minmax(0, 1fr) auto; margin-inline: 14px; padding-inline: 16px; }
       .player-center { display: none; }
-      .lyrics-preview, .volume-wrap { display: none; }
+      .volume-wrap { display: none; }
       .queue-drawer-backdrop { padding: 84px 14px 114px; }
       .queue-drawer { width: min(380px, calc(100vw - 28px)); }
       .window-controls { display: none; }

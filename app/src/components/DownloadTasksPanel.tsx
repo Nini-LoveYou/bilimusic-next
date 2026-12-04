@@ -53,11 +53,15 @@ function taskPercent(task: DownloadTask) {
 }
 
 interface DownloadTasksPanelProps {
+  open: boolean;
+  onClose: () => void;
   onOpenDownloads: () => void;
   onNotify: (message: string) => void;
 }
 
 export function DownloadTasksPanel({
+  open,
+  onClose,
   onOpenDownloads,
   onNotify,
 }: DownloadTasksPanelProps) {
@@ -85,11 +89,14 @@ export function DownloadTasksPanel({
 
   useEffect(() => {
     if (!allCompleted) return;
-    const timer = window.setTimeout(clearFinished, 5000);
+    const timer = window.setTimeout(() => {
+      clearFinished();
+      onClose();
+    }, 5000);
     return () => window.clearTimeout(timer);
-  }, [allCompleted, clearFinished]);
+  }, [allCompleted, clearFinished, onClose]);
 
-  if (tasks.length === 0) return null;
+  if (!open || tasks.length === 0) return null;
 
   const activeCount = tasks.filter((task) => !isFinishedDownload(task.stage)).length;
   const failedCount = tasks.filter((task) => task.stage === "failed").length;
@@ -169,6 +176,7 @@ export function DownloadTasksPanel({
             type="button"
             onClick={() => {
               clearFinished();
+              onClose();
               onOpenDownloads();
             }}
           >
@@ -179,7 +187,10 @@ export function DownloadTasksPanel({
             type="button"
             onClick={() => {
               void invoke("open_download_folder")
-                .then(clearFinished)
+                .then(() => {
+                  clearFinished();
+                  onClose();
+                })
                 .catch((error) => {
                   onNotify(
                     typeof error === "string" ? error : "无法打开下载文件夹。",
@@ -192,8 +203,6 @@ export function DownloadTasksPanel({
           </button>
         </div>
       ) : null}
-
-      {allCompleted ? <span className="download-task-countdown" aria-hidden="true" /> : null}
     </section>
   );
 }

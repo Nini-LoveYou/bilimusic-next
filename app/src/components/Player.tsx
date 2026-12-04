@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { isFinishedDownload, useDownloadStore } from "../downloadStore";
 import { usePlayerStore } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -9,6 +10,8 @@ interface PlayerProps {
   onNotify: (message: string) => void;
   onAddToPlaylist: () => void;
   onOpenQueue: () => void;
+  downloadPanelOpen: boolean;
+  onToggleDownloadPanel: () => void;
 }
 
 function formatTime(seconds: number) {
@@ -22,6 +25,8 @@ export function Player({
   onNotify,
   onAddToPlaylist,
   onOpenQueue,
+  downloadPanelOpen,
+  onToggleDownloadPanel,
 }: PlayerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -37,6 +42,10 @@ export function Player({
   const seek = usePlayerStore((state) => state.seek);
   const setVolume = usePlayerStore((state) => state.setVolume);
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
+  const downloadTaskCount = useDownloadStore((state) => state.tasks.length);
+  const activeDownloadCount = useDownloadStore(
+    (state) => state.tasks.filter((task) => !isFinishedDownload(task.stage)).length,
+  );
 
   const hasTrack = Boolean(currentTrack);
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -211,15 +220,25 @@ export function Player({
       </div>
 
       <div className="player-actions">
-        <div className="lyrics-preview">
-          <span>
-            {hasTrack
-              ? currentTrack?.source === "bilibili"
-                ? "B站音频流已接入"
-                : "本地播放内核已接入"
-              : "选择 B站音乐或本地文件后即可播放"}
-          </span>
-        </div>
+        <button
+          className={`icon-button download-panel-toggle${
+            activeDownloadCount > 0 ? " is-active" : ""
+          }`}
+          type="button"
+          aria-label={downloadPanelOpen ? "关闭下载进度" : "打开下载进度"}
+          aria-pressed={downloadPanelOpen}
+          title={
+            downloadTaskCount === 0
+              ? "暂无下载任务"
+              : activeDownloadCount > 0
+                ? `${activeDownloadCount} 个下载任务进行中`
+                : "查看下载任务"
+          }
+          disabled={downloadTaskCount === 0}
+          onClick={onToggleDownloadPanel}
+        >
+          <Icon name="download" />
+        </button>
         <button className="icon-button" type="button" aria-label="歌词" onClick={() => onNotify("歌词面板将在后续接入")}>
           <Icon name="lyrics" />
         </button>

@@ -43,6 +43,7 @@ function App() {
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [downloadPanelOpen, setDownloadPanelOpen] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -112,6 +113,15 @@ function App() {
 
   const closeAccountPanel = useCallback(() => setAccountPanelOpen(false), []);
   const closeQueueDrawer = useCallback(() => setQueueOpen(false), []);
+  const openQueueDrawer = useCallback(() => {
+    setDownloadPanelOpen(false);
+    setQueueOpen(true);
+  }, []);
+  const closeDownloadPanel = useCallback(() => setDownloadPanelOpen(false), []);
+  const toggleDownloadPanel = useCallback(() => {
+    setQueueOpen(false);
+    setDownloadPanelOpen((current) => !current);
+  }, []);
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
@@ -127,6 +137,7 @@ function App() {
   const changeRail = (rail: RailKey) => {
     if (rail === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
+      setDownloadPanelOpen(false);
     }
     setActiveRail(rail);
     if (
@@ -226,7 +237,7 @@ function App() {
                 }}
                 onOpenLocal={() => setActiveSource("local")}
                 onOpenHistory={() => setActiveRail("history")}
-                onOpenQueue={() => setQueueOpen(true)}
+                onOpenQueue={openQueueDrawer}
               />
             ) : activeSource === "bilibili" ? (
               <BilibiliView
@@ -250,9 +261,13 @@ function App() {
           onAddToPlaylist={() => {
             if (currentTrack) setPlaylistPickerTracks([currentTrack]);
           }}
-          onOpenQueue={() => setQueueOpen(true)}
+          onOpenQueue={openQueueDrawer}
+          downloadPanelOpen={downloadPanelOpen}
+          onToggleDownloadPanel={toggleDownloadPanel}
         />
         <DownloadTasksPanel
+          open={downloadPanelOpen}
+          onClose={closeDownloadPanel}
           onOpenDownloads={() => changeRail("downloads")}
           onNotify={showToast}
         />
