@@ -107,7 +107,8 @@ export function Player({
             className={`icon-button favorite-button${liked ? " is-liked" : ""}`}
             id="player-like"
             type="button"
-            aria-label={`${liked ? "取消收藏" : "收藏"}${currentTrack?.title ?? "当前歌曲"}`}
+            title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
+            aria-label={`${liked ? "取消喜欢" : "喜欢"}${currentTrack?.title ?? "当前歌曲"}`}
             aria-pressed={liked}
             onClick={onLikeToggle}
           >

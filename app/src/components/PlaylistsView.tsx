@@ -1,6 +1,23 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  rectSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { usePlayerStore } from "../playerStore";
 import {
+  isLikedPlaylist,
   playlistCoverUrl,
   playlistTrackToPlayerTrack,
   usePlaylistStore,
@@ -27,6 +44,92 @@ function formatDuration(seconds: number) {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+function PlaylistArtwork({
+  playlist,
+  className,
+}: {
+  playlist: MusicPlaylist;
+  className: string;
+}) {
+  if (isLikedPlaylist(playlist)) {
+    return (
+      <span className={`liked-playlist-cover ${className}`.trim()} aria-hidden="true">
+        <Icon name="heart" />
+      </span>
+    );
+  }
+  return (
+    <RemoteArtwork
+      className={className}
+      src={playlistCoverUrl(playlist)}
+      fallbackIcon="playlist"
+      variant="card"
+    />
+  );
+}
+
+function SortablePlaylistCard({
+  playlist,
+  onToggleHidden,
+}: {
+  playlist: MusicPlaylist;
+  onToggleHidden: (playlist: MusicPlaylist) => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: playlist.id });
+  const hidden = Boolean(playlist.hidden);
+
+  return (
+    <article
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      className={`collection-card manage-card${hidden ? " is-hidden" : ""}${
+        isDragging ? " is-dragging" : ""
+      }`}
+    >
+      <button
+        className="collection-card-drag"
+        type="button"
+        aria-label={`拖动调整「${playlist.title}」的位置`}
+        title="拖动调整位置"
+        {...attributes}
+        {...listeners}
+      >
+        <Icon name="grip" />
+      </button>
+      {isLikedPlaylist(playlist) ? (
+        <button
+          className="collection-card-visibility"
+          type="button"
+          aria-label={`${hidden ? "显示" : "隐藏"}「${playlist.title}」`}
+          aria-pressed={!hidden}
+          title={hidden ? "在歌单页显示" : "在歌单页隐藏"}
+          onClick={() => onToggleHidden(playlist)}
+        >
+          <Icon name={hidden ? "eye-off" : "eye"} />
+        </button>
+      ) : null}
+      <PlaylistArtwork playlist={playlist} className="collection-card-cover" />
+      <span className="collection-card-copy">
+        <strong>{playlist.title}</strong>
+        <span>
+          {playlist.tracks.length} 首音乐 · {playlist.playCount} 次播放
+        </span>
+        {hidden ? <span className="collection-card-state">已隐藏</span> : null}
+      </span>
+    </article>
+  );
+}
+
 export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const playlists = usePlaylistStore((state) => state.playlists);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
@@ -34,8 +137,11 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const deletePlaylist = usePlaylistStore((state) => state.deletePlaylist);
   const removeTrack = usePlaylistStore((state) => state.removeTrack);
   const recordPlay = usePlaylistStore((state) => state.recordPlay);
+  const setPlaylistHidden = usePlaylistStore((state) => state.setPlaylistHidden);
+  const reorderPlaylists = usePlaylistStore((state) => state.reorderPlaylists);
   const playQueue = usePlayerStore((state) => state.playQueue);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -45,6 +151,23 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [renameCover, setRenameCover] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
+  const visiblePlaylists = useMemo(
+    () => playlists.filter((playlist) => !playlist.hidden),
+    [playlists],
+  );
+  const hiddenCount = playlists.length - visiblePlaylists.length;
+  const sortableIds = useMemo(
+    () => playlists.map((playlist) => playlist.id),
+    [playlists],
+  );
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
 
   useEffect(() => {
     if (selectedId && !playlists.some((playlist) => playlist.id === selectedId)) {
@@ -71,7 +194,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   };
 
   const openRename = () => {
-    if (!selected) return;
+    if (!selected || isLikedPlaylist(selected)) return;
     setRenameTitle(selected.title);
     setRenameDescription(selected.description);
     setRenameCover(selected.coverUrl);
@@ -80,7 +203,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
 
   const submitRename = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selected || !renameTitle.trim()) return;
+    if (!selected || isLikedPlaylist(selected) || !renameTitle.trim()) return;
     updatePlaylist(selected.id, {
       title: renameTitle,
       description: renameDescription,
@@ -91,7 +214,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   };
 
   const confirmDelete = () => {
-    if (!selected) return;
+    if (!selected || isLikedPlaylist(selected)) return;
     deletePlaylist(selected.id);
     setSelectedId(null);
     setDeleteOpen(false);
@@ -109,7 +232,19 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     onNotify(track ? `正在播放《${track.title}》` : "开始播放歌单");
   };
 
+  const toggleHidden = (playlist: MusicPlaylist) => {
+    const nextHidden = !playlist.hidden;
+    setPlaylistHidden(playlist.id, nextHidden);
+    onNotify(nextHidden ? `已隐藏「${playlist.title}」` : `已显示「${playlist.title}」`);
+  };
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    reorderPlaylists(String(active.id), String(over.id));
+  };
+
   if (selected) {
+    const liked = isLikedPlaylist(selected);
     return (
       <div className="view source-page collection-page is-active" data-panel="playlists">
         <header className="collection-detail-head">
@@ -124,14 +259,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           >
             <Icon name="arrow" />
           </button>
-          <RemoteArtwork
-            className="collection-detail-cover"
-            src={playlistCoverUrl(selected)}
-            fallbackIcon="playlist"
-            variant="card"
-          />
+          <PlaylistArtwork playlist={selected} className="collection-detail-cover" />
           <div className="collection-detail-copy">
-            <span>我的歌单</span>
+            <span>{liked ? "系统歌单" : "我的歌单"}</span>
             <h1>{selected.title}</h1>
             <p>{selected.description || "还没有描述，给这个歌单写一句话吧。"}</p>
             <small>
@@ -139,20 +269,33 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             </small>
           </div>
           <div className="collection-detail-actions">
-            <button
-              className="collection-secondary"
-              type="button"
-              onClick={openRename}
-            >
-              编辑信息
-            </button>
-            <button
-              className="collection-danger"
-              type="button"
-              onClick={() => setDeleteOpen(true)}
-            >
-              删除歌单
-            </button>
+            {liked ? (
+              <button
+                className="collection-secondary"
+                type="button"
+                onClick={() => toggleHidden(selected)}
+              >
+                <Icon name={selected.hidden ? "eye" : "eye-off"} />
+                {selected.hidden ? "在歌单页显示" : "在歌单页隐藏"}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="collection-secondary"
+                  type="button"
+                  onClick={openRename}
+                >
+                  编辑信息
+                </button>
+                <button
+                  className="collection-danger"
+                  type="button"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  删除歌单
+                </button>
+              </>
+            )}
             <button
               className="collection-primary"
               type="button"
@@ -168,10 +311,14 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         {selected.tracks.length === 0 ? (
           <div className="collection-empty-detail">
             <span>
-              <Icon name="playlist" />
+              <Icon name={liked ? "heart" : "playlist"} />
             </span>
-            <h2>这个歌单还是空的</h2>
-            <p>去 B站收藏夹点开一个收藏夹，把喜欢的视频逐首加入这个歌单。</p>
+            <h2>{liked ? "还没有喜欢的歌" : "这个歌单还是空的"}</h2>
+            <p>
+              {liked
+                ? "播放时点一下爱心，歌曲就会出现在这里。"
+                : "去 B站收藏夹点开一个收藏夹，把喜欢的视频逐首加入这个歌单。"}
+            </p>
           </div>
         ) : (
           <div className="playlist-track-list">
@@ -218,7 +365,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </div>
         )}
 
-        {renameOpen ? (
+        {renameOpen && !liked ? (
           <ModalOverlay
             className="playlist-modal-backdrop"
             onClose={() => setRenameOpen(false)}
@@ -274,7 +421,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         ) : null}
 
         <ConfirmDialog
-          open={deleteOpen}
+          open={deleteOpen && !liked}
           eyebrow="危险操作"
           title="删除这个歌单？"
           confirmLabel="删除歌单"
@@ -294,47 +441,93 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     <div className="view source-page collection-page is-active" data-panel="playlists">
       <header className="view-head">
         <div>
-          <h1>我的歌单</h1>
-          <p>把 B 站收藏和本地音乐整理成自己的播放列表。</p>
+          <h1>{managing ? "管理歌单" : "我的歌单"}</h1>
+          <p>
+            {managing
+              ? "拖动卡片调整顺序；隐藏的歌单会变暗，但会保留原来的位置。"
+              : "把 B站收藏和本地音乐整理成自己的播放列表。"}
+          </p>
         </div>
         <div className="collection-head-actions">
           <div className="source-status">
             <span className="dot" aria-hidden="true" />
-            {playlists.length} 个歌单
+            {managing
+              ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`
+              : `${visiblePlaylists.length} 个歌单`}
           </div>
-          <button className="collection-primary" type="button" onClick={openCreate}>
-            <span>+</span>
-            新建歌单
-          </button>
+          {managing ? (
+            <button
+              className="collection-primary"
+              type="button"
+              onClick={() => setManaging(false)}
+            >
+              完成
+            </button>
+          ) : (
+            <>
+              <button className="collection-primary" type="button" onClick={openCreate}>
+                <span>+</span>
+                新建歌单
+              </button>
+              <button
+                className="collection-secondary"
+                type="button"
+                onClick={() => setManaging(true)}
+              >
+                管理歌单
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      {playlists.length === 0 ? (
+      {managing ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
+            <div className="collection-grid is-managing">
+              {playlists.map((playlist) => (
+                <SortablePlaylistCard
+                  key={playlist.id}
+                  playlist={playlist}
+                  onToggleHidden={toggleHidden}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      ) : visiblePlaylists.length === 0 ? (
         <div className="collection-empty-detail">
           <span>
-            <Icon name="playlist" />
+            <Icon name={playlists.length > 0 ? "eye-off" : "playlist"} />
           </span>
-          <h2>从第一个歌单开始</h2>
-          <p>新建一个歌单，然后去 B站收藏夹把喜欢的音乐逐首放进来。</p>
-          <button className="collection-primary" type="button" onClick={openCreate}>
-            新建歌单
+          <h2>{playlists.length > 0 ? "没有显示的歌单" : "从第一个歌单开始"}</h2>
+          <p>
+            {playlists.length > 0
+              ? "「我喜欢的音乐」已隐藏，可以在管理歌单里重新显示它。"
+              : "新建一个歌单，然后去 B站收藏夹把喜欢的音乐逐首放进来。"}
+          </p>
+          <button
+            className="collection-primary"
+            type="button"
+            onClick={() => (playlists.length > 0 ? setManaging(true) : openCreate())}
+          >
+            {playlists.length > 0 ? "管理歌单" : "新建歌单"}
           </button>
         </div>
       ) : (
         <div className="collection-grid">
-          {playlists.map((playlist) => (
+          {visiblePlaylists.map((playlist) => (
             <button
               className="collection-card"
               type="button"
               key={playlist.id}
               onClick={() => setSelectedId(playlist.id)}
             >
-              <RemoteArtwork
-                className="collection-card-cover"
-                src={playlistCoverUrl(playlist)}
-                fallbackIcon="playlist"
-                variant="card"
-              />
+              <PlaylistArtwork playlist={playlist} className="collection-card-cover" />
               <span className="collection-card-copy">
                 <strong>{playlist.title}</strong>
                 <span>

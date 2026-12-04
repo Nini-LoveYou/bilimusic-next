@@ -479,7 +479,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         {!isLoggedIn ? (
           <section className="collection-empty-detail">
             <span>
-              <Icon name="heart" />
+              <Icon name="bookmark" />
             </span>
             <h2>登录后读取你的收藏</h2>
             <p>收藏夹和视频信息只在本机读取，登录 Cookie 也已保存在本机应用数据目录。</p>
@@ -495,7 +495,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         ) : folders.length === 0 ? (
           <section className="collection-empty-detail">
             <span>
-              <Icon name="heart" />
+              <Icon name="bookmark" />
             </span>
             <h2>{error ? "收藏夹读取失败" : "还没有收藏夹"}</h2>
             <p>{error || "在 B站收藏视频后，回到这里点击刷新就能看到。"}</p>
@@ -515,7 +515,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 <RemoteArtwork
                   className="collection-card-cover"
                   src={folder.sourceCoverUrl || folder.coverUrl}
-                  fallbackIcon="heart"
+                  fallbackIcon="bookmark"
                   variant="card"
                 />
                 <span className="collection-card-copy">
@@ -546,7 +546,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         <RemoteArtwork
           className="collection-detail-cover"
           src={selectedFolder?.sourceCoverUrl || selectedFolder?.coverUrl}
-          fallbackIcon="heart"
+          fallbackIcon="bookmark"
           variant="card"
         />
         <div className="collection-detail-copy">
@@ -679,7 +679,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </div>
       ) : error && items.length === 0 ? (
         <div className="fav-inline-error" role="status">
-          <Icon name="heart" />
+          <Icon name="bookmark" />
           <strong>这次没有读取成功</strong>
           <span>{error}</span>
           <button type="button" onClick={() => selectedFolderId && void loadFolderPage(selectedFolderId, 1, false)}>
@@ -688,7 +688,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </div>
       ) : items.length === 0 ? (
         <div className="fav-inline-error">
-          <Icon name="heart" />
+          <Icon name="bookmark" />
           <strong>这个收藏夹还是空的</strong>
           <span>换个收藏夹看看，或者去 B站收藏一些视频。</span>
         </div>

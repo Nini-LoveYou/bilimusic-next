@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { PlayerTrack } from "./playerStore";
 
+export const LIKED_PLAYLIST_ID = "system:liked";
+export const LIKED_PLAYLIST_TITLE = "我喜欢的音乐";
+
 export interface PlaylistTrack {
   id: string;
   title: string;
@@ -27,6 +30,11 @@ export interface MusicPlaylist {
   playCount: number;
   createdAt: number;
   updatedAt: number;
+  hidden?: boolean;
+}
+
+export function isLikedPlaylist(playlist: Pick<MusicPlaylist, "id">) {
+  return playlist.id === LIKED_PLAYLIST_ID;
 }
 
 export function playlistCoverUrl(playlist: MusicPlaylist) {
@@ -55,6 +63,9 @@ interface PlaylistStore {
   addTracks: (playlistId: string, tracks: PlayerTrack[]) => number;
   removeTrack: (playlistId: string, trackId: string) => void;
   recordPlay: (playlistId: string) => void;
+  toggleTrackLike: (track: PlayerTrack) => boolean;
+  setPlaylistHidden: (playlistId: string, hidden: boolean) => void;
+  reorderPlaylists: (activeId: string, overId: string) => void;
 }
 
 function createId() {
@@ -74,6 +85,35 @@ function uniqueTitle(playlists: MusicPlaylist[], requested: string, ignoreId?: s
   let index = 2;
   while (used.has(`${base} ${index}`.toLocaleLowerCase())) index += 1;
   return `${base} ${index}`;
+}
+
+function createLikedPlaylist(): MusicPlaylist {
+  const now = Date.now();
+  return {
+    id: LIKED_PLAYLIST_ID,
+    title: LIKED_PLAYLIST_TITLE,
+    description: "在播放器点爱心，歌曲就会收进这里。",
+    coverUrl: null,
+    tracks: [],
+    playCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    hidden: false,
+  };
+}
+
+function ensureLikedPlaylist(playlists: MusicPlaylist[]) {
+  const index = playlists.findIndex((playlist) => playlist.id === LIKED_PLAYLIST_ID);
+  if (index < 0) return [createLikedPlaylist(), ...playlists];
+  return playlists.map((playlist) =>
+    playlist.id === LIKED_PLAYLIST_ID
+      ? {
+          ...playlist,
+          title: LIKED_PLAYLIST_TITLE,
+          hidden: playlist.hidden ?? false,
+        }
+      : playlist,
+  );
 }
 
 export function playerTrackToPlaylistTrack(track: PlayerTrack): PlaylistTrack {
@@ -110,7 +150,7 @@ export function playlistTrackToPlayerTrack(track: PlaylistTrack): PlayerTrack {
 export const usePlaylistStore = create<PlaylistStore>()(
   persist(
     (set, get) => ({
-      playlists: [],
+      playlists: [createLikedPlaylist()],
 
       createPlaylist: (input) => {
         const now = Date.now();
@@ -124,11 +164,12 @@ export const usePlaylistStore = create<PlaylistStore>()(
           createdAt: now,
           updatedAt: now,
         };
-        set((state) => ({ playlists: [playlist, ...state.playlists] }));
+        set((state) => ({ playlists: [...state.playlists, playlist] }));
         return playlist;
       },
 
       updatePlaylist: (playlistId, input) => {
+        if (playlistId === LIKED_PLAYLIST_ID) return;
         set((state) => ({
           playlists: state.playlists.map((playlist) =>
             playlist.id === playlistId
@@ -148,6 +189,7 @@ export const usePlaylistStore = create<PlaylistStore>()(
       },
 
       deletePlaylist: (playlistId) => {
+        if (playlistId === LIKED_PLAYLIST_ID) return;
         set((state) => ({
           playlists: state.playlists.filter((playlist) => playlist.id !== playlistId),
         }));
@@ -169,11 +211,12 @@ export const usePlaylistStore = create<PlaylistStore>()(
             item.id === playlistId
               ? {
                   ...item,
-                  coverUrl:
-                    item.coverUrl ||
-                    firstCover?.sourceCoverUrl ||
-                    firstCover?.coverUrl ||
-                    null,
+                  coverUrl: item.id === LIKED_PLAYLIST_ID
+                    ? null
+                    : item.coverUrl ||
+                      firstCover?.sourceCoverUrl ||
+                      firstCover?.coverUrl ||
+                      null,
                   tracks: [...item.tracks, ...additions],
                   updatedAt: Date.now(),
                 }
@@ -206,10 +249,90 @@ export const usePlaylistStore = create<PlaylistStore>()(
           ),
         }));
       },
+
+      toggleTrackLike: (track) => {
+        const playlists = get().playlists;
+        const liked = playlists.find((playlist) => playlist.id === LIKED_PLAYLIST_ID);
+        const isLiked = liked?.tracks.some((item) => item.id === track.id) ?? false;
+
+        if (isLiked) {
+          set((state) => ({
+            playlists: state.playlists.map((playlist) =>
+              playlist.id === LIKED_PLAYLIST_ID
+                ? {
+                    ...playlist,
+                    tracks: playlist.tracks.filter((item) => item.id !== track.id),
+                    updatedAt: Date.now(),
+                  }
+                : playlist,
+            ),
+          }));
+          return false;
+        }
+
+        const nextTrack = playerTrackToPlaylistTrack(track);
+        set((state) => ({
+          playlists: state.playlists.some((playlist) => playlist.id === LIKED_PLAYLIST_ID)
+            ? state.playlists.map((playlist) =>
+                playlist.id === LIKED_PLAYLIST_ID
+                  ? {
+                      ...playlist,
+                      coverUrl: null,
+                      tracks: [...playlist.tracks, nextTrack],
+                      updatedAt: Date.now(),
+                    }
+                  : playlist,
+              )
+            : [
+                {
+                  ...createLikedPlaylist(),
+                  tracks: [nextTrack],
+                  updatedAt: Date.now(),
+                },
+                ...state.playlists,
+              ],
+        }));
+        return true;
+      },
+
+      setPlaylistHidden: (playlistId, hidden) => {
+        set((state) => ({
+          playlists: state.playlists.map((playlist) =>
+            playlist.id === playlistId
+              ? { ...playlist, hidden, updatedAt: Date.now() }
+              : playlist,
+          ),
+        }));
+      },
+
+      reorderPlaylists: (activeId, overId) => {
+        const playlists = get().playlists;
+        const fromIndex = playlists.findIndex((playlist) => playlist.id === activeId);
+        const toIndex = playlists.findIndex((playlist) => playlist.id === overId);
+        if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+        const next = [...playlists];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        set({ playlists: next });
+      },
     }),
     {
       name: "bilimusic-playlists",
-      version: 1,
+      version: 2,
+      migrate: (persisted) => {
+        const saved = persisted as { playlists?: MusicPlaylist[] } | undefined;
+        return {
+          ...saved,
+          playlists: ensureLikedPlaylist(saved?.playlists ?? []),
+        };
+      },
+      merge: (persisted, current) => {
+        const saved = persisted as { playlists?: MusicPlaylist[] } | undefined;
+        return {
+          ...current,
+          playlists: ensureLikedPlaylist(saved?.playlists ?? current.playlists),
+        };
+      },
     },
   ),
 );

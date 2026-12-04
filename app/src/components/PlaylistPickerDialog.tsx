@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { PlayerTrack } from "../playerStore";
-import { playlistCoverUrl, usePlaylistStore } from "../playlistStore";
+import {
+  isLikedPlaylist,
+  playlistCoverUrl,
+  usePlaylistStore,
+} from "../playlistStore";
 import type { BiliAccount, BiliFavoriteFolder } from "../types";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
@@ -177,7 +181,7 @@ export function PlaylistPickerDialog({
       >
         <header className="playlist-modal-head">
           <div className="playlist-modal-title-wrap">
-            <span>{hasBilibiliTarget ? "保存音乐" : "收藏到歌单"}</span>
+            <span>{hasBilibiliTarget ? "保存音乐" : "加入歌单"}</span>
             <h2 ref={titleViewportRef} className="playlist-modal-title">
               <span
                 ref={titleTrackRef}
@@ -228,8 +232,8 @@ export function PlaylistPickerDialog({
                     onClick={() => addToPlaylist(playlist.id)}
                   >
                     <RemoteArtwork
-                      src={playlistCoverUrl(playlist)}
-                      fallbackIcon="playlist"
+                      src={isLikedPlaylist(playlist) ? null : playlistCoverUrl(playlist)}
+                      fallbackIcon={isLikedPlaylist(playlist) ? "heart" : "playlist"}
                       variant="thumb"
                     />
                     <span>
@@ -287,7 +291,7 @@ export function PlaylistPickerDialog({
             <p className="save-picker-note">B站收藏夹会收藏整个视频，不区分分P。</p>
             {!isLoggedIn ? (
               <div className="save-picker-state">
-                <Icon name="heart" />
+                <Icon name="bookmark" />
                 <strong>登录后才能写入 B站收藏夹</strong>
                 <span>登录 Cookie 仅保存在本机。</span>
                 <button type="button" onClick={loginForBilibili}>
@@ -301,7 +305,7 @@ export function PlaylistPickerDialog({
               </div>
             ) : favoritesError ? (
               <div className="save-picker-state">
-                <Icon name="heart" />
+                <Icon name="bookmark" />
                 <strong>收藏夹读取失败</strong>
                 <span>{favoritesError}</span>
                 <button
@@ -313,7 +317,7 @@ export function PlaylistPickerDialog({
               </div>
             ) : folders.length === 0 ? (
               <div className="save-picker-state">
-                <Icon name="heart" />
+                <Icon name="bookmark" />
                 <strong>还没有 B站收藏夹</strong>
                 <span>先到 B站创建一个收藏夹，再回来保存。</span>
               </div>
@@ -329,7 +333,7 @@ export function PlaylistPickerDialog({
                   >
                     <RemoteArtwork
                       src={folder.coverUrl}
-                      fallbackIcon="heart"
+                      fallbackIcon="bookmark"
                       variant="thumb"
                     />
                     <span>

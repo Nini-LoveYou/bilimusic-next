@@ -14,12 +14,12 @@ export const sources: Array<{
 export const railItems: Array<{
   key: RailKey;
   label: string;
-  icon: "disc" | "playlist" | "heart" | "clock" | "download" | "settings";
+  icon: "disc" | "playlist" | "bookmark" | "clock" | "download" | "settings";
   badge?: string;
 }> = [
   { key: "now-playing", label: "当前播放", icon: "disc" },
   { key: "playlists", label: "歌单", icon: "playlist" },
-  { key: "favorites", label: "B站收藏夹", icon: "heart" },
+  { key: "favorites", label: "B站收藏夹", icon: "bookmark" },
   { key: "history", label: "播放历史", icon: "clock" },
   { key: "downloads", label: "下载内容", icon: "download", badge: "2" },
   { key: "settings", label: "设置", icon: "settings" },

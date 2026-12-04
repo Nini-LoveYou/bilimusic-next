@@ -52,6 +52,25 @@ export function IconSprite() {
         <symbol id="i-heart" viewBox="0 0 24 24">
           <path d="M12 20s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 3c0 5.6-7.5 10-7.5 10Z" />
         </symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24">
+          <path d="M7 4.5h10a1 1 0 0 1 1 1v14l-6-3.7-6 3.7v-14a1 1 0 0 1 1-1Z" />
+        </symbol>
+        <symbol id="i-grip" viewBox="0 0 24 24">
+          <circle cx="8" cy="7" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="16" cy="7" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="8" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="16" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="8" cy="17" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="16" cy="17" r="1.2" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path d="M2.8 12s3.4-5.5 9.2-5.5 9.2 5.5 9.2 5.5-3.4 5.5-9.2 5.5S2.8 12 2.8 12Z" />
+          <circle cx="12" cy="12" r="2.6" />
+        </symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24">
+          <path d="m3 3 18 18M10.6 6.7A10.8 10.8 0 0 1 12 6.5c5.8 0 9.2 5.5 9.2 5.5a16.3 16.3 0 0 1-3.1 3.4M6.2 7.4C4.1 8.9 2.8 12 2.8 12s3.4 5.5 9.2 5.5c1.2 0 2.3-.2 3.3-.7" />
+          <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+        </symbol>
         <symbol id="i-clock" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 7v5l3 1.8" />

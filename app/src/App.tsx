@@ -17,6 +17,7 @@ import { SourceView } from "./components/SourceView";
 import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
+import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
 
 function getInitialTheme(): Theme {
@@ -32,7 +33,6 @@ function App() {
     query: "",
     requestId: 0,
   });
-  const [liked, setLiked] = useState(false);
   const [toast, setToast] = useState("");
   const [runtimeLabel, setRuntimeLabel] = useState("正在启动本地服务");
   const [account, setAccount] = useState<BiliAccount | null>(null);
@@ -45,6 +45,13 @@ function App() {
   const playerError = usePlayerStore((state) => state.error);
   const clearPlayerError = usePlayerStore((state) => state.clearError);
   const refreshSessionCovers = usePlayerStore((state) => state.refreshSessionCovers);
+  const playlists = usePlaylistStore((state) => state.playlists);
+  const toggleTrackLike = usePlaylistStore((state) => state.toggleTrackLike);
+  const likedPlaylist = playlists.find((playlist) => playlist.id === LIKED_PLAYLIST_ID);
+  const liked = Boolean(
+    currentTrack &&
+      likedPlaylist?.tracks.some((track) => track.id === currentTrack.id),
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -128,10 +135,20 @@ function App() {
   };
 
   const toggleLike = () => {
-    setLiked((current) => {
-      showToast(current ? "已取消收藏" : "已收藏当前歌曲");
-      return !current;
-    });
+    if (!currentTrack) {
+      showToast("请先播放一首音乐");
+      return;
+    }
+    const nowLiked = toggleTrackLike(currentTrack);
+    if (nowLiked) {
+      showToast(
+        likedPlaylist?.hidden
+          ? "已加入我喜欢的音乐（当前已隐藏）"
+          : "已加入我喜欢的音乐",
+      );
+      return;
+    }
+    showToast("已从我喜欢的音乐移除");
   };
 
   const searchBilibili = (query: string) => {
