@@ -2,6 +2,7 @@ mod audio_convert;
 mod bilibili;
 mod downloads;
 mod local_media;
+mod storage;
 
 use tauri::Manager;
 
@@ -23,6 +24,8 @@ fn app_meta(app: tauri::AppHandle) -> AppMeta {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    storage::configure_install_directories(&mut context);
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -70,6 +73,6 @@ pub fn run() {
             bilibili::delete_bilibili_favorite_folder,
             bilibili::remove_bilibili_favorite_items
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
