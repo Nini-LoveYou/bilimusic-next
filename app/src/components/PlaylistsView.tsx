@@ -31,6 +31,7 @@ import {
   usePlaylistStore,
   type MusicPlaylist,
   type PlaylistTrack,
+  type PlaylistTrackPlacement,
 } from "../playlistStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
@@ -45,6 +46,11 @@ interface PlaylistsViewProps {
 }
 
 const dragModifiers = [restrictToParentElement];
+
+interface PlaylistRemovalUndo {
+  playlistId: string;
+  placements: PlaylistTrackPlacement[];
+}
 
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -150,12 +156,14 @@ function SortablePlaylistCard({
 
 function SortablePlaylistTrackRow({
   track,
-  index,
+  selected,
+  onToggleSelected,
   onRemove,
   onContextMenu,
 }: {
   track: PlaylistTrack;
-  index: number;
+  selected: boolean;
+  onToggleSelected: (trackId: string) => void;
   onRemove: (track: PlaylistTrack) => void;
   onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 }) {
@@ -175,12 +183,19 @@ function SortablePlaylistTrackRow({
         transform: CSS.Transform.toString(transform),
         transition,
       }}
-      className={`playlist-track-manage-row${isDragging ? " is-dragging" : ""}`}
+      className={`playlist-track-manage-row${selected ? " is-selected" : ""}${
+        isDragging ? " is-dragging" : ""
+      }`}
       onContextMenu={onContextMenu}
     >
-      <span className="playlist-track-index">
-        {String(index + 1).padStart(2, "0")}
-      </span>
+      <label className="playlist-track-select" title={selected ? "取消选择" : "选择歌曲"}>
+        <input
+          type="checkbox"
+          checked={selected}
+          aria-label={`${selected ? "取消选择" : "选择"} ${track.title}`}
+          onChange={() => onToggleSelected(track.id)}
+        />
+      </label>
       <RemoteArtwork
         className="playlist-track-cover"
         src={track.sourceCoverUrl || track.coverUrl}
@@ -227,7 +242,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const updatePlaylist = usePlaylistStore((state) => state.updatePlaylist);
   const deletePlaylist = usePlaylistStore((state) => state.deletePlaylist);
-  const removeTrack = usePlaylistStore((state) => state.removeTrack);
+  const removeTracks = usePlaylistStore((state) => state.removeTracks);
+  const restoreTracks = usePlaylistStore((state) => state.restoreTracks);
   const recordPlay = usePlaylistStore((state) => state.recordPlay);
   const setPlaylistHidden = usePlaylistStore((state) => state.setPlaylistHidden);
   const reorderPlaylists = usePlaylistStore((state) => state.reorderPlaylists);
@@ -236,6 +252,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [managingTracks, setManagingTracks] = useState(false);
+  const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
+  const [removeSelectedOpen, setRemoveSelectedOpen] = useState(false);
+  const [undoRemoval, setUndoRemoval] = useState<PlaylistRemovalUndo | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -245,6 +264,11 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [renameCover, setRenameCover] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MusicPlaylist | null>(null);
   const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
+  const undoRemovalForSelected =
+    selected && undoRemoval?.playlistId === selected.id ? undoRemoval : null;
+  const selectedTracksForRemoval = selected
+    ? selected.tracks.filter((track) => selectedTrackIds.has(track.id))
+    : [];
   const visiblePlaylists = useMemo(
     () => playlists.filter((playlist) => !playlist.hidden),
     [playlists],
@@ -272,6 +296,76 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   useEffect(() => {
     if (!selectedId) setManagingTracks(false);
   }, [selectedId]);
+
+  useEffect(() => {
+    setSelectedTrackIds(new Set());
+    setRemoveSelectedOpen(false);
+  }, [selectedId, managingTracks]);
+
+  useEffect(() => {
+    const available = new Set(selected?.tracks.map((track) => track.id) ?? []);
+    setSelectedTrackIds((current) => {
+      const next = new Set(
+        [...current].filter((trackId) => available.has(trackId)),
+      );
+      return next.size === current.size ? current : next;
+    });
+  }, [selected]);
+
+  useEffect(() => {
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (!selectedId) return;
+      if (
+        document.querySelector(
+          "[aria-modal='true'], .song-context-backdrop",
+        )
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          "textarea, select, input:not([type='checkbox']):not([type='radio']), [contenteditable='true']",
+        )
+      ) {
+        return;
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSelectedId(null);
+        setManagingTracks(false);
+        setSelectedTrackIds(new Set());
+        setRemoveSelectedOpen(false);
+        return;
+      }
+
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        event.key.toLocaleLowerCase() === "z" &&
+        selected &&
+        undoRemovalForSelected
+      ) {
+        event.preventDefault();
+        restoreTracks(selected.id, undoRemovalForSelected.placements);
+        setUndoRemoval(null);
+        onNotify(
+          `已撤销删除，恢复 ${undoRemovalForSelected.placements.length} 首音乐`,
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  }, [
+    selectedId,
+    selected,
+    undoRemovalForSelected,
+    restoreTracks,
+    onNotify,
+  ]);
 
   const openCreate = () => {
     setNewTitle("");
@@ -362,9 +456,62 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     onNotify(nextHidden ? `已隐藏「${playlist.title}」` : `已显示「${playlist.title}」`);
   };
 
-  const removePlaylistTrack = (playlist: MusicPlaylist, track: PlaylistTrack) => {
-    removeTrack(playlist.id, track.id);
-    onNotify(`已从歌单移除《${track.title}》`);
+  const removeTracksFromPlaylist = (
+    playlist: MusicPlaylist,
+    tracksToRemove: PlaylistTrack[],
+    notify = true,
+  ) => {
+    const targetIds = new Set(tracksToRemove.map((track) => track.id));
+    const placements = playlist.tracks.flatMap((track, index) =>
+      targetIds.has(track.id) ? [{ track, index }] : [],
+    );
+    if (placements.length === 0) return 0;
+
+    removeTracks(playlist.id, [...targetIds]);
+    setUndoRemoval({ playlistId: playlist.id, placements });
+    setSelectedTrackIds((current) => {
+      const next = new Set(current);
+      targetIds.forEach((trackId) => next.delete(trackId));
+      return next;
+    });
+    if (notify) {
+      onNotify(
+        placements.length === 1
+          ? `已从歌单移除《${placements[0].track.title}》`
+          : `已从歌单移除 ${placements.length} 首音乐`,
+      );
+    }
+    return placements.length;
+  };
+
+  const toggleTrackSelected = (trackId: string) => {
+    setSelectedTrackIds((current) => {
+      const next = new Set(current);
+      if (next.has(trackId)) {
+        next.delete(trackId);
+      } else {
+        next.add(trackId);
+      }
+      return next;
+    });
+  };
+
+  const undoRemoveTracks = () => {
+    if (!selected || !undoRemovalForSelected) return;
+    restoreTracks(selected.id, undoRemovalForSelected.placements);
+    setUndoRemoval(null);
+    onNotify(
+      `已撤销删除，恢复 ${undoRemovalForSelected.placements.length} 首音乐`,
+    );
+  };
+
+  const confirmRemoveSelected = () => {
+    if (!selected || selectedTracksForRemoval.length === 0) {
+      setRemoveSelectedOpen(false);
+      return;
+    }
+    removeTracksFromPlaylist(selected, selectedTracksForRemoval);
+    setRemoveSelectedOpen(false);
   };
 
   const openPlaylistTrackMenu = (
@@ -384,7 +531,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
       delete: {
         label: "从歌单移除",
         successMessage: `已从歌单移除《${track.title}》`,
-        run: () => removeTrack(playlist.id, track.id),
+        run: () => {
+          removeTracksFromPlaylist(playlist, [track], false);
+        },
       },
     });
   };
@@ -469,6 +618,22 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           {deleteTarget?.tracks.length ?? 0} 首音乐不会被删除。此操作无法撤销。
         </p>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={removeSelectedOpen && selected !== null}
+        eyebrow="危险操作"
+        title="删除选中的歌曲？"
+        confirmLabel="删除选中"
+        confirmDisabled={selectedTracksForRemoval.length === 0}
+        onClose={() => setRemoveSelectedOpen(false)}
+        onConfirm={confirmRemoveSelected}
+      >
+        <p>
+          将从「{selected?.title}」中移除已选中的{" "}
+          {selectedTracksForRemoval.length} 首音乐，不会删除本地文件或 B站原内容。
+          删除后可使用「撤销删除」或按 Ctrl+Z 恢复。
+        </p>
+      </ConfirmDialog>
     </>
   );
 
@@ -485,17 +650,18 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               setSelectedId(null);
               setManagingTracks(false);
               setDeleteTarget(null);
+              setSelectedTrackIds(new Set());
+              setRemoveSelectedOpen(false);
             }}
           >
             <Icon name="arrow" />
           </button>
           <PlaylistArtwork playlist={selected} className="collection-detail-cover" />
-          <div className="collection-detail-copy">
-            <span>{managingTracks ? "歌曲管理" : liked ? "系统歌单" : "我的歌单"}</span>
+          <div className="collection-detail-copy playlist-detail-copy">
             <h1>{selected.title}</h1>
             <p>
               {managingTracks
-                ? "拖动歌曲右侧手柄调整顺序，其他歌曲会自动补位；手柄左侧的垃圾桶按钮从歌单移除。"
+                ? "勾选歌曲可批量删除；拖动右侧手柄调整顺序，其他歌曲会自动补位。删除后可按 Ctrl+Z 撤销。"
                 : selected.description || "还没有描述，给这个歌单写一句话吧。"}
             </p>
             <small>
@@ -554,15 +720,36 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                 </>
               )}
             </div>
-            <button
-              className="collection-primary collection-play-all"
-              type="button"
-              disabled={selected.tracks.length === 0}
-              onClick={() => void playPlaylist(selected, 0)}
-            >
-              <Icon name="play" />
-              播放全部
-            </button>
+            <div className="collection-play-actions">
+              {undoRemovalForSelected ? (
+                <button
+                  className="collection-secondary"
+                  type="button"
+                  title="撤销删除（Ctrl+Z）"
+                  onClick={undoRemoveTracks}
+                >
+                  撤销删除
+                </button>
+              ) : null}
+              {managingTracks && selectedTracksForRemoval.length > 0 ? (
+                <button
+                  className="collection-danger"
+                  type="button"
+                  onClick={() => setRemoveSelectedOpen(true)}
+                >
+                  删除选中 ({selectedTracksForRemoval.length})
+                </button>
+              ) : null}
+              <button
+                className="collection-primary collection-play-all"
+                type="button"
+                disabled={selected.tracks.length === 0}
+                onClick={() => void playPlaylist(selected, 0)}
+              >
+                <Icon name="play" />
+                播放全部
+              </button>
+            </div>
           </div>
         </header>
 
@@ -594,8 +781,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   <SortablePlaylistTrackRow
                     key={track.id}
                     track={track}
-                    index={index}
-                    onRemove={(target) => removePlaylistTrack(selected, target)}
+                    selected={selectedTrackIds.has(track.id)}
+                    onToggleSelected={toggleTrackSelected}
+                    onRemove={(target) => removeTracksFromPlaylist(selected, [target])}
                     onContextMenu={(event) =>
                       openPlaylistTrackMenu(event, selected, track, index)
                     }

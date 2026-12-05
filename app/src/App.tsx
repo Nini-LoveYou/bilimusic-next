@@ -44,6 +44,7 @@ function App() {
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [downloadPanelOpen, setDownloadPanelOpen] = useState(false);
+  const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -135,6 +136,9 @@ function App() {
   };
 
   const changeRail = (rail: RailKey) => {
+    if (rail === "playlists") {
+      setPlaylistRailRequest((current) => current + 1);
+    }
     if (rail === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
       setDownloadPanelOpen(false);
@@ -215,7 +219,7 @@ function App() {
           <SideRail activeRail={activeRail} onRailChange={changeRail} />
           <section className="main-panel" aria-live="polite">
             {activeRail === "playlists" ? (
-              <PlaylistsView onNotify={showToast} />
+              <PlaylistsView key={playlistRailRequest} onNotify={showToast} />
             ) : activeRail === "favorites" ? (
               <FavoritesView
                 account={account}

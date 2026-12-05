@@ -62,6 +62,11 @@ export interface TrackTransferResult {
   moved: number;
 }
 
+export interface PlaylistTrackPlacement {
+  track: PlaylistTrack;
+  index: number;
+}
+
 interface PlaylistStore {
   playlists: MusicPlaylist[];
   createPlaylist: (input: CreatePlaylistInput) => MusicPlaylist;
@@ -75,6 +80,8 @@ interface PlaylistStore {
     mode: TrackTransferMode,
   ) => TrackTransferResult;
   removeTrack: (playlistId: string, trackId: string) => void;
+  removeTracks: (playlistId: string, trackIds: string[]) => void;
+  restoreTracks: (playlistId: string, placements: PlaylistTrackPlacement[]) => void;
   updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
   reorderTracks: (playlistId: string, activeTrackId: string, overTrackId: string) => void;
   recordPlay: (playlistId: string) => void;
@@ -232,7 +239,7 @@ export const usePlaylistStore = create<PlaylistStore>()(
                       firstCover?.sourceCoverUrl ||
                       firstCover?.coverUrl ||
                       null,
-                  tracks: [...item.tracks, ...additions],
+                  tracks: [...additions, ...item.tracks],
                   updatedAt: Date.now(),
                 }
               : item,
@@ -275,7 +282,7 @@ export const usePlaylistStore = create<PlaylistStore>()(
                       firstCover?.sourceCoverUrl ||
                       firstCover?.coverUrl ||
                       null,
-                tracks: [...playlist.tracks, ...additions],
+                tracks: [...additions, ...playlist.tracks],
                 updatedAt: Date.now(),
               };
             }
@@ -301,16 +308,42 @@ export const usePlaylistStore = create<PlaylistStore>()(
       },
 
       removeTrack: (playlistId, trackId) => {
+        get().removeTracks(playlistId, [trackId]);
+      },
+
+      removeTracks: (playlistId, trackIds) => {
+        const removedIds = new Set(trackIds);
+        if (removedIds.size === 0) return;
         set((state) => ({
           playlists: state.playlists.map((playlist) =>
             playlist.id === playlistId
               ? {
                   ...playlist,
-                  tracks: playlist.tracks.filter((track) => track.id !== trackId),
+                  tracks: playlist.tracks.filter((track) => !removedIds.has(track.id)),
                   updatedAt: Date.now(),
                 }
               : playlist,
           ),
+        }));
+      },
+
+      restoreTracks: (playlistId, placements) => {
+        if (placements.length === 0) return;
+        set((state) => ({
+          playlists: state.playlists.map((playlist) => {
+            if (playlist.id !== playlistId) return playlist;
+            const existing = new Set(playlist.tracks.map((track) => track.id));
+            const tracks = [...playlist.tracks];
+            [...placements]
+              .sort((left, right) => left.index - right.index)
+              .forEach(({ track, index }) => {
+                if (existing.has(track.id)) return;
+                const insertAt = Math.max(0, Math.min(index, tracks.length));
+                tracks.splice(insertAt, 0, track);
+                existing.add(track.id);
+              });
+            return { ...playlist, tracks, updatedAt: Date.now() };
+          }),
         }));
       },
 
@@ -393,7 +426,7 @@ export const usePlaylistStore = create<PlaylistStore>()(
                   ? {
                       ...playlist,
                       coverUrl: null,
-                      tracks: [...playlist.tracks, nextTrack],
+                      tracks: [nextTrack, ...playlist.tracks],
                       updatedAt: Date.now(),
                     }
                   : playlist,

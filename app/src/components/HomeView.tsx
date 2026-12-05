@@ -1,4 +1,10 @@
-import { useMemo, type CSSProperties } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   historyTrackToPlayerTrack,
   selectUniqueHistory,
@@ -62,6 +68,10 @@ export function HomeView({
   const currentCover = currentTrack?.sourceCoverUrl || currentTrack?.coverUrl;
   const cardCover = useCoverImage(currentCover, "card");
   const coverAccent = useCoverAccent(cardCover.src);
+  const [titleOverflowing, setTitleOverflowing] = useState(false);
+  const titleViewportRef = useRef<HTMLHeadingElement>(null);
+  const titleTrackRef = useRef<HTMLSpanElement>(null);
+  const heroTitle = currentTrack?.title ?? "让播放器开始工作";
   const recentHistory = useMemo(
     () => selectUniqueHistory(historyEntries, 4),
     [historyEntries],
@@ -104,6 +114,27 @@ export function HomeView({
     onNotify(`正在播放《${target.track.title}》`);
   };
 
+  useLayoutEffect(() => {
+    const viewport = titleViewportRef.current;
+    const firstCopy = titleTrackRef.current?.firstElementChild as HTMLElement | null;
+    if (!viewport || !firstCopy) {
+      setTitleOverflowing(false);
+      return;
+    }
+
+    const measure = () => {
+      setTitleOverflowing(firstCopy.scrollWidth > viewport.clientWidth + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [heroTitle]);
+
   return (
     <div className="view is-active home-view" data-panel="home">
       <header className="view-head">
@@ -138,7 +169,17 @@ export function HomeView({
                 <span className="quality-pill">{currentTrack.qualityLabel}</span>
               ) : null}
             </div>
-            <h2 id="continue-title">{currentTrack?.title ?? "让播放器开始工作"}</h2>
+            <h2 id="continue-title" ref={titleViewportRef}>
+              <span
+                ref={titleTrackRef}
+                className={`continue-title-track${
+                  titleOverflowing ? " is-scrolling" : ""
+                }`}
+              >
+                <span>{heroTitle}</span>
+                {titleOverflowing ? <span aria-hidden="true">{heroTitle}</span> : null}
+              </span>
+            </h2>
             <p className="track-meta">{trackMeta}</p>
             <div
               className="hero-progress"

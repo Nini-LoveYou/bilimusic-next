@@ -68,8 +68,7 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
       >
         <header className="queue-drawer-head">
           <div>
-            <span>当前播放队列</span>
-            <h2 id="queue-drawer-title">播放队列</h2>
+            <h2 id="queue-drawer-title">当前播放队列</h2>
             <p>
               {queue.length > 0
                 ? `${queue.length} 首音乐 · 当前第 ${currentIndex + 1} 首`
@@ -165,13 +164,6 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
             })}
           </ol>
         )}
-
-        <footer className="queue-drawer-foot">
-          <span>{queue.length > 0 ? "点击歌曲切换播放" : "添加音乐后会显示在这里"}</span>
-          <button type="button" onClick={onClose}>
-            收起队列
-          </button>
-        </footer>
       </aside>
     </div>
   );

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
@@ -79,7 +79,9 @@ interface PlaybackContext {
 
 type SearchMode = "music" | "all";
 
-const suggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
+const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
+const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
+const suggestionCount = 4;
 const QUALITY_STORAGE_KEY = "music-quality";
 const qualityChoices = [
   { id: 0, label: "自动 · 最高 AAC", shortLabel: "自动" },
@@ -96,6 +98,40 @@ function getInitialQuality() {
   } catch {
     return 0;
   }
+}
+
+function getInitialRecentSearches() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(recentSearchesStorageKey) ?? "[]",
+    ) as unknown;
+    if (!Array.isArray(saved)) return [];
+    const seen = new Set<string>();
+    return saved
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter((item) => {
+        const key = item.toLocaleLowerCase();
+        if (!item || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, suggestionCount);
+  } catch {
+    return [];
+  }
+}
+
+function mergeSuggestions(recentSearches: string[]) {
+  const seen = new Set<string>();
+  return [...recentSearches, ...fallbackSuggestions]
+    .filter((item) => {
+      const key = item.toLocaleLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, suggestionCount);
 }
 
 function formatDuration(seconds: number) {
@@ -175,6 +211,9 @@ export function BilibiliView({
   const [isLoadingVideo, setIsLoadingVideo] = useState(false);
   const [playingCid, setPlayingCid] = useState<number | null>(null);
   const [preferredQualityId, setPreferredQualityId] = useState(getInitialQuality);
+  const [recentSearches, setRecentSearches] = useState<string[]>(
+    getInitialRecentSearches,
+  );
   const [lastPlayed, setLastPlayed] = useState<{ video: VideoDetail; part: VideoPart } | null>(
     null,
   );
@@ -189,6 +228,24 @@ export function BilibiliView({
     currentTrack?.id === `bilibili:${currentPlayback.bvid}:${currentPlayback.cid}`
       ? currentPlayback
       : null;
+  const suggestions = useMemo(
+    () => mergeSuggestions(recentSearches),
+    [recentSearches],
+  );
+
+  function rememberSearch(query: string) {
+    setRecentSearches((current) => {
+      const normalized = query.toLocaleLowerCase();
+      const next = [
+        query,
+        ...current.filter((item) => item.toLocaleLowerCase() !== normalized),
+      ].slice(0, suggestionCount);
+      try {
+        localStorage.setItem(recentSearchesStorageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
 
   async function runSearch(value: string, mode: SearchMode = searchMode) {
     const query = value.trim();
@@ -198,6 +255,7 @@ export function BilibiliView({
     }
 
     const sequence = ++searchSequence.current;
+    rememberSearch(query);
     detailSequence.current += 1;
     setKeyword(query);
     setSearchMode(mode);
@@ -617,7 +675,10 @@ export function BilibiliView({
             </div>
             <h3>想听什么，直接搜</h3>
             <p>输入歌名、歌手或 UP 主。找不到时试试加上「完整版」「纯享」「无损」。</p>
-            <div className="bili-suggestions">
+            <div
+              className="bili-suggestions"
+              aria-label={recentSearches.length > 0 ? "最近搜索" : "搜索建议"}
+            >
               {suggestions.map((item) => (
                 <button
                   type="button"
