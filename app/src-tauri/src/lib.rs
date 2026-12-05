@@ -61,6 +61,8 @@ pub fn run() {
             bilibili::get_bilibili_parts,
             bilibili::get_bilibili_playback,
             bilibili::download_bilibili_audio,
+            bilibili::get_cached_bilibili_favorite_folders,
+            bilibili::get_cached_bilibili_favorite_items,
             bilibili::get_bilibili_favorite_folders,
             bilibili::get_bilibili_favorite_items,
             bilibili::add_bilibili_favorite,

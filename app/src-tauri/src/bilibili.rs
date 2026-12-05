@@ -15,9 +15,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tokio::{io::AsyncWriteExt, sync::OnceCell};
+use tokio::{
+    io::AsyncWriteExt,
+    sync::{Mutex, OnceCell},
+};
 
 const API_BASE: &str = "https://api.bilibili.com";
 const WEB_BASE: &str = "https://www.bilibili.com/";
@@ -27,11 +30,13 @@ const FAVORITE_PAGE_SIZE: u32 = 20;
 const FOLDER_STATS_CONCURRENCY: usize = 4;
 const MUSIC_CANDIDATE_TARGET: usize = 12;
 const LAST_FALLBACK_PAGE: u32 = 2;
+const FAVORITE_CACHE_VERSION: u32 = 1;
 
 pub struct BilibiliClient {
     client: Client,
     jar: Arc<Jar>,
     cookie_file: PathBuf,
+    favorites_cache: Mutex<FavoriteCacheStore>,
     guest_ready: OnceCell<()>,
 }
 
@@ -46,10 +51,12 @@ impl BilibiliClient {
             .timeout(Duration::from_secs(20))
             .build()
             .map_err(|error| format!("无法初始化 B站网络客户端：{error}"))?;
+        let favorites_cache_file = cookie_file.with_file_name("bilibili-favorites-cache.json");
         Ok(Self {
             client,
             jar,
             cookie_file,
+            favorites_cache: Mutex::new(FavoriteCacheStore::load(favorites_cache_file)),
             guest_ready: OnceCell::new(),
         })
     }
@@ -469,6 +476,57 @@ impl BilibiliClient {
         select_audio(&play, requested_quality).ok_or_else(|| "这个视频没有可用的音频流。".into())
     }
 
+    async fn cached_favorite_folders(&self, mid: u64) -> Option<BiliFavoriteFoldersCache> {
+        if mid == 0 {
+            return None;
+        }
+        self.favorites_cache.lock().await.folders(mid)
+    }
+
+    async fn cached_favorite_page(
+        &self,
+        media_id: i64,
+        page: u32,
+        page_size: u32,
+        order: &str,
+    ) -> Option<BiliFavoritePageCache> {
+        if media_id <= 0 {
+            return None;
+        }
+        self.favorites_cache
+            .lock()
+            .await
+            .page(media_id, page, page_size, order)
+    }
+
+    async fn store_favorite_folders(&self, mid: u64, folders: &[BiliFavoriteFolder]) {
+        if mid == 0 {
+            return;
+        }
+        let mut cache = self.favorites_cache.lock().await;
+        cache.store_folders(mid, folders, unix_millis());
+        cache.persist();
+    }
+
+    async fn store_favorite_page(&self, page: &BiliFavoritePage, order: &str) {
+        let mut cache = self.favorites_cache.lock().await;
+        cache.store_page(page, order, unix_millis());
+        cache.persist();
+    }
+
+    async fn invalidate_favorite_folder_lists(&self) {
+        let mut cache = self.favorites_cache.lock().await;
+        cache.invalidate_folder_lists();
+        cache.persist();
+    }
+
+    async fn invalidate_favorite_media(&self, media_id: i64) {
+        let mut cache = self.favorites_cache.lock().await;
+        cache.invalidate_folder_lists();
+        cache.invalidate_pages(media_id);
+        cache.persist();
+    }
+
     async fn favorite_folders(&self) -> Result<Vec<BiliFavoriteFolder>, String> {
         let account = self.account().await?;
         if !account.is_logged_in {
@@ -522,6 +580,7 @@ impl BilibiliClient {
             }
             index = end;
         }
+        self.store_favorite_folders(account.mid, &folders).await;
         Ok(folders)
     }
 
@@ -591,7 +650,7 @@ impl BilibiliClient {
             })
             .collect();
 
-        Ok(BiliFavoritePage {
+        let result = BiliFavoritePage {
             folder_id: info.id,
             folder_title: clean_html(&info.title),
             media_count: info.media_count,
@@ -600,7 +659,9 @@ impl BilibiliClient {
             page_size,
             has_more: data.has_more,
             items,
-        })
+        };
+        self.store_favorite_page(&result, order).await;
+        Ok(result)
     }
 
     async fn add_favorite(&self, bvid: &str, media_id: i64) -> Result<(), String> {
@@ -624,7 +685,9 @@ impl BilibiliClient {
             ("csrf", csrf),
             ("platform", "web".into()),
         ];
-        self.post_form(url, &form).await
+        self.post_form(url, &form).await?;
+        self.invalidate_favorite_media(media_id).await;
+        Ok(())
     }
 
     async fn create_favorite_folder(
@@ -661,6 +724,7 @@ impl BilibiliClient {
         if created.id <= 0 {
             return Err("B站没有返回新收藏夹编号。".into());
         }
+        self.invalidate_favorite_folder_lists().await;
         Ok(BiliFavoriteFolder {
             id: created.id,
             title: clean_html(title),
@@ -685,7 +749,9 @@ impl BilibiliClient {
             ("csrf", csrf),
             ("platform", "web".into()),
         ];
-        self.post_form(url, &form).await
+        self.post_form(url, &form).await?;
+        self.invalidate_favorite_media(media_id).await;
+        Ok(())
     }
 
     async fn remove_favorite_items(&self, media_id: i64, aids: &[i64]) -> Result<(), String> {
@@ -716,7 +782,9 @@ impl BilibiliClient {
             ("csrf", csrf),
             ("platform", "web".into()),
         ];
-        self.post_form(url, &form).await
+        self.post_form(url, &form).await?;
+        self.invalidate_favorite_media(media_id).await;
+        Ok(())
     }
 }
 
@@ -826,7 +894,7 @@ pub struct BiliAccount {
     pub is_senior_member: u8,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BiliFavoriteFolder {
     pub id: i64,
@@ -837,7 +905,7 @@ pub struct BiliFavoriteFolder {
     pub play_count: u64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BiliFavoriteMedia {
     pub aid: i64,
@@ -852,7 +920,7 @@ pub struct BiliFavoriteMedia {
     pub description: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BiliFavoritePage {
     pub folder_id: i64,
@@ -863,6 +931,20 @@ pub struct BiliFavoritePage {
     pub page_size: u32,
     pub has_more: bool,
     pub items: Vec<BiliFavoriteMedia>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiliFavoriteFoldersCache {
+    pub folders: Vec<BiliFavoriteFolder>,
+    pub cached_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiliFavoritePageCache {
+    pub page: BiliFavoritePage,
+    pub cached_at: u64,
 }
 
 impl BiliAccount {
@@ -1438,20 +1520,52 @@ fn audio_download_extension(mime_type: &str) -> &'static str {
 }
 
 #[tauri::command]
+pub async fn get_cached_bilibili_favorite_folders(
+    client: tauri::State<'_, BilibiliClient>,
+    media: tauri::State<'_, LocalMedia>,
+    mid: u64,
+) -> Result<Option<BiliFavoriteFoldersCache>, String> {
+    let Some(mut cached) = client.cached_favorite_folders(mid).await else {
+        return Ok(None);
+    };
+    for folder in &mut cached.folders {
+        register_favorite_folder_cover(media.inner(), folder);
+    }
+    Ok(Some(cached))
+}
+
+#[tauri::command]
+pub async fn get_cached_bilibili_favorite_items(
+    client: tauri::State<'_, BilibiliClient>,
+    media: tauri::State<'_, LocalMedia>,
+    media_id: i64,
+    page: Option<u32>,
+    page_size: Option<u32>,
+    order: Option<String>,
+) -> Result<Option<BiliFavoritePageCache>, String> {
+    let page = page.unwrap_or(1);
+    let page_size = page_size.unwrap_or(FAVORITE_PAGE_SIZE);
+    let order = order.as_deref().unwrap_or("mtime");
+    let Some(mut cached) = client
+        .cached_favorite_page(media_id, page, page_size, order)
+        .await
+    else {
+        return Ok(None);
+    };
+    for item in &mut cached.page.items {
+        register_favorite_media_cover(media.inner(), item);
+    }
+    Ok(Some(cached))
+}
+
+#[tauri::command]
 pub async fn get_bilibili_favorite_folders(
     client: tauri::State<'_, BilibiliClient>,
     media: tauri::State<'_, LocalMedia>,
 ) -> Result<Vec<BiliFavoriteFolder>, String> {
     let mut folders = client.favorite_folders().await?;
     for folder in &mut folders {
-        if folder.cover_url.is_empty() {
-            continue;
-        }
-        if let Ok(cover_url) =
-            media.register_remote(vec![folder.cover_url.clone()], "image/jpeg".into())
-        {
-            folder.cover_url = cover_url;
-        }
+        register_favorite_folder_cover(media.inner(), folder);
     }
     Ok(folders)
 }
@@ -1474,16 +1588,37 @@ pub async fn get_bilibili_favorite_items(
         )
         .await?;
     for item in &mut result.items {
-        if item.cover_url.is_empty() {
-            continue;
-        }
-        if let Ok(cover_url) =
-            media.register_remote(vec![item.cover_url.clone()], "image/jpeg".into())
-        {
-            item.cover_url = cover_url;
-        }
+        register_favorite_media_cover(media.inner(), item);
     }
     Ok(result)
+}
+
+fn register_favorite_folder_cover(media: &LocalMedia, folder: &mut BiliFavoriteFolder) {
+    let source = if folder.source_cover_url.starts_with("https://") {
+        folder.source_cover_url.clone()
+    } else if folder.cover_url.starts_with("https://") {
+        folder.cover_url.clone()
+    } else {
+        return;
+    };
+    folder.source_cover_url = source.clone();
+    folder.cover_url = media
+        .register_remote(vec![source.clone()], "image/jpeg".into())
+        .unwrap_or(source);
+}
+
+fn register_favorite_media_cover(media: &LocalMedia, item: &mut BiliFavoriteMedia) {
+    let source = if item.source_cover_url.starts_with("https://") {
+        item.source_cover_url.clone()
+    } else if item.cover_url.starts_with("https://") {
+        item.cover_url.clone()
+    } else {
+        return;
+    };
+    item.source_cover_url = source.clone();
+    item.cover_url = media
+        .register_remote(vec![source.clone()], "image/jpeg".into())
+        .unwrap_or(source);
 }
 
 #[tauri::command]
@@ -1591,6 +1726,129 @@ struct VipLabel {
 struct StoredCookie {
     name: String,
     value: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct FavoriteCacheFile {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    folders: BTreeMap<String, BiliFavoriteFoldersCache>,
+    #[serde(default)]
+    pages: BTreeMap<String, BiliFavoritePageCache>,
+}
+
+impl Default for FavoriteCacheFile {
+    fn default() -> Self {
+        Self {
+            version: FAVORITE_CACHE_VERSION,
+            folders: BTreeMap::new(),
+            pages: BTreeMap::new(),
+        }
+    }
+}
+
+struct FavoriteCacheStore {
+    path: PathBuf,
+    data: FavoriteCacheFile,
+}
+
+impl FavoriteCacheStore {
+    fn load(path: PathBuf) -> Self {
+        let data = fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<FavoriteCacheFile>(&bytes).ok())
+            .filter(|data| data.version == FAVORITE_CACHE_VERSION)
+            .unwrap_or_default();
+        Self { path, data }
+    }
+
+    fn folders(&self, mid: u64) -> Option<BiliFavoriteFoldersCache> {
+        self.data.folders.get(&mid.to_string()).cloned()
+    }
+
+    fn store_folders(&mut self, mid: u64, folders: &[BiliFavoriteFolder], cached_at: u64) {
+        self.data.folders.insert(
+            mid.to_string(),
+            BiliFavoriteFoldersCache {
+                folders: folders.to_vec(),
+                cached_at,
+            },
+        );
+    }
+
+    fn page(
+        &self,
+        media_id: i64,
+        page: u32,
+        page_size: u32,
+        order: &str,
+    ) -> Option<BiliFavoritePageCache> {
+        self.data
+            .pages
+            .get(&favorite_page_cache_key(media_id, page, page_size, order))
+            .cloned()
+    }
+
+    fn store_page(&mut self, page: &BiliFavoritePage, order: &str, cached_at: u64) {
+        self.data.pages.insert(
+            favorite_page_cache_key(page.folder_id, page.page, page.page_size, order),
+            BiliFavoritePageCache {
+                page: page.clone(),
+                cached_at,
+            },
+        );
+    }
+
+    fn invalidate_folder_lists(&mut self) {
+        self.data.folders.clear();
+    }
+
+    fn invalidate_pages(&mut self, media_id: i64) {
+        let prefix = format!("{media_id}:");
+        self.data.pages.retain(|key, _| !key.starts_with(&prefix));
+    }
+
+    fn persist(&self) {
+        if let Err(error) = self.write() {
+            eprintln!("B站收藏夹缓存写入失败：{error}");
+        }
+    }
+
+    fn write(&self) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(&self.data)
+            .map_err(|error| format!("无法序列化收藏夹缓存：{error}"))?;
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("无法创建收藏夹缓存目录：{error}"))?;
+        }
+        let temporary = self
+            .path
+            .with_extension(format!("tmp-{}", uuid::Uuid::new_v4().simple()));
+        fs::write(&temporary, bytes).map_err(|error| format!("无法写入收藏夹缓存：{error}"))?;
+        if let Err(error) = fs::rename(&temporary, &self.path) {
+            let _ = fs::remove_file(&self.path);
+            fs::rename(&temporary, &self.path)
+                .map_err(|retry| format!("无法更新收藏夹缓存：{error}；{retry}"))?;
+        }
+        Ok(())
+    }
+}
+
+fn favorite_page_cache_key(media_id: i64, page: u32, page_size: u32, order: &str) -> String {
+    format!(
+        "{media_id}:{}:{}:{}",
+        page.max(1),
+        page_size.clamp(1, FAVORITE_PAGE_SIZE),
+        favorite_order(order)
+    )
+}
+
+fn unix_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Deserialize)]
@@ -2284,12 +2542,12 @@ fn api_error_message(code: i64, message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        BiliSearchItem, BilibiliClient, FAVORITE_PAGE_SIZE, FavoriteFolderInfo,
-        FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo,
-        audio_download_extension, audio_options, clean_html, download_audio_url,
-        download_cover_url, favorite_order, is_editorial_title, is_music_search_result,
-        normalize_search_text, parse_duration, quality_label, query_terms, rerank_music_results,
-        select_audio, valid_bvid,
+        BiliFavoriteFolder, BiliFavoriteMedia, BiliFavoritePage, BiliSearchItem, BilibiliClient,
+        FAVORITE_PAGE_SIZE, FavoriteCacheStore, FavoriteFolderInfo, FavoriteFolderListData,
+        FavoriteResourceData, PlayData, SearchVideo, audio_download_extension, audio_options,
+        clean_html, download_audio_url, download_cover_url, favorite_order, is_editorial_title,
+        is_music_search_result, normalize_search_text, parse_duration, quality_label, query_terms,
+        rerank_music_results, select_audio, valid_bvid,
     };
     use reqwest::{Url, cookie::CookieStore};
     use std::{fs, path::PathBuf};
@@ -2310,6 +2568,71 @@ mod tests {
             "bilimusic-next-test-covers-{}",
             uuid::Uuid::new_v4()
         ))
+    }
+
+    #[test]
+    fn caches_favorite_folders_and_pages_per_account_and_media() {
+        let path = std::env::temp_dir().join(format!(
+            "bilimusic-next-favorites-cache-{}.json",
+            uuid::Uuid::new_v4()
+        ));
+        let folder = BiliFavoriteFolder {
+            id: 123,
+            title: "夜间播放".into(),
+            cover_url: "https://i0.hdslb.com/folder.jpg".into(),
+            source_cover_url: "https://i0.hdslb.com/folder.jpg".into(),
+            media_count: 1,
+            play_count: 16,
+        };
+        let page = BiliFavoritePage {
+            folder_id: 123,
+            folder_title: "夜间播放".into(),
+            media_count: 1,
+            play_count: 16,
+            page: 1,
+            page_size: FAVORITE_PAGE_SIZE,
+            has_more: false,
+            items: vec![BiliFavoriteMedia {
+                aid: 456,
+                bvid: "BV1q4FTeBEMj".into(),
+                title: "测试歌曲".into(),
+                artist: "测试 UP".into(),
+                cover_url: "https://i0.hdslb.com/video.jpg".into(),
+                source_cover_url: "https://i0.hdslb.com/video.jpg".into(),
+                duration_seconds: 180,
+                part_count: 1,
+                first_cid: Some(789),
+                description: String::new(),
+            }],
+        };
+
+        let mut cache = FavoriteCacheStore::load(path.clone());
+        cache.store_folders(42, &[folder], 1_000);
+        cache.store_page(&page, "mtime", 2_000);
+        cache.write().unwrap();
+
+        let mut restored = FavoriteCacheStore::load(path.clone());
+        let folders = restored.folders(42).expect("cached folders");
+        assert_eq!(folders.cached_at, 1_000);
+        assert_eq!(folders.folders[0].title, "夜间播放");
+        let cached_page = restored
+            .page(123, 1, FAVORITE_PAGE_SIZE, "mtime")
+            .expect("cached page");
+        assert_eq!(cached_page.cached_at, 2_000);
+        assert_eq!(cached_page.page.items[0].bvid, "BV1q4FTeBEMj");
+
+        let other_page = BiliFavoritePage {
+            folder_id: 1234,
+            ..page
+        };
+        restored.store_page(&other_page, "view", 3_000);
+        restored.invalidate_pages(123);
+        assert!(restored.page(123, 1, FAVORITE_PAGE_SIZE, "mtime").is_none());
+        assert!(restored.page(1234, 1, FAVORITE_PAGE_SIZE, "view").is_some());
+
+        restored.invalidate_folder_lists();
+        assert!(restored.folders(42).is_none());
+        let _ = fs::remove_file(path);
     }
 
     fn search_item(title: &str, artist: &str) -> BiliSearchItem {
@@ -2808,6 +3131,7 @@ mod tests {
                 .expect("set BILIMUSIC_SESSION_FILE to the saved account session"),
         );
         let cookie_file = test_cookie_path();
+        let cache_file = cookie_file.with_file_name("bilibili-favorites-cache.json");
         fs::copy(&source, &cookie_file).expect("copy account session");
         let client = BilibiliClient::new(cookie_file.clone()).unwrap();
 
@@ -2834,8 +3158,10 @@ mod tests {
             assert!(!video.parts.is_empty());
             assert!(!video.source_cover_url.is_empty());
         }
+        assert!(cache_file.is_file(), "favorite cache was not written");
 
         let _ = fs::remove_file(cookie_file);
+        let _ = fs::remove_file(cache_file);
     }
 
     #[tokio::test]

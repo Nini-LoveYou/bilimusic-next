@@ -55,6 +55,16 @@ interface FavoritePage {
   items: FavoriteMedia[];
 }
 
+interface FavoriteFoldersCache {
+  folders: FavoriteFolder[];
+  cachedAt: number;
+}
+
+interface FavoritePageCache {
+  page: FavoritePage;
+  cachedAt: number;
+}
+
 interface VideoPart {
   cid: number;
   page: number;
@@ -79,6 +89,7 @@ type FavoriteOrder = "mtime" | "view" | "pubtime";
 
 const PAGE_SIZE = 20;
 const MAX_IMPORT_ITEMS = 600;
+const FAVORITE_CACHE_TTL_MS = 5 * 60 * 1000;
 const FAVORITE_ORDER_LABELS: Record<FavoriteOrder, string> = {
   mtime: "最近收藏",
   view: "最多播放",
@@ -227,21 +238,41 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     [loadVideo],
   );
 
+  const applyFavoritePage = useCallback((result: FavoritePage, append: boolean) => {
+    setMediaCount(result.mediaCount);
+    setFolders((current) =>
+      current.map((folder) =>
+        folder.id === result.folderId
+          ? {
+              ...folder,
+              mediaCount: result.mediaCount,
+              playCount: result.playCount,
+            }
+          : folder,
+      ),
+    );
+    setPage(result.page);
+    setHasMore(result.hasMore);
+    setItems((current) => {
+      if (!append) return result.items;
+      const seen = new Set(current.map((item) => item.bvid));
+      return [...current, ...result.items.filter((item) => !seen.has(item.bvid))];
+    });
+  }, []);
+
   const loadFolderPage = useCallback(
     async (
       folderId: number,
       nextPage: number,
       append: boolean,
       nextOrder: FavoriteOrder = order,
+      silent = false,
     ) => {
       const sequence = ++itemSequence.current;
       if (append) {
         setIsLoadingMore(true);
       } else {
         setIsLoadingItems(true);
-        setItems([]);
-        setPage(1);
-        setHasMore(false);
         setSelectedMedia(null);
         setSelectedVideo(null);
       }
@@ -254,30 +285,12 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           order: nextOrder,
         });
         if (sequence !== itemSequence.current) return;
-        setMediaCount(result.mediaCount);
-        setFolders((current) =>
-          current.map((folder) =>
-            folder.id === result.folderId
-              ? {
-                  ...folder,
-                  mediaCount: result.mediaCount,
-                  playCount: result.playCount,
-                }
-              : folder,
-          ),
-        );
-        setPage(result.page);
-        setHasMore(result.hasMore);
-        setItems((current) => {
-          if (!append) return result.items;
-          const seen = new Set(current.map((item) => item.bvid));
-          return [...current, ...result.items.filter((item) => !seen.has(item.bvid))];
-        });
+        applyFavoritePage(result, append);
       } catch (loadError) {
         if (sequence !== itemSequence.current) return;
         const message = errorMessage(loadError, "读取收藏夹内容失败。");
         setError(message);
-        onNotify(message);
+        if (!silent) onNotify(message);
       } finally {
         if (sequence === itemSequence.current) {
           setIsLoadingItems(false);
@@ -285,10 +298,10 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         }
       }
     },
-    [onNotify, order],
+    [applyFavoritePage, onNotify, order],
   );
 
-  const loadFolders = useCallback(async () => {
+  const loadFolders = useCallback(async (silent = false) => {
     const sequence = ++folderSequence.current;
     setIsLoadingFolders(true);
     setError("");
@@ -300,7 +313,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       if (sequence !== folderSequence.current) return;
       const message = errorMessage(loadError, "读取 B站收藏夹失败。");
       setError(message);
-      onNotify(message);
+      if (!silent) onNotify(message);
     } finally {
       if (sequence === folderSequence.current) setIsLoadingFolders(false);
     }
@@ -428,33 +441,96 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   };
 
   useEffect(() => {
-    if (!account?.isLoggedIn) {
-      folderSequence.current += 1;
-      itemSequence.current += 1;
-      detailSequence.current += 1;
-      setFolders([]);
-      setSelectedFolderId(null);
-      setItems([]);
-      setSelectedMedia(null);
-      setSelectedVideo(null);
-      setManagingTracks(false);
-      setCreateFolderOpen(false);
-      setRemoveTarget(null);
-      setDeleteFolderOpen(false);
-      setAddVideoOpen(false);
-      setError("");
-      return;
-    }
-    void loadFolders();
-  }, [account?.isLoggedIn, account?.mid, loadFolders]);
-
-  const openFolder = (folderId: number) => {
+    const mid = account?.mid;
+    folderSequence.current += 1;
+    itemSequence.current += 1;
     detailSequence.current += 1;
-    setSelectedFolderId(folderId);
+    setFolders([]);
+    setMediaCount(0);
+    setSelectedFolderId(null);
+    setItems([]);
+    setPage(1);
+    setHasMore(false);
     setSelectedMedia(null);
     setSelectedVideo(null);
     setManagingTracks(false);
-    void loadFolderPage(folderId, 1, false);
+    setCreateFolderOpen(false);
+    setRemoveTarget(null);
+    setDeleteFolderOpen(false);
+    setAddVideoOpen(false);
+    setError("");
+    setIsLoadingFolders(false);
+    setIsLoadingItems(false);
+    setIsLoadingMore(false);
+    if (!account?.isLoggedIn || !mid) return;
+
+    let cancelled = false;
+    void (async () => {
+      let cachedAt = 0;
+      try {
+        const cached = await invoke<FavoriteFoldersCache | null>(
+          "get_cached_bilibili_favorite_folders",
+          { mid },
+        );
+        if (cancelled) return;
+        if (cached) {
+          setFolders(cached.folders);
+          setError("");
+          cachedAt = cached.cachedAt;
+        }
+      } catch {
+        if (cancelled) return;
+      }
+      if (cancelled) return;
+      if (!cachedAt || Date.now() - cachedAt >= FAVORITE_CACHE_TTL_MS) {
+        void loadFolders(cachedAt > 0);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [account?.isLoggedIn, account?.mid, loadFolders]);
+
+  const openFolder = (folderId: number) => {
+    const sequence = ++itemSequence.current;
+    detailSequence.current += 1;
+    setSelectedFolderId(folderId);
+    setMediaCount(0);
+    setItems([]);
+    setPage(1);
+    setHasMore(false);
+    setSelectedMedia(null);
+    setSelectedVideo(null);
+    setManagingTracks(false);
+    setError("");
+    setIsLoadingItems(false);
+    setIsLoadingMore(false);
+    void (async () => {
+      let cachedAt = 0;
+      try {
+        const cached = await invoke<FavoritePageCache | null>(
+          "get_cached_bilibili_favorite_items",
+          {
+            mediaId: folderId,
+            page: 1,
+            pageSize: PAGE_SIZE,
+            order,
+          },
+        );
+        if (sequence !== itemSequence.current) return;
+        if (cached) {
+          applyFavoritePage(cached.page, false);
+          cachedAt = cached.cachedAt;
+        }
+      } catch {
+        if (sequence !== itemSequence.current) return;
+      }
+      if (sequence !== itemSequence.current) return;
+      if (!cachedAt || Date.now() - cachedAt >= FAVORITE_CACHE_TTL_MS) {
+        void loadFolderPage(folderId, 1, false, order, cachedAt > 0);
+      }
+    })();
   };
 
   const closeFolder = () => {
@@ -1000,7 +1076,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </section>
       ) : null}
 
-      {isLoadingItems ? (
+      {isLoadingItems && items.length === 0 ? (
         <div className="fav-list">
           {Array.from({ length: 5 }, (_, index) => (
             <div className="fav-item fav-item-skeleton" key={index}>
