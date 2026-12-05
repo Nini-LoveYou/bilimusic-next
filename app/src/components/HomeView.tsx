@@ -68,10 +68,11 @@ export function HomeView({
   const currentCover = currentTrack?.sourceCoverUrl || currentTrack?.coverUrl;
   const cardCover = useCoverImage(currentCover, "card");
   const coverAccent = useCoverAccent(cardCover.src);
-  const [titleOverflowing, setTitleOverflowing] = useState(false);
+  const [titleScrollDistance, setTitleScrollDistance] = useState(0);
   const titleViewportRef = useRef<HTMLHeadingElement>(null);
   const titleTrackRef = useRef<HTMLSpanElement>(null);
   const heroTitle = currentTrack?.title ?? "让播放器开始工作";
+  const titleOverflowing = titleScrollDistance > 0;
   const recentHistory = useMemo(
     () => selectUniqueHistory(historyEntries, 4),
     [historyEntries],
@@ -116,14 +117,15 @@ export function HomeView({
 
   useLayoutEffect(() => {
     const viewport = titleViewportRef.current;
-    const firstCopy = titleTrackRef.current?.firstElementChild as HTMLElement | null;
-    if (!viewport || !firstCopy) {
-      setTitleOverflowing(false);
+    const titleContent = titleTrackRef.current?.firstElementChild as HTMLElement | null;
+    if (!viewport || !titleContent) {
+      setTitleScrollDistance(0);
       return;
     }
 
     const measure = () => {
-      setTitleOverflowing(firstCopy.scrollWidth > viewport.clientWidth + 1);
+      const overflow = titleContent.scrollWidth - viewport.clientWidth;
+      setTitleScrollDistance(overflow > 1 ? overflow : 0);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -169,15 +171,19 @@ export function HomeView({
                 <span className="quality-pill">{currentTrack.qualityLabel}</span>
               ) : null}
             </div>
-            <h2 id="continue-title" ref={titleViewportRef}>
+            <h2
+              id="continue-title"
+              ref={titleViewportRef}
+              style={{ "--continue-title-shift": `${-titleScrollDistance}px` } as CSSProperties}
+            >
               <span
                 ref={titleTrackRef}
+                key={heroTitle}
                 className={`continue-title-track${
                   titleOverflowing ? " is-scrolling" : ""
                 }`}
               >
                 <span>{heroTitle}</span>
-                {titleOverflowing ? <span aria-hidden="true">{heroTitle}</span> : null}
               </span>
             </h2>
             <p className="track-meta">{trackMeta}</p>

@@ -994,12 +994,17 @@
       width: max-content;
       min-width: 100%;
       align-items: baseline;
-      gap: 40px;
       white-space: nowrap;
     }
     .continue-title-track > span { flex: 0 0 auto; }
     .continue-title-track.is-scrolling {
-      animation: playlist-title-scroll 11s linear infinite;
+      animation: continue-title-scroll 11s linear infinite;
+    }
+
+    @keyframes continue-title-scroll {
+      0%, 8% { transform: translateX(0); }
+      72%, 90% { transform: translateX(var(--continue-title-shift, 0px)); }
+      96%, 100% { transform: translateX(0); }
     }
 
     .continue-copy .track-meta {
