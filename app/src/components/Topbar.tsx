@@ -50,7 +50,13 @@ export function Topbar({
           <Icon name="search" />
           <input
             id="global-search"
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder="搜索歌曲、UP 主或专辑"
             onKeyDown={(event) => {
               if (event.key === "Enter") submitSearch(event.currentTarget.value);

@@ -48,6 +48,7 @@ function App() {
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
+  const togglePlayback = usePlayerStore((state) => state.toggle);
   const playerError = usePlayerStore((state) => state.error);
   const clearPlayerError = usePlayerStore((state) => state.clearError);
   const refreshSessionCovers = usePlayerStore((state) => state.refreshSessionCovers);
@@ -105,6 +106,43 @@ function App() {
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, []);
+
+  useEffect(() => {
+    const isTextEntry = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.isContentEditable || target.tagName === "TEXTAREA") return true;
+      if (!(target instanceof HTMLInputElement)) return false;
+      return [
+        "text",
+        "search",
+        "url",
+        "email",
+        "password",
+        "tel",
+        "number",
+      ].includes(target.type);
+    };
+
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (
+        (event.code !== "Space" && event.key !== " ") ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        isTextEntry(event.target)
+      ) {
+        return;
+      }
+      if (usePlayerStore.getState().queue.length === 0) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      void togglePlayback();
+    };
+
+    window.addEventListener("keydown", handleKeydown, true);
+    return () => window.removeEventListener("keydown", handleKeydown, true);
+  }, [togglePlayback]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);

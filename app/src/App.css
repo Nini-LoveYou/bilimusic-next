@@ -83,9 +83,13 @@
     button, input { font: inherit; }
     button { color: inherit; }
     button, [role="button"], input, [role="switch"] { -webkit-tap-highlight-color: transparent; }
-    button:focus-visible, input:focus-visible, [role="switch"]:focus-visible, [role="slider"]:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 3px;
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    [role="switch"]:focus-visible,
+    [role="slider"]:focus-visible {
+      outline: none;
     }
 
     .icon {
@@ -4576,10 +4580,6 @@
     .song-context-group button:focus-visible {
       color: var(--ink);
       background: var(--panel-soft);
-    }
-    .song-context-group button:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: -1px;
     }
     .song-context-group button .icon {
       width: 15px;

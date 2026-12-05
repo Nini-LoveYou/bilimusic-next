@@ -450,12 +450,18 @@ export function BilibiliView({
         </div>
       </header>
 
-      <form className="bili-search-panel" onSubmit={handleSubmit}>
+      <form className="bili-search-panel" autoComplete="off" onSubmit={handleSubmit}>
         <label className="bili-search-field">
           <Icon name="search" />
           <input
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
             value={keyword}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder="搜歌名、歌手、UP 主，例如「夜曲 周杰伦」"
             autoFocus
             onChange={(event) => setKeyword(event.target.value)}
