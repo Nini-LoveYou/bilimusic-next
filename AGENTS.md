@@ -33,6 +33,7 @@
 - 日常开发优先在 `app/` 执行 `npx tauri dev`，前端改动可热更新。
 - 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版会显示控制台窗口，属预期现象。
 - 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
+- 需要保留 debug 同时试用 release 时，release 安装到独立目录并使用 `BiliMusic Next Release.lnk`；不要覆盖默认 debug 安装目录。
 - 代码改动流程：构建/测试 → 替换已安装程序（测试阶段为 debug）→ 重启 → 通知用户验收。
 - 纯文档改动不构建、不重启。
 - 默认不截图、不录屏、不模拟鼠标键盘；只有用户明确要求时才操作电脑。
