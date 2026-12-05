@@ -769,6 +769,16 @@
       font-weight: 700;
     }
 
+    .home-view .view-head > div:first-child {
+      min-width: 0;
+    }
+
+    .home-view .view-head h1 {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
     .view-head p {
       margin: 7px 0 0;
       color: var(--muted);

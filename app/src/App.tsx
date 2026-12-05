@@ -228,6 +228,7 @@ function App() {
               <DownloadsView onNotify={showToast} />
             ) : activeSource === "home" ? (
               <HomeView
+                account={account}
                 liked={liked}
                 runtimeLabel={runtimeLabel}
                 onLikeToggle={toggleLike}

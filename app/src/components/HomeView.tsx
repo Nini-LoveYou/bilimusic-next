@@ -5,14 +5,17 @@ import {
   useHistoryStore,
 } from "../historyStore";
 import { formatRecentPlayedAt } from "../historyTime";
+import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
 import { useCoverAccent } from "../coverAccent";
+import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
+  account: BiliAccount | null;
   liked: boolean;
   runtimeLabel: string;
   onLikeToggle: () => void;
@@ -31,6 +34,7 @@ function formatTime(seconds: number) {
 }
 
 export function HomeView({
+  account,
   liked,
   runtimeLabel,
   onLikeToggle,
@@ -41,6 +45,8 @@ export function HomeView({
   onOpenQueue,
 }: HomeViewProps) {
   const { openSongMenu } = useSongContextMenu();
+  const greeting = useGreeting();
+  const displayName = account?.isLoggedIn ? account.name.trim() : "";
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -99,10 +105,10 @@ export function HomeView({
   };
 
   return (
-    <div className="view is-active" data-panel="home">
+    <div className="view is-active home-view" data-panel="home">
       <header className="view-head">
         <div>
-          <h1>晚上好</h1>
+          <h1>{displayName ? `${greeting}，${displayName}` : greeting}</h1>
           <p>从上次停下的地方继续，或者去 B 站找点新的声音。</p>
         </div>
         <div className="source-status">
