@@ -1,5 +1,5 @@
 import { railItems } from "../data";
-import { isFinishedDownload, useDownloadStore } from "../downloadStore";
+import { isPendingDownload, useDownloadStore } from "../downloadStore";
 import type { RailKey } from "../types";
 import { Icon } from "./Icon";
 
@@ -9,8 +9,8 @@ interface SideRailProps {
 }
 
 export function SideRail({ activeRail, onRailChange }: SideRailProps) {
-  const activeDownloads = useDownloadStore(
-    (state) => state.tasks.filter((task) => !isFinishedDownload(task.stage)).length,
+  const pendingDownloads = useDownloadStore(
+    (state) => state.tasks.filter((task) => isPendingDownload(task.stage)).length,
   );
   const completedDownloads = useDownloadStore((state) => state.completionBadge);
 
@@ -19,12 +19,12 @@ export function SideRail({ activeRail, onRailChange }: SideRailProps) {
       {railItems.map((item) => {
         const isDownloadItem = item.key === "downloads";
         const badge =
-          isDownloadItem && activeDownloads > 0
-            ? String(activeDownloads)
+          isDownloadItem && pendingDownloads > 0
+            ? String(pendingDownloads)
             : isDownloadItem && completedDownloads
               ? "✓"
               : item.badge;
-        const isCompleteBadge = isDownloadItem && activeDownloads === 0 && completedDownloads;
+        const isCompleteBadge = isDownloadItem && pendingDownloads === 0 && completedDownloads;
         return (
           <button
             className={`rail-item${activeRail === item.key ? " is-active" : ""}`}

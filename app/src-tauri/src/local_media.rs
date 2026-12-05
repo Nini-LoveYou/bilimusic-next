@@ -911,6 +911,13 @@ struct CoverArt {
 }
 
 fn is_audio(path: &Path) -> bool {
+    if path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .is_some_and(downloads::is_temporary_download_name)
+    {
+        return false;
+    }
     path.extension()
         .and_then(|value| value.to_str())
         .is_some_and(|extension| {

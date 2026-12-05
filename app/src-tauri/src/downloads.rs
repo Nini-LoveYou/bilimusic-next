@@ -41,6 +41,7 @@ pub struct DownloadProgress {
     pub cover_embedded: Option<bool>,
     pub message: Option<String>,
     pub error: Option<String>,
+    pub temporary_file: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -115,6 +116,11 @@ impl DownloadProgress {
         self.format = Some(format.into());
         self.quality_label = Some(quality_label.into());
         self.cover_embedded = Some(cover_embedded);
+        self
+    }
+
+    pub fn with_temporary_file(mut self, file_name: impl Into<String>) -> Self {
+        self.temporary_file = Some(file_name.into());
         self
     }
 }
@@ -248,6 +254,61 @@ pub fn hidden_download_key(path: &Path) -> String {
 
 pub fn hidden_download_keys(app: &tauri::AppHandle) -> Result<HashSet<String>, String> {
     Ok(read_hidden_downloads_file(app).keys.into_iter().collect())
+}
+
+pub fn is_temporary_download_name(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    name.starts_with(".bilimusic-")
+        || name.ends_with(".source.m4a")
+        || name.ends_with(".source.flac")
+        || name.ends_with(".tmp.flac")
+        || name.ends_with(".tmp.mp3")
+}
+
+fn is_legacy_temporary_download_name(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    !name.starts_with(".bilimusic-")
+        && (name.ends_with(".source.m4a")
+            || name.ends_with(".source.flac")
+            || name.ends_with(".tmp.flac")
+            || name.ends_with(".tmp.mp3"))
+}
+
+pub fn cleanup_legacy_temporary_downloads(app: &tauri::AppHandle) {
+    let Ok(directory) = download_directory(app) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(&directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if path.is_file() && is_legacy_temporary_download_name(file_name) {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn remove_download_temporary(app: tauri::AppHandle, file_name: String) -> Result<(), String> {
+    let file_name = file_name.trim();
+    if file_name.is_empty()
+        || Path::new(file_name)
+            .file_name()
+            .and_then(|value| value.to_str())
+            != Some(file_name)
+        || !is_temporary_download_name(file_name)
+    {
+        return Ok(());
+    }
+    let path = download_directory(&app)?.join(file_name);
+    if path.is_file() {
+        fs::remove_file(&path).map_err(|error| format!("无法清理未完成的下载文件：{error}"))?;
+    }
+    Ok(())
 }
 
 fn add_hidden_download_paths(app: &tauri::AppHandle, paths: &[PathBuf]) -> Result<(), String> {
@@ -1038,7 +1099,7 @@ pub fn clear_downloaded_tracks(
 mod tests {
     use super::{
         DownloadProgress, DownloadStage, clean_bilibili_download_name, hidden_download_key,
-        sanitize_file_stem,
+        is_temporary_download_name, sanitize_file_stem,
     };
     use std::path::Path;
 
@@ -1056,7 +1117,8 @@ mod tests {
     fn serializes_download_progress_for_webview() {
         let progress = DownloadProgress::new("task-1", "测试歌曲", DownloadStage::Downloading)
             .with_download_stats(512, Some(1024), Some(256.0))
-            .with_message("正在下载音频流");
+            .with_message("正在下载音频流")
+            .with_temporary_file(".bilimusic-test.part.m4a");
         let value = serde_json::to_value(progress).unwrap();
 
         assert_eq!(value["id"], "task-1");
@@ -1065,6 +1127,16 @@ mod tests {
         assert_eq!(value["totalBytes"], 1024);
         assert_eq!(value["speedBytesPerSecond"], 256.0);
         assert_eq!(value["percent"], 50.0);
+        assert_eq!(value["temporaryFile"], ".bilimusic-test.part.m4a");
+    }
+
+    #[test]
+    fn identifies_temporary_download_files() {
+        assert!(is_temporary_download_name(".bilimusic-test.source.m4a"));
+        assert!(is_temporary_download_name("Artist-Song.source.flac"));
+        assert!(is_temporary_download_name("Artist-Song.tmp.mp3"));
+        assert!(!is_temporary_download_name("Artist-Song.mp3"));
+        assert!(!is_temporary_download_name("Artist-Song.source.txt"));
     }
 
     #[test]

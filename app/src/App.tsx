@@ -43,7 +43,11 @@ function App() {
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
-  const [downloadPanelOpen, setDownloadPanelOpen] = useState(false);
+  const [downloadPanelOpen, setDownloadPanelOpen] = useState(() =>
+    useDownloadStore
+      .getState()
+      .tasks.some((task) => task.stage === "failed" || task.stage === "interrupted"),
+  );
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);

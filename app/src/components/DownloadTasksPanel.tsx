@@ -3,11 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import {
   DOWNLOAD_PROGRESS_EVENT,
+  isActiveDownload,
   isFinishedDownload,
+  isInterruptedDownload,
   useDownloadStore,
   type DownloadProgressEvent,
   type DownloadTask,
 } from "../downloadStore";
+import { retryDownload } from "../downloadActions";
 import { Icon } from "./Icon";
 
 const STAGE_LABELS: Record<DownloadTask["stage"], string> = {
@@ -16,6 +19,7 @@ const STAGE_LABELS: Record<DownloadTask["stage"], string> = {
   embedding: "封面嵌入中",
   completed: "已完成",
   failed: "失败",
+  interrupted: "已中断",
 };
 
 function formatBytes(bytes: number | null) {
@@ -34,6 +38,17 @@ function formatSpeed(bytesPerSecond: number | null) {
 
 function taskDetail(task: DownloadTask) {
   if (task.stage === "failed") return task.error || task.message || "下载失败";
+  if (isInterruptedDownload(task.stage)) {
+    const progress =
+      task.downloadedBytes > 0
+        ? task.totalBytes
+          ? `${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}`
+          : `已下载 ${formatBytes(task.downloadedBytes)}`
+        : "";
+    return [task.message || "上次下载已中断，可继续下载", progress]
+      .filter(Boolean)
+      .join(" · ");
+  }
   if (task.stage === "completed") {
     const parts = [task.message || "已保存到下载目录"];
     if (task.fileName) parts.push(task.fileName);
@@ -98,7 +113,10 @@ export function DownloadTasksPanel({
 
   if (!open || tasks.length === 0) return null;
 
-  const activeCount = tasks.filter((task) => !isFinishedDownload(task.stage)).length;
+  const activeCount = tasks.filter((task) => isActiveDownload(task.stage)).length;
+  const interruptedCount = tasks.filter((task) =>
+    isInterruptedDownload(task.stage),
+  ).length;
   const failedCount = tasks.filter((task) => task.stage === "failed").length;
   const finishedCount = tasks.length - activeCount;
   const heading = allCompleted
@@ -109,10 +127,12 @@ export function DownloadTasksPanel({
   const meta = allCompleted
     ? `${tasks.length} 首音乐已保存`
     : activeCount > 0
-      ? `${activeCount} 个进行中`
-      : failedCount > 0
-        ? `${failedCount} 个任务失败`
-        : "任务已结束";
+      ? `${activeCount} 个进行中${interruptedCount > 0 ? ` · ${interruptedCount} 个可继续` : ""}`
+      : interruptedCount > 0
+        ? `${interruptedCount} 个可继续`
+        : failedCount > 0
+          ? `${failedCount} 个任务失败`
+          : "任务已结束";
 
   return (
     <section
@@ -131,7 +151,7 @@ export function DownloadTasksPanel({
             className="download-task-clear"
             type="button"
             onClick={clearFinished}
-            title="清除已完成和失败的任务"
+            title="清除已完成、失败和中断的任务"
           >
             清除
           </button>
@@ -141,7 +161,10 @@ export function DownloadTasksPanel({
       <div className="download-task-list">
         {tasks.map((task) => {
           const isProcessing = task.stage === "transcoding" || task.stage === "embedding";
-          const finished = isFinishedDownload(task.stage);
+          const finished = isFinishedDownload(task.stage) || isInterruptedDownload(task.stage);
+          const canRetry =
+            Boolean(task.request) &&
+            (task.stage === "failed" || task.stage === "interrupted");
           const percent = taskPercent(task);
           const indeterminate = !finished && (isProcessing || percent === null);
           return (
@@ -164,6 +187,17 @@ export function DownloadTasksPanel({
                   <b>{Math.round(percent)}%</b>
                 ) : null}
               </div>
+              {canRetry ? (
+                <div className="download-task-row-actions">
+                  <button
+                    className="download-task-retry"
+                    type="button"
+                    onClick={() => void retryDownload(task.id)}
+                  >
+                    {task.stage === "interrupted" ? "继续" : "重试"}
+                  </button>
+                </div>
+              ) : null}
             </article>
           );
         })}

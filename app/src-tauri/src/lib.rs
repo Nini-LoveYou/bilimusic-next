@@ -39,6 +39,7 @@ pub fn run() {
             let bilibili = bilibili::BilibiliClient::new(data_dir.join("account-session.json"))
                 .map_err(std::io::Error::other)?;
             app.manage(bilibili);
+            downloads::cleanup_legacy_temporary_downloads(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -56,6 +57,7 @@ pub fn run() {
             downloads::reveal_downloaded_track,
             downloads::remove_downloaded_track,
             downloads::clear_downloaded_tracks,
+            downloads::remove_download_temporary,
             bilibili::search_bilibili,
             bilibili::get_bilibili_login_qr,
             bilibili::poll_bilibili_login,

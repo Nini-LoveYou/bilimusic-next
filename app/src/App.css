@@ -5037,6 +5037,11 @@
       background: color-mix(in srgb, var(--coral) 5%, var(--panel));
     }
 
+    .download-task.is-interrupted {
+      border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+      background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+    }
+
     .download-task-topline {
       display: flex;
       min-width: 0;
@@ -5065,6 +5070,7 @@
 
     .download-task.is-completed .download-task-stage { color: #3c9b86; }
     .download-task.is-failed .download-task-stage { color: #c65f56; }
+    .download-task.is-interrupted .download-task-stage { color: var(--accent); }
 
     .download-task-dismiss {
       display: grid;
@@ -5159,6 +5165,29 @@
 
     .download-task.is-failed .download-task-detail > span {
       white-space: normal;
+    }
+
+    .download-task-row-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 7px;
+    }
+
+    .download-task-retry {
+      min-height: 24px;
+      padding: 0 10px;
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+      border-radius: 999px;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .download-task-retry:hover {
+      border-color: color-mix(in srgb, var(--accent) 48%, var(--line-strong));
+      background: color-mix(in srgb, var(--accent) 12%, var(--panel));
     }
 
     .download-task-actions {

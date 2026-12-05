@@ -5,9 +5,9 @@ use crate::{
 };
 use futures_util::{StreamExt, future::join_all};
 use reqwest::{
-    Client, Url,
+    Client, StatusCode, Url,
     cookie::{CookieStore, Jar},
-    header::{ACCEPT, ACCEPT_LANGUAGE, ORIGIN, REFERER},
+    header::{ACCEPT, ACCEPT_ENCODING, ACCEPT_LANGUAGE, CONTENT_RANGE, ORIGIN, RANGE, REFERER},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1076,6 +1076,7 @@ pub async fn download_bilibili_audio(
     cover_url: Option<String>,
     album: Option<String>,
     download_id: Option<String>,
+    expected_total_bytes: Option<u64>,
 ) -> Result<BiliDownload, String> {
     let task_id = download_id
         .map(|value| value.trim().to_owned())
@@ -1096,6 +1097,10 @@ pub async fn download_bilibili_audio(
     );
 
     let mut temporary_paths = None;
+    let mut temporary_file_name = None;
+    let mut keep_temporary_source = true;
+    let mut reported_downloaded_bytes = 0_u64;
+    let mut reported_total_bytes = None;
     let result = async {
         let source = client
             .audio_source(&bvid, cid, quality_id.unwrap_or(0))
@@ -1115,9 +1120,17 @@ pub async fn download_bilibili_audio(
         let stem = downloads::sanitize_file_stem(&requested_name, &bvid);
         let directory = downloads::download_directory(&app)?;
         let target = downloads::unique_download_path(&directory, &stem, output_extension);
-        let temporary_source = target.with_extension(format!("source.{source_extension}"));
-        let temporary_flac = target.with_extension("tmp.flac");
-        let temporary_mp3 = target.with_extension("tmp.mp3");
+        let temporary_prefix = format!(".bilimusic-{:x}", md5::compute(task_id.as_bytes()));
+        let temporary_source =
+            directory.join(format!("{temporary_prefix}.part.{source_extension}"));
+        let temporary_flac = directory.join(format!("{temporary_prefix}.tmp.flac"));
+        let temporary_mp3 = directory.join(format!("{temporary_prefix}.tmp.mp3"));
+        let temporary_source_name = temporary_source
+            .file_name()
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| "无法生成下载临时文件名。".to_string())?
+            .to_owned();
+        temporary_file_name = Some(temporary_source_name.clone());
         temporary_paths = Some((
             temporary_source.clone(),
             temporary_flac.clone(),
@@ -1128,14 +1141,21 @@ pub async fn download_bilibili_audio(
         let mut downloaded = false;
         let mut last_total_bytes = None;
         for (index, url) in source.urls.iter().enumerate() {
-            let _ = tokio::fs::remove_file(&temporary_source).await;
+            let resume_from = tokio::fs::metadata(&temporary_source)
+                .await
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
             last_total_bytes = None;
             let attempt = download_audio_url(
                 &client.client,
                 url,
                 &temporary_source,
+                resume_from,
+                expected_total_bytes,
                 |downloaded_bytes, total_bytes, speed_bytes_per_second| {
                     last_total_bytes = total_bytes;
+                    reported_downloaded_bytes = downloaded_bytes;
+                    reported_total_bytes = total_bytes;
                     downloads::emit_download_progress(
                         &app,
                         DownloadProgress::new(&task_id, &task_title, DownloadStage::Downloading)
@@ -1144,7 +1164,12 @@ pub async fn download_bilibili_audio(
                                 total_bytes,
                                 Some(speed_bytes_per_second),
                             )
-                            .with_message("正在下载音频流"),
+                            .with_message(if resume_from > 0 {
+                                "正在从断点继续下载"
+                            } else {
+                                "正在下载音频流"
+                            })
+                            .with_temporary_file(temporary_source_name.clone()),
                     );
                 },
             )
@@ -1165,7 +1190,12 @@ pub async fn download_bilibili_audio(
                                 &task_title,
                                 DownloadStage::Downloading,
                             )
-                            .with_message("下载线路不可用，正在重试"),
+                            .with_message(if resume_from > 0 {
+                                "下载线路不可用，正在续传"
+                            } else {
+                                "下载线路不可用，正在重试"
+                            })
+                            .with_temporary_file(temporary_source_name.clone()),
                         );
                     }
                 }
@@ -1178,6 +1208,7 @@ pub async fn download_bilibili_audio(
                 format!("下载 B站音频失败：{last_error}")
             });
         }
+        keep_temporary_source = false;
 
         let downloaded_size = tokio::fs::metadata(&temporary_source)
             .await
@@ -1191,7 +1222,8 @@ pub async fn download_bilibili_audio(
                     "正在整理 FLAC 无损音频"
                 } else {
                     "正在转码为 MP3 320K"
-                }),
+                })
+                .with_temporary_file(temporary_source_name.clone()),
         );
 
         let (processed_path, _extracted) = if source.lossless {
@@ -1222,7 +1254,8 @@ pub async fn download_bilibili_audio(
             &app,
             DownloadProgress::new(&task_id, &task_title, DownloadStage::Embedding)
                 .with_download_stats(downloaded_size, last_total_bytes, None)
-                .with_message("正在获取并嵌入封面"),
+                .with_message("正在获取并嵌入封面")
+                .with_temporary_file(temporary_source_name.clone()),
         );
 
         let mut cover_warning = None;
@@ -1332,7 +1365,9 @@ pub async fn download_bilibili_audio(
     if result.is_err()
         && let Some((temporary_source, temporary_flac, temporary_mp3)) = &temporary_paths
     {
-        let _ = tokio::fs::remove_file(temporary_source).await;
+        if !keep_temporary_source {
+            let _ = tokio::fs::remove_file(temporary_source).await;
+        }
         let _ = tokio::fs::remove_file(temporary_flac).await;
         let _ = tokio::fs::remove_file(temporary_mp3).await;
     }
@@ -1352,12 +1387,14 @@ pub async fn download_bilibili_audio(
             Ok(download)
         }
         Err(error) => {
-            downloads::emit_download_progress(
-                &app,
-                DownloadProgress::new(&task_id, &task_title, DownloadStage::Failed)
-                    .with_error(&error)
-                    .with_message("下载失败"),
-            );
+            let mut progress = DownloadProgress::new(&task_id, &task_title, DownloadStage::Failed)
+                .with_download_stats(reported_downloaded_bytes, reported_total_bytes, None)
+                .with_error(&error)
+                .with_message("下载失败");
+            if keep_temporary_source && let Some(file_name) = temporary_file_name.clone() {
+                progress = progress.with_temporary_file(file_name);
+            }
+            downloads::emit_download_progress(&app, progress);
             Err(error)
         }
     }
@@ -1437,78 +1474,177 @@ fn is_allowed_cover_host(host: &str) -> bool {
         .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
 }
 
+fn parse_content_range(value: &str) -> Option<(Option<u64>, Option<u64>)> {
+    let value = value.trim().strip_prefix("bytes")?.trim();
+    let (range, total) = value.split_once('/')?;
+    let total = if total.trim() == "*" {
+        None
+    } else {
+        Some(total.trim().parse().ok()?)
+    };
+    let start = if range.trim() == "*" {
+        None
+    } else {
+        Some(range.trim().split_once('-')?.0.parse().ok()?)
+    };
+    Some((start, total))
+}
+
+fn response_content_range_total(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers
+        .get(CONTENT_RANGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_content_range)
+        .and_then(|(_, total)| total)
+}
+
 async fn download_audio_url<F>(
     client: &Client,
     url: &str,
     destination: &Path,
+    resume_from: u64,
+    expected_total: Option<u64>,
     mut on_progress: F,
 ) -> Result<(), String>
 where
     F: FnMut(u64, Option<u64>, f64),
 {
-    let response = client
-        .get(url)
-        .header(REFERER, WEB_BASE)
-        .header(ORIGIN, "https://www.bilibili.com")
-        .timeout(Duration::from_secs(180))
-        .send()
-        .await
-        .map_err(network_error)?;
-    if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
-    }
-    let total = response.content_length();
-    if total.is_some_and(|length| length > 512 * 1024 * 1024) {
-        return Err("音频文件超过 512 MB 限制。".into());
-    }
+    let mut start = resume_from;
+    loop {
+        let mut request = client
+            .get(url)
+            .header(REFERER, WEB_BASE)
+            .header(ORIGIN, "https://www.bilibili.com")
+            .header(ACCEPT_ENCODING, "identity")
+            .timeout(Duration::from_secs(180));
+        if start > 0 {
+            request = request.header(RANGE, format!("bytes={start}-"));
+        }
+        let response = request.send().await.map_err(network_error)?;
+        let status = response.status();
+        if status == StatusCode::RANGE_NOT_SATISFIABLE {
+            let total = response_content_range_total(response.headers());
+            if start > 0 && total == Some(start) {
+                if expected_total.is_none_or(|expected| Some(expected) == total) {
+                    on_progress(start, total, 0.0);
+                    return Ok(());
+                }
+                start = 0;
+                continue;
+            }
+            if start > 0 {
+                start = 0;
+                continue;
+            }
+            return Err(format!("HTTP {}", status));
+        }
+        if !status.is_success() {
+            return Err(format!("HTTP {}", status));
+        }
 
-    let mut file = tokio::fs::File::create(destination)
-        .await
-        .map_err(|error| format!("无法写入下载文件：{error}"))?;
-    let mut stream = response.bytes_stream();
-    let mut written = 0_u64;
-    let download_started_at = Instant::now();
-    let mut last_report_at = Instant::now();
-    let mut last_report_bytes = 0_u64;
-    let mut last_speed = 0.0;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(network_error)?;
-        written += chunk.len() as u64;
-        if written > 512 * 1024 * 1024 {
+        let content_range = response
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_content_range);
+        if status == StatusCode::PARTIAL_CONTENT {
+            let Some((range_start, _)) = content_range else {
+                if start > 0 {
+                    start = 0;
+                    continue;
+                }
+                return Err("服务器返回的分段响应缺少 Content-Range。".into());
+            };
+            if range_start != Some(start) {
+                if start > 0 {
+                    start = 0;
+                    continue;
+                }
+                return Err("服务器返回的续传位置不正确。".into());
+            }
+        } else {
+            start = 0;
+        }
+        let total = content_range
+            .and_then(|(_, total)| total)
+            .or_else(|| response.content_length());
+        if total.is_some_and(|length| length > 512 * 1024 * 1024) {
             return Err("音频文件超过 512 MB 限制。".into());
         }
-        file.write_all(&chunk)
-            .await
-            .map_err(|error| format!("无法写入下载文件：{error}"))?;
-        let first_chunk = written == chunk.len() as u64;
-        if first_chunk || last_report_at.elapsed() >= Duration::from_millis(200) {
-            let elapsed = last_report_at.elapsed().as_secs_f64();
-            if elapsed > 0.0 {
-                let current_speed = (written - last_report_bytes) as f64 / elapsed;
-                last_speed = if last_speed > 0.0 {
-                    last_speed * 0.65 + current_speed * 0.35
-                } else {
-                    current_speed
-                };
+        if start > 0 {
+            let Some(actual_total) = total else {
+                start = 0;
+                continue;
+            };
+            if expected_total.is_some_and(|expected| expected != actual_total) {
+                start = 0;
+                continue;
             }
-            on_progress(written, total, last_speed);
-            last_report_at = Instant::now();
-            last_report_bytes = written;
         }
+
+        let mut file = if start > 0 {
+            tokio::fs::OpenOptions::new()
+                .append(true)
+                .open(destination)
+                .await
+                .map_err(|error| format!("无法继续写入下载文件：{error}"))?
+        } else {
+            tokio::fs::File::create(destination)
+                .await
+                .map_err(|error| format!("无法写入下载文件：{error}"))?
+        };
+        let mut stream = response.bytes_stream();
+        let mut written = start;
+        let download_started_at = Instant::now();
+        let mut last_report_at = Instant::now();
+        let mut last_report_bytes = start;
+        let mut last_speed = 0.0;
+        on_progress(written, total, 0.0);
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(network_error)?;
+            written += chunk.len() as u64;
+            if written > 512 * 1024 * 1024 {
+                return Err("音频文件超过 512 MB 限制。".into());
+            }
+            file.write_all(&chunk)
+                .await
+                .map_err(|error| format!("无法写入下载文件：{error}"))?;
+            if last_report_at.elapsed() >= Duration::from_millis(200) {
+                let elapsed = last_report_at.elapsed().as_secs_f64();
+                if elapsed > 0.0 {
+                    let current_speed = (written - last_report_bytes) as f64 / elapsed;
+                    last_speed = if last_speed > 0.0 {
+                        last_speed * 0.65 + current_speed * 0.35
+                    } else {
+                        current_speed
+                    };
+                }
+                on_progress(written, total, last_speed);
+                last_report_at = Instant::now();
+                last_report_bytes = written;
+            }
+        }
+        file.flush()
+            .await
+            .map_err(|error| format!("无法完成下载文件：{error}"))?;
+        if written == 0 {
+            return Err("B站返回了空音频文件。".into());
+        }
+        if let Some(total) = total
+            && written != total
+        {
+            return Err(format!(
+                "下载数据长度异常（{written} / {total} 字节），可继续下载。"
+            ));
+        }
+        let final_speed = if last_speed > 0.0 {
+            last_speed
+        } else {
+            (written - start) as f64 / download_started_at.elapsed().as_secs_f64().max(0.001)
+        };
+        on_progress(written, total, final_speed);
+        return Ok(());
     }
-    file.flush()
-        .await
-        .map_err(|error| format!("无法完成下载文件：{error}"))?;
-    if written == 0 {
-        return Err("B站返回了空音频文件。".into());
-    }
-    let final_speed = if last_speed > 0.0 {
-        last_speed
-    } else {
-        written as f64 / download_started_at.elapsed().as_secs_f64().max(0.001)
-    };
-    on_progress(written, total, final_speed);
-    Ok(())
 }
 
 fn audio_download_extension(mime_type: &str) -> &'static str {
@@ -2766,6 +2902,8 @@ mod tests {
             &client,
             &format!("http://{address}/audio"),
             &destination,
+            0,
+            None,
             |downloaded, total, speed| reports.push((downloaded, total, speed)),
         )
         .await
@@ -2778,6 +2916,139 @@ mod tests {
         assert!(speed > 0.0);
 
         server.abort();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn resumes_stream_download_with_range_request() {
+        let payload = (0..300_000)
+            .map(|index| (index % 251) as u8)
+            .collect::<Vec<_>>();
+        let observed_range = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = axum::Router::new().route(
+            "/audio",
+            axum::routing::get({
+                let payload = payload.clone();
+                let observed_range = observed_range.clone();
+                move |headers: axum::http::HeaderMap| {
+                    let payload = payload.clone();
+                    let observed_range = observed_range.clone();
+                    async move {
+                        let range = headers
+                            .get(axum::http::header::RANGE)
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_owned);
+                        *observed_range.lock().unwrap() = range.clone();
+                        if let Some(range) = range {
+                            let start = range
+                                .strip_prefix("bytes=")
+                                .and_then(|value| value.strip_suffix('-'))
+                                .and_then(|value| value.parse::<usize>().ok())
+                                .expect("range start");
+                            let body = payload[start..].to_vec();
+                            let content_range = format!(
+                                "bytes {start}-{}/{total}",
+                                payload.len() - 1,
+                                total = payload.len()
+                            );
+                            axum::http::Response::builder()
+                                .status(axum::http::StatusCode::PARTIAL_CONTENT)
+                                .header(axum::http::header::CONTENT_RANGE, content_range)
+                                .body(axum::body::Body::from(body))
+                                .unwrap()
+                        } else {
+                            axum::http::Response::builder()
+                                .status(axum::http::StatusCode::OK)
+                                .body(axum::body::Body::from(payload))
+                                .unwrap()
+                        }
+                    }
+                }
+            }),
+        );
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let directory = std::env::temp_dir().join(format!(
+            "bilimusic-next-resume-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let destination = directory.join("audio.m4a");
+        let resume_from = 100_000usize;
+        fs::write(&destination, &payload[..resume_from]).unwrap();
+        let client = reqwest::Client::new();
+        let mut reports = Vec::new();
+
+        download_audio_url(
+            &client,
+            &format!("http://{address}/audio"),
+            &destination,
+            resume_from as u64,
+            Some(payload.len() as u64),
+            |downloaded, total, speed| reports.push((downloaded, total, speed)),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(fs::read(&destination).unwrap(), payload);
+        assert_eq!(
+            observed_range.lock().unwrap().as_deref(),
+            Some("bytes=100000-")
+        );
+        let (downloaded, total, _) = reports.last().copied().unwrap();
+        assert_eq!(downloaded, 300_000);
+        assert_eq!(total, Some(300_000));
+
+        server.abort();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live Bilibili network access"]
+    async fn live_download_resumes_with_range_request() {
+        let client = test_client();
+        let search = client.search("夜曲 周杰伦", 1, true).await.unwrap();
+        let item = search.items.first().expect("search result");
+        let video = client.video_parts(&item.bvid).await.unwrap();
+        let part = video.parts.first().expect("playable part");
+        let audio = client.audio_source(&video.bvid, part.cid, 0).await.unwrap();
+        let url = audio.urls.first().expect("audio url");
+        let payload = client
+            .client
+            .get(url)
+            .header("Referer", "https://www.bilibili.com/")
+            .header("Origin", "https://www.bilibili.com")
+            .send()
+            .await
+            .unwrap()
+            .bytes()
+            .await
+            .unwrap();
+        let total = payload.len() as u64;
+        let split = total / 2;
+        let directory = std::env::temp_dir().join(format!(
+            "bilimusic-next-live-resume-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let destination = directory.join("audio.m4a");
+        fs::write(&destination, &payload[..split as usize]).unwrap();
+
+        download_audio_url(
+            &client.client,
+            url,
+            &destination,
+            split,
+            Some(total),
+            |_, _, _| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(fs::read(&destination).unwrap(), payload);
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -3050,7 +3321,7 @@ mod tests {
         let source = directory.join(format!("source.{extension}"));
         let mut downloaded = false;
         for url in &audio.urls {
-            if download_audio_url(&client.client, url, &source, |_, _, _| {})
+            if download_audio_url(&client.client, url, &source, 0, None, |_, _, _| {})
                 .await
                 .is_ok()
             {

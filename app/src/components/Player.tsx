@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { isFinishedDownload, useDownloadStore } from "../downloadStore";
+import { isPendingDownload, useDownloadStore } from "../downloadStore";
 import { usePlayerStore } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -43,8 +43,8 @@ export function Player({
   const setVolume = usePlayerStore((state) => state.setVolume);
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
   const downloadTaskCount = useDownloadStore((state) => state.tasks.length);
-  const activeDownloadCount = useDownloadStore(
-    (state) => state.tasks.filter((task) => !isFinishedDownload(task.stage)).length,
+  const pendingDownloadCount = useDownloadStore(
+    (state) => state.tasks.filter((task) => isPendingDownload(task.stage)).length,
   );
 
   const hasTrack = Boolean(currentTrack);
@@ -222,7 +222,7 @@ export function Player({
       <div className="player-actions">
         <button
           className={`icon-button download-panel-toggle${
-            activeDownloadCount > 0 ? " is-active" : ""
+            pendingDownloadCount > 0 ? " is-active" : ""
           }`}
           type="button"
           aria-label={downloadPanelOpen ? "关闭下载进度" : "打开下载进度"}
@@ -230,8 +230,8 @@ export function Player({
           title={
             downloadTaskCount === 0
               ? "暂无下载任务"
-              : activeDownloadCount > 0
-                ? `${activeDownloadCount} 个下载任务进行中`
+              : pendingDownloadCount > 0
+                ? `${pendingDownloadCount} 个下载任务待处理`
                 : "查看下载任务"
           }
           disabled={downloadTaskCount === 0}

@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
   createContext,
   useCallback,
@@ -12,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { createDownloadId, useDownloadStore } from "../downloadStore";
+import { startTrackDownload } from "../downloadActions";
 import type { DownloadSettings } from "../downloadSettings";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { TrackTransferMode } from "../playlistStore";
@@ -86,13 +85,6 @@ interface PickerState {
   onTracksAdded?: (playlistId: string, addedCount: number) => void;
 }
 
-interface DownloadResult {
-  fileName: string;
-  qualityLabel?: string;
-  format?: string;
-  coverEmbedded?: boolean;
-}
-
 interface PendingDownload {
   track: PlayerTrack;
 }
@@ -104,15 +96,6 @@ let downloadDirectoryConfirmedThisSession = false;
 
 function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
-}
-
-function savedBilibiliQuality() {
-  try {
-    const value = Number(localStorage.getItem("music-quality"));
-    return Number.isFinite(value) ? value : 0;
-  } catch {
-    return 0;
-  }
 }
 
 export function SongContextMenuProvider({
@@ -309,38 +292,10 @@ export function SongContextMenuProvider({
   };
 
   const startDownload = async (track: PlayerTrack) => {
-    const downloadId = createDownloadId();
-    useDownloadStore.getState().begin(downloadId, track.title);
     try {
-      if (track.source === "bilibili") {
-        if (!track.bilibili) throw new Error("找不到这首 B站歌曲的来源。");
-        await invoke<DownloadResult>("download_bilibili_audio", {
-          bvid: track.bilibili.bvid,
-          cid: track.bilibili.cid,
-          qualityId: savedBilibiliQuality(),
-          title: track.title,
-          artist: track.artist,
-          coverUrl: track.sourceCoverUrl?.startsWith("https://")
-            ? track.sourceCoverUrl
-            : track.coverUrl?.startsWith("https://")
-              ? track.coverUrl
-              : null,
-          album: track.album,
-          downloadId,
-        });
-      } else {
-        if (!track.localPath) throw new Error("找不到这个本地音频文件的路径。");
-        await invoke<DownloadResult>("download_local_track", {
-          path: track.localPath,
-          title: track.title,
-          artist: track.artist,
-          downloadId,
-        });
-      }
+      await startTrackDownload(track);
     } catch (error) {
-      useDownloadStore
-        .getState()
-        .fail(downloadId, errorMessage(error, "下载歌曲失败。"));
+      onNotify(errorMessage(error, "下载歌曲失败。"));
     }
   };
 
