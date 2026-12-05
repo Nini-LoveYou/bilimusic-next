@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getDownloadSettings, type DownloadSettings } from "../downloadSettings";
 import { pickLocalTracks } from "../localLibrary";
 import { usePlayerStore } from "../playerStore";
 import type { SourceKey } from "../types";
@@ -36,7 +37,44 @@ export function SourceView({ source, onNotify }: SourceViewProps) {
   const meta = sourceMeta[source];
   const [isImporting, setIsImporting] = useState(false);
   const [importedCount, setImportedCount] = useState(0);
+  const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
   const playQueue = usePlayerStore((state) => state.playQueue);
+
+  useEffect(() => {
+    if (source !== "flac") {
+      setDownloadSettings(null);
+      return;
+    }
+
+    let cancelled = false;
+    getDownloadSettings()
+      .then((settings) => {
+        if (!cancelled) setDownloadSettings(settings);
+      })
+      .catch(() => {
+        if (!cancelled) setDownloadSettings(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [source]);
+
+  const hasDownloadDirectory = Boolean(downloadSettings?.directory.trim());
+  const statusTone =
+    source === "flac"
+      ? hasDownloadDirectory
+        ? "is-green"
+        : "is-orange"
+      : "is-blue";
+  const statusText =
+    source === "flac"
+      ? hasDownloadDirectory
+        ? "下载目录已设置"
+        : "下载目录未设置"
+      : source === "local" && importedCount > 0
+        ? `已接入本地曲库 · ${importedCount} 首`
+        : meta.status;
 
   const handleAction = async () => {
     if (source !== "local") {
@@ -65,11 +103,9 @@ export function SourceView({ source, onNotify }: SourceViewProps) {
           <h1>{meta.title}</h1>
           <p>{meta.description}</p>
         </div>
-        <div className="source-status">
+        <div className={`source-status ${statusTone}`}>
           <span className="dot" aria-hidden="true" />
-          {source === "local" && importedCount > 0
-            ? `已接入本地曲库 · ${importedCount} 首`
-            : meta.status}
+          {statusText}
         </div>
       </header>
       <div className="source-stage">

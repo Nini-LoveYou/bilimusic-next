@@ -111,7 +111,7 @@ export function HomeView({
           <h1>{displayName ? `${greeting}，${displayName}` : greeting}</h1>
           <p>从上次停下的地方继续，或者去 B 站找点新的声音。</p>
         </div>
-        <div className="source-status">
+        <div className="source-status is-blue">
           <span className="dot" aria-hidden="true" />
           {runtimeLabel}
         </div>

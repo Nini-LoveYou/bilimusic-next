@@ -648,7 +648,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
             <p>新建或删除收藏夹，也可以把喜欢的视频逐首整理进来。</p>
           </div>
           <div className="collection-head-actions">
-            <div className="source-status">
+            <div className={`source-status ${isLoggedIn ? "is-green" : "is-orange"}`}>
               <span className="dot" aria-hidden="true" />
               {isLoggedIn ? `已登录 ${account?.name}` : "需要登录 B站账号"}
             </div>

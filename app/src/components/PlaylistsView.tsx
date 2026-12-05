@@ -671,7 +671,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </p>
         </div>
         <div className="collection-head-actions">
-          <div className="source-status">
+          <div className="source-status is-blue">
             <span className="dot" aria-hidden="true" />
             {managing
               ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`

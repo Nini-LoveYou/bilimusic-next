@@ -395,7 +395,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
           <p>选择多首音乐或整个文件夹，整理成一张张本地音乐卡片。</p>
         </div>
         <div className="collection-head-actions">
-          <div className="source-status">
+          <div className="source-status is-blue">
             <span className="dot" aria-hidden="true" />
             {folders.length} 个本地文件夹
           </div>

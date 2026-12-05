@@ -803,8 +803,23 @@
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #25ab7b;
-      box-shadow: 0 0 0 4px rgba(37, 171, 123, .1);
+      background: var(--status-dot, #25ab7b);
+      box-shadow: 0 0 0 4px var(--status-glow, rgba(37, 171, 123, .1));
+    }
+
+    .source-status.is-blue {
+      --status-dot: #2e7def;
+      --status-glow: rgba(46, 125, 239, .11);
+    }
+
+    .source-status.is-green {
+      --status-dot: #25ab7b;
+      --status-glow: rgba(37, 171, 123, .1);
+    }
+
+    .source-status.is-orange {
+      --status-dot: #ff7a3d;
+      --status-glow: rgba(255, 122, 61, .12);
     }
 
     .bili-head-actions {

@@ -385,7 +385,7 @@ export function BilibiliView({
               ))}
             </select>
           </label>
-          <div className="source-status">
+          <div className={`source-status ${account?.isLoggedIn ? "is-green" : "is-orange"}`}>
             <span className="dot" aria-hidden="true" />
             {account?.isLoggedIn ? `已登录 ${account.name}` : "匿名搜索"} · 音频经本地代理播放
           </div>
