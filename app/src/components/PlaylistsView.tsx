@@ -157,12 +157,14 @@ function SortablePlaylistCard({
 function SortablePlaylistTrackRow({
   track,
   selected,
+  selectedCount,
   onToggleSelected,
   onRemove,
   onContextMenu,
 }: {
   track: PlaylistTrack;
   selected: boolean;
+  selectedCount: number;
   onToggleSelected: (trackId: string) => void;
   onRemove: (track: PlaylistTrack) => void;
   onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
@@ -224,8 +226,16 @@ function SortablePlaylistTrackRow({
       <button
         className="playlist-track-manage-drag"
         type="button"
-        aria-label={`拖动调整「${track.title}」的位置`}
-        title="拖动调整顺序"
+        aria-label={
+          selected && selectedCount > 1
+            ? `拖动调整选中的 ${selectedCount} 首歌曲的顺序`
+            : `拖动调整「${track.title}」的位置`
+        }
+        title={
+          selected && selectedCount > 1
+            ? `拖动调整选中的 ${selectedCount} 首歌曲`
+            : "拖动调整顺序"
+        }
         {...attributes}
         {...listeners}
       >
@@ -545,7 +555,12 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
 
   const handleTrackDragEnd = (playlist: MusicPlaylist, { active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
-    reorderTracks(playlist.id, String(active.id), String(over.id));
+    reorderTracks(
+      playlist.id,
+      String(active.id),
+      String(over.id),
+      selectedTrackIds,
+    );
   };
 
   const playlistDialogs = (
@@ -782,6 +797,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     key={track.id}
                     track={track}
                     selected={selectedTrackIds.has(track.id)}
+                    selectedCount={selectedTrackIds.size}
                     onToggleSelected={toggleTrackSelected}
                     onRemove={(target) => removeTracksFromPlaylist(selected, [target])}
                     onContextMenu={(event) =>

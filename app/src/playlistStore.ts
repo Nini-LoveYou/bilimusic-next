@@ -83,7 +83,12 @@ interface PlaylistStore {
   removeTracks: (playlistId: string, trackIds: string[]) => void;
   restoreTracks: (playlistId: string, placements: PlaylistTrackPlacement[]) => void;
   updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
-  reorderTracks: (playlistId: string, activeTrackId: string, overTrackId: string) => void;
+  reorderTracks: (
+    playlistId: string,
+    activeTrackId: string,
+    overTrackId: string,
+    selectedTrackIds?: ReadonlySet<string>,
+  ) => void;
   recordPlay: (playlistId: string) => void;
   toggleTrackLike: (track: PlayerTrack) => boolean;
   setPlaylistHidden: (playlistId: string, hidden: boolean) => void;
@@ -371,10 +376,39 @@ export const usePlaylistStore = create<PlaylistStore>()(
         }));
       },
 
-      reorderTracks: (playlistId, activeTrackId, overTrackId) => {
+      reorderTracks: (playlistId, activeTrackId, overTrackId, selectedTrackIds) => {
         set((state) => ({
           playlists: state.playlists.map((playlist) => {
             if (playlist.id !== playlistId) return playlist;
+            const selectedTracks = selectedTrackIds
+              ? playlist.tracks.filter((track) => selectedTrackIds.has(track.id))
+              : [];
+            if (
+              selectedTrackIds?.has(activeTrackId) &&
+              selectedTracks.length > 1
+            ) {
+              if (selectedTrackIds.has(overTrackId)) return playlist;
+              const remainingTracks = playlist.tracks.filter(
+                (track) => !selectedTrackIds.has(track.id),
+              );
+              const overIndex = remainingTracks.findIndex(
+                (track) => track.id === overTrackId,
+              );
+              const fromIndex = playlist.tracks.findIndex(
+                (track) => track.id === activeTrackId,
+              );
+              const originalOverIndex = playlist.tracks.findIndex(
+                (track) => track.id === overTrackId,
+              );
+              if (overIndex < 0 || fromIndex < 0 || originalOverIndex < 0) {
+                return playlist;
+              }
+              const insertIndex =
+                fromIndex < originalOverIndex ? overIndex + 1 : overIndex;
+              const tracks = [...remainingTracks];
+              tracks.splice(insertIndex, 0, ...selectedTracks);
+              return { ...playlist, tracks, updatedAt: Date.now() };
+            }
             const fromIndex = playlist.tracks.findIndex(
               (track) => track.id === activeTrackId,
             );
