@@ -626,10 +626,6 @@ static TRAILING_DATE_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 impl DownloadDisplayName {
-    pub fn file_stem(&self) -> String {
-        self.file_stem_with_rule(DownloadFileNameRule::ArtistTitle)
-    }
-
     pub fn file_stem_with_rule(&self, rule: DownloadFileNameRule) -> String {
         let artist = self.artist.trim();
         let title = self.title.trim();
@@ -1481,7 +1477,7 @@ mod tests {
         for (title, uploader, expected) in cases {
             let parsed = clean_bilibili_download_name(title, uploader);
             assert_eq!(
-                parsed.file_stem(),
+                parsed.file_stem_with_rule(DownloadFileNameRule::ArtistTitle),
                 expected,
                 "title={title}, uploader={uploader}"
             );
@@ -1546,7 +1542,10 @@ mod tests {
 
         assert_eq!(parsed.artist, "阿梓歌");
         assert_eq!(parsed.title, "Call Me Maybe");
-        assert_eq!(parsed.file_stem(), "阿梓歌-Call Me Maybe");
+        assert_eq!(
+            parsed.file_stem_with_rule(DownloadFileNameRule::ArtistTitle),
+            "阿梓歌-Call Me Maybe"
+        );
 
         let parsed = clean_bilibili_download_name("熄灭完整版 2024.12.8", "TC");
         assert_eq!(parsed.artist, "TC");
