@@ -1,3 +1,4 @@
+// v1.2 ｜ 2026-12-06 ｜ 拖动限制为垂直方向
 // v1.1 ｜ 2026-12-06 ｜ 队列拖动排序、清空队列与回到当前播放
 
 import {
@@ -15,6 +16,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   SortableContext,
   useSortable,
@@ -263,6 +265,7 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
+              modifiers={[restrictToVerticalAxis]}
               onDragEnd={handleDragEnd}
             >
               <SortableContext
