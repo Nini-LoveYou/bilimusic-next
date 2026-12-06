@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 下载内容支持加入歌单与在本地曲库显示
+
 import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,
@@ -13,6 +15,10 @@ import {
   setDownloadDirectory,
   type DownloadSettings,
 } from "../downloadSettings";
+import {
+  DOWNLOADED_LIBRARY_FOLDER_ID,
+  useLocalMusicStore,
+} from "../localLibraryStore";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
@@ -86,6 +92,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const addTracksToLibrary = useLocalMusicStore((state) => state.addTracksToLibrary);
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
@@ -200,6 +207,32 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     }
   };
 
+  const addToLocalLibrary = (track: DownloadedTrack) => {
+    const added = addTracksToLibrary(
+      DOWNLOADED_LIBRARY_FOLDER_ID,
+      "下载内容",
+      [downloadTrackToPlayerTrack(track)],
+    );
+    onNotify(
+      added > 0
+        ? `已将《${track.title}》加入本地曲库`
+        : `《${track.title}》已在本地曲库中`,
+    );
+  };
+
+  const addAllToLocalLibrary = () => {
+    const added = addTracksToLibrary(
+      DOWNLOADED_LIBRARY_FOLDER_ID,
+      "下载内容",
+      tracks.map(downloadTrackToPlayerTrack),
+    );
+    onNotify(
+      added > 0
+        ? `已将 ${added} 首下载歌曲加入本地曲库「下载内容」`
+        : "下载内容都已在本曲库中",
+    );
+  };
+
   const restoreDefaultDirectory = async () => {
     if (!settings?.isCustom) return;
     try {
@@ -219,10 +252,14 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     openSongMenu(event, {
       track: downloadTrackToPlayerTrack(track),
       onPlay: () => playAt(index),
-      move: null,
+      move: { label: "加入歌单" },
       allowDownload: false,
       openFolder: {
         run: () => revealTrack(track),
+      },
+      library: {
+        label: "在本地曲库显示",
+        run: () => addToLocalLibrary(track),
       },
     });
   };
@@ -266,6 +303,16 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
             <Icon name="folder" />
             打开文件夹
           </button>
+          {tracks.length > 0 ? (
+            <button
+              className="collection-secondary"
+              type="button"
+              onClick={addAllToLocalLibrary}
+            >
+              <Icon name="import" />
+              在本地曲库显示
+            </button>
+          ) : null}
           {tracks.length > 0 ? (
             <button
               className="collection-danger"

@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 搜索分页加载、全部入队、批量下载与选择模式
+// v1.3 ｜ 2026-12-06 ｜ 搜索分页批量、离线副本回退与下载入队
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -87,6 +87,14 @@ interface PlaybackContext {
   playback: Playback;
 }
 
+interface LocalTrackFallback {
+  streamUrl: string;
+  path: string;
+  album: string | null;
+  coverUrl: string | null;
+  durationSeconds: number;
+}
+
 type SearchMode = "music" | "all";
 
 const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
@@ -94,7 +102,6 @@ const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
 const suggestionCount = 4;
 const searchMaxPage = 50;
 const batchResolveConcurrency = 3;
-const batchDownloadConcurrency = 2;
 
 function getInitialRecentSearches() {
   try {
@@ -408,33 +415,48 @@ export function BilibiliView({
         onNotify("没有可以下载的歌曲。");
         return;
       }
-      // 批量下载限制同时进行的任务数，避免一次向 CDN 发起过多请求。
-      const pending = [...tracks];
-      const workers = Array.from(
-        { length: Math.min(batchDownloadConcurrency, pending.length) },
-        async () => {
-          while (pending.length > 0) {
-            const track = pending.shift();
-            if (!track) break;
-            try {
-              await startTrackDownload(track);
-            } catch {
-              // 失败会记录在下载任务中，不阻塞其余歌曲。
-            }
-          }
-        },
-      );
-      void Promise.all(workers);
+      let queued = 0;
+      for (const track of tracks) {
+        try {
+          await startTrackDownload(track);
+          queued += 1;
+        } catch {
+          // 入队失败不阻塞其余歌曲。
+        }
+      }
       setSelectedBvids([]);
       onNotify(
-        tracks.length === items.length
-          ? `已开始下载 ${tracks.length} 首，可在下载内容中查看进度`
-          : `已开始下载 ${tracks.length} 首，${items.length - tracks.length} 首读取失败，可在下载内容中查看进度`,
+        queued === items.length
+          ? `已加入下载队列 ${queued} 首，可在下载内容中查看进度`
+          : `已加入下载队列 ${queued} 首，${items.length - queued} 首读取失败，可在下载内容中查看进度`,
       );
     } finally {
       setBatchAction(null);
       setBatchProgress("");
     }
+  }
+
+  async function playOfflineCopy(video: VideoDetail, part: VideoPart) {
+    const path = await invoke<string | null>("find_downloaded_bilibili_track", {
+      bvid: video.bvid,
+      cid: part.cid,
+    });
+    if (!path) return false;
+    const [resolved] = await invoke<LocalTrackFallback[]>("register_local_tracks", {
+      paths: [path],
+    });
+    if (!resolved?.streamUrl) return false;
+    const track: PlayerTrack = {
+      ...trackFromVideoPart(video, part, resolved.streamUrl, "离线副本"),
+      album: resolved.album ?? "B站音乐",
+      coverUrl: resolved.coverUrl ?? video.coverUrl,
+      durationSeconds: resolved.durationSeconds || part.durationSeconds,
+      localPath: resolved.path,
+    };
+    setLastPlayed({ video, part });
+    await playQueue([track], 0);
+    onNotify(`B站音频不可用，正在播放《${track.title}》的本地副本`);
+    return true;
   }
 
   async function playPart(
@@ -461,6 +483,11 @@ export function BilibiliView({
       const fallbackNote = playback.fallback ? ` · ${playback.fallbackMessage}` : "";
       onNotify(`正在播放《${track.title}》 · ${playback.qualityLabel}${fallbackNote}`);
     } catch (error) {
+      try {
+        if (await playOfflineCopy(video, part)) return;
+      } catch {
+        // 离线副本读取失败时继续显示原始播放错误。
+      }
       const message = errorMessage(error, "无法播放这个视频。");
       onNotify(message);
       setSearchError(message);

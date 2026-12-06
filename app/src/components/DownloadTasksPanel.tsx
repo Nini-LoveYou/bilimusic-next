@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 排队中状态与暂停、取消操作
+
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
@@ -10,10 +12,11 @@ import {
   type DownloadProgressEvent,
   type DownloadTask,
 } from "../downloadStore";
-import { retryDownload } from "../downloadActions";
+import { cancelDownload, pauseDownload, retryDownload } from "../downloadActions";
 import { Icon } from "./Icon";
 
 const STAGE_LABELS: Record<DownloadTask["stage"], string> = {
+  queued: "排队中",
   downloading: "下载中",
   transcoding: "转码中",
   embedding: "封面嵌入中",
@@ -37,6 +40,7 @@ function formatSpeed(bytesPerSecond: number | null) {
 }
 
 function taskDetail(task: DownloadTask) {
+  if (task.stage === "queued") return task.message || "等待下载";
   if (task.stage === "failed") return task.error || task.message || "下载失败";
   if (isInterruptedDownload(task.stage)) {
     const progress =
@@ -195,6 +199,32 @@ export function DownloadTasksPanel({
                     onClick={() => void retryDownload(task.id)}
                   >
                     {task.stage === "interrupted" ? "继续" : "重试"}
+                  </button>
+                  <button
+                    className="download-task-cancel"
+                    type="button"
+                    onClick={() => void cancelDownload(task.id)}
+                  >
+                    移除
+                  </button>
+                </div>
+              ) : task.stage === "downloading" || task.stage === "queued" ? (
+                <div className="download-task-row-actions">
+                  {task.stage === "downloading" ? (
+                    <button
+                      className="download-task-retry"
+                      type="button"
+                      onClick={() => void pauseDownload(task.id)}
+                    >
+                      暂停
+                    </button>
+                  ) : null}
+                  <button
+                    className="download-task-cancel"
+                    type="button"
+                    onClick={() => void cancelDownload(task.id)}
+                  >
+                    取消
                   </button>
                 </div>
               ) : null}

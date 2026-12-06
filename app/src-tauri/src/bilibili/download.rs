@@ -1,10 +1,10 @@
-// v1.1 ｜ 2026-12-06 ｜ B 站音频下载、续传与封面获取（支持下载文件名规则）
+// v1.2 ｜ 2026-12-06 ｜ B 站音频下载、续传、暂停取消与离线索引登记
 
 use super::models::BiliDownload;
 use super::util::network_error;
 use super::{BilibiliClient, WEB_BASE};
 use crate::audio_convert;
-use crate::downloads::{self, DownloadProgress, DownloadStage};
+use crate::downloads::{self, DownloadCancelKind, DownloadProgress, DownloadStage};
 use futures_util::StreamExt;
 use reqwest::{
     Client, StatusCode, Url,
@@ -19,6 +19,7 @@ use tokio::io::AsyncWriteExt;
 #[tauri::command]
 pub async fn download_bilibili_audio(
     app: tauri::AppHandle,
+    control: tauri::State<'_, downloads::DownloadControl>,
     client: tauri::State<'_, BilibiliClient>,
     bvid: String,
     cid: i64,
@@ -34,6 +35,7 @@ pub async fn download_bilibili_audio(
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty() && value.len() <= 128)
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    control.clear(&task_id);
     let title = title.trim().to_owned();
     let artist = artist.trim().to_owned();
     let task_title = if title.is_empty() {
@@ -125,6 +127,7 @@ pub async fn download_bilibili_audio(
                             .with_temporary_file(temporary_source_name.clone()),
                     );
                 },
+                || control.requested(&task_id),
             )
             .await;
             match attempt {
@@ -315,6 +318,11 @@ pub async fn download_bilibili_audio(
     }
     .await;
 
+    let cancel_kind = control.requested(&task_id);
+    control.clear(&task_id);
+    if result.is_err() && cancel_kind == Some(DownloadCancelKind::Cancel) {
+        keep_temporary_source = false;
+    }
     if result.is_err()
         && let Some((temporary_source, temporary_flac, temporary_mp3)) = &temporary_paths
     {
@@ -326,6 +334,7 @@ pub async fn download_bilibili_audio(
     }
     match result {
         Ok((download, warning, final_size)) => {
+            downloads::record_downloaded_bilibili_track(&app, &bvid, cid, &download.file_name);
             let message = warning.unwrap_or_else(|| "已保存到下载目录".into());
             let progress = DownloadProgress::new(&task_id, &task_title, DownloadStage::Completed)
                 .with_download_stats(final_size, Some(final_size), None)
@@ -340,6 +349,11 @@ pub async fn download_bilibili_audio(
             Ok(download)
         }
         Err(error) => {
+            if let Some(kind) = cancel_kind
+                && error == kind.error_message()
+            {
+                return Err(error);
+            }
             let mut progress = DownloadProgress::new(&task_id, &task_title, DownloadStage::Failed)
                 .with_download_stats(reported_downloaded_bytes, reported_total_bytes, None)
                 .with_error(&error)
@@ -451,19 +465,24 @@ pub(super) fn response_content_range_total(headers: &reqwest::header::HeaderMap)
         .and_then(|(_, total)| total)
 }
 
-pub(super) async fn download_audio_url<F>(
+pub(super) async fn download_audio_url<F, C>(
     client: &Client,
     url: &str,
     destination: &Path,
     resume_from: u64,
     expected_total: Option<u64>,
     mut on_progress: F,
+    mut cancellation: C,
 ) -> Result<(), String>
 where
     F: FnMut(u64, Option<u64>, f64),
+    C: FnMut() -> Option<DownloadCancelKind>,
 {
     let mut start = resume_from;
     loop {
+        if let Some(kind) = cancellation() {
+            return Err(kind.error_message().into());
+        }
         let mut request = client
             .get(url)
             .header(REFERER, WEB_BASE)
@@ -554,6 +573,9 @@ where
         let mut last_speed = 0.0;
         on_progress(written, total, 0.0);
         while let Some(chunk) = stream.next().await {
+            if let Some(kind) = cancellation() {
+                return Err(kind.error_message().into());
+            }
             let chunk = chunk.map_err(network_error)?;
             written += chunk.len() as u64;
             if written > 512 * 1024 * 1024 {

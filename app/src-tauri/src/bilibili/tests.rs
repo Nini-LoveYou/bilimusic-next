@@ -233,6 +233,7 @@ async fn reports_stream_download_progress() {
         0,
         None,
         |downloaded, total, speed| reports.push((downloaded, total, speed)),
+        || None,
     )
     .await
     .unwrap();
@@ -317,6 +318,7 @@ async fn resumes_stream_download_with_range_request() {
         resume_from as u64,
         Some(payload.len() as u64),
         |downloaded, total, speed| reports.push((downloaded, total, speed)),
+        || None,
     )
     .await
     .unwrap();
@@ -372,6 +374,7 @@ async fn live_download_resumes_with_range_request() {
         split,
         Some(total),
         |_, _, _| {},
+        || None,
     )
     .await
     .unwrap();
@@ -683,7 +686,7 @@ async fn live_download_source_and_transcode_to_mp3() {
     let source = directory.join(format!("source.{extension}"));
     let mut downloaded = false;
     for url in &audio.urls {
-        if download_audio_url(&client.client, url, &source, 0, None, |_, _, _| {})
+        if download_audio_url(&client.client, url, &source, 0, None, |_, _, _| {}, || None)
             .await
             .is_ok()
         {

@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 下载状态增加排队、暂停、移除与并发调度配合
+
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 
@@ -5,6 +7,7 @@ export const DOWNLOAD_PROGRESS_EVENT = "download-progress";
 const DOWNLOAD_TASKS_STORAGE_KEY = "bilimusic-download-tasks-v1";
 
 export type DownloadStage =
+  | "queued"
   | "downloading"
   | "transcoding"
   | "embedding"
@@ -60,7 +63,9 @@ interface DownloadStore {
   begin: (id: string, title: string, request?: DownloadRequest | null) => void;
   upsert: (progress: DownloadProgressEvent) => void;
   fail: (id: string, error: string) => void;
-  retry: (id: string) => void;
+  enqueue: (id: string) => void;
+  pause: (id: string) => void;
+  removeTask: (id: string) => void;
   clearCompletionBadge: () => void;
   clearFinished: () => void;
 }
@@ -96,7 +101,12 @@ export function isFinishedDownload(stage: DownloadStage) {
 }
 
 export function isActiveDownload(stage: DownloadStage) {
-  return stage === "downloading" || stage === "transcoding" || stage === "embedding";
+  return (
+    stage === "queued" ||
+    stage === "downloading" ||
+    stage === "transcoding" ||
+    stage === "embedding"
+  );
 }
 
 export function isInterruptedDownload(stage: DownloadStage) {
@@ -233,12 +243,14 @@ function cleanupTemporaryFiles(tasks: DownloadTask[]) {
 }
 
 const restoredTasks = restoreTasks();
+const ignoredTaskIds = new Set<string>();
 
 export const useDownloadStore = create<DownloadStore>((set) => ({
   tasks: restoredTasks,
   completionRevision: 0,
   completionBadge: false,
-  begin: (id, title, request = null) =>
+  begin: (id, title, request = null) => {
+    ignoredTaskIds.delete(id);
     set((state) => {
       if (state.tasks.some((task) => task.id === id)) return state;
       const now = Date.now();
@@ -254,7 +266,7 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
         {
           id,
           title,
-          stage: "downloading",
+          stage: "queued",
           percent: null,
           downloadedBytes: 0,
           totalBytes: null,
@@ -263,7 +275,7 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
           format: null,
           qualityLabel: null,
           coverEmbedded: null,
-          message: "正在准备下载",
+          message: "等待下载",
           error: null,
           temporaryFile: null,
           request,
@@ -274,9 +286,11 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
       ];
       persistTasks(tasks);
       return { tasks, completionBadge: false };
-    }),
+    });
+  },
   upsert: (progress) =>
     set((state) => {
+      if (ignoredTaskIds.has(progress.id)) return state;
       const now = Date.now();
       const index = state.tasks.findIndex((task) => task.id === progress.id);
       let tasks: DownloadTask[];
@@ -314,22 +328,49 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
       persistTasks(tasks);
       return { tasks, completionBadge: false };
     }),
-  retry: (id) =>
+  enqueue: (id) => {
+    ignoredTaskIds.delete(id);
     set((state) => {
       const index = state.tasks.findIndex((task) => task.id === id);
       if (index < 0) return state;
       const tasks = state.tasks.slice();
       tasks[index] = {
         ...tasks[index],
-        stage: "downloading",
+        stage: "queued",
+        percent: null,
         speedBytesPerSecond: null,
-        message: "正在继续下载",
+        message: "等待下载",
+        error: null,
+        updatedAt: Date.now(),
+      };
+      persistTasks(tasks);
+      return { tasks, completionBadge: false };
+    });
+  },
+  pause: (id) =>
+    set((state) => {
+      const index = state.tasks.findIndex((task) => task.id === id);
+      if (index < 0) return state;
+      const tasks = state.tasks.slice();
+      tasks[index] = {
+        ...tasks[index],
+        stage: "interrupted",
+        speedBytesPerSecond: null,
+        message: "已暂停，可继续下载",
         error: null,
         updatedAt: Date.now(),
       };
       persistTasks(tasks);
       return { tasks, completionBadge: false };
     }),
+  removeTask: (id) => {
+    ignoredTaskIds.add(id);
+    set((state) => {
+      const tasks = state.tasks.filter((task) => task.id !== id);
+      persistTasks(tasks);
+      return { tasks };
+    });
+  },
   clearCompletionBadge: () => set({ completionBadge: false }),
   clearFinished: () =>
     set((state) => {

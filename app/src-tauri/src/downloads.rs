@@ -1,20 +1,96 @@
-// v1.1 ｜ 2026-12-06 ｜ 下载设置增加文件名规则
+// v1.2 ｜ 2026-12-06 ｜ 下载设置、暂停取消控制与离线索引
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{LazyLock, Mutex},
 };
 use tauri::{Emitter, Manager};
 
 const DOWNLOAD_FOLDER: &str = "BiliMusic Next";
 const DOWNLOAD_SETTINGS_FILE: &str = "download-settings.json";
+const DOWNLOAD_INDEX_FILE: &str = "download-index.json";
 const HIDDEN_DOWNLOADS_FILE: &str = "hidden-downloads.json";
 const MAX_FILE_STEM_CHARS: usize = 120;
 pub const DOWNLOAD_PROGRESS_EVENT: &str = "download-progress";
+pub const DOWNLOAD_PAUSED_ERROR: &str = "下载已暂停";
+pub const DOWNLOAD_CANCELLED_ERROR: &str = "下载已取消";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadCancelKind {
+    Pause,
+    Cancel,
+}
+
+impl DownloadCancelKind {
+    pub fn error_message(self) -> &'static str {
+        match self {
+            Self::Pause => DOWNLOAD_PAUSED_ERROR,
+            Self::Cancel => DOWNLOAD_CANCELLED_ERROR,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct DownloadControl {
+    requests: Mutex<HashMap<String, DownloadCancelKind>>,
+}
+
+impl DownloadControl {
+    fn request(&self, download_id: &str, kind: DownloadCancelKind) {
+        if let Ok(mut requests) = self.requests.lock() {
+            requests.insert(download_id.to_owned(), kind);
+        }
+    }
+
+    pub fn requested(&self, download_id: &str) -> Option<DownloadCancelKind> {
+        self.requests
+            .lock()
+            .ok()
+            .and_then(|requests| requests.get(download_id).copied())
+    }
+
+    pub fn clear(&self, download_id: &str) {
+        if let Ok(mut requests) = self.requests.lock() {
+            requests.remove(download_id);
+        }
+    }
+}
+
+fn validated_download_id(download_id: &str) -> Result<&str, String> {
+    let download_id = download_id.trim();
+    if download_id.is_empty() || download_id.len() > 128 {
+        return Err("下载任务标识不合法。".into());
+    }
+    Ok(download_id)
+}
+
+#[tauri::command]
+pub fn pause_download(
+    control: tauri::State<'_, DownloadControl>,
+    download_id: String,
+) -> Result<(), String> {
+    control.request(
+        validated_download_id(&download_id)?,
+        DownloadCancelKind::Pause,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_download(
+    control: tauri::State<'_, DownloadControl>,
+    download_id: String,
+) -> Result<(), String> {
+    control.request(
+        validated_download_id(&download_id)?,
+        DownloadCancelKind::Cancel,
+    );
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -188,6 +264,113 @@ fn write_settings_file(
     let bytes = serde_json::to_vec_pretty(settings)
         .map_err(|error| format!("无法序列化下载设置：{error}"))?;
     fs::write(path, bytes).map_err(|error| format!("无法保存下载设置：{error}"))
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct DownloadIndexFile {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    tracks: HashMap<String, String>,
+}
+
+static DOWNLOAD_INDEX_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+fn read_download_index(app: &tauri::AppHandle) -> DownloadIndexFile {
+    let Ok(path) = app_config_path(app, DOWNLOAD_INDEX_FILE) else {
+        return DownloadIndexFile::default();
+    };
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write_download_index(app: &tauri::AppHandle, index: &DownloadIndexFile) -> Result<(), String> {
+    let path = app_config_path(app, DOWNLOAD_INDEX_FILE)?;
+    let bytes =
+        serde_json::to_vec_pretty(index).map_err(|error| format!("无法序列化下载索引：{error}"))?;
+    fs::write(path, bytes).map_err(|error| format!("无法保存下载索引：{error}"))
+}
+
+fn download_index_key(bvid: &str, cid: i64) -> String {
+    format!("{bvid}:{cid}")
+}
+
+pub fn record_downloaded_bilibili_track(
+    app: &tauri::AppHandle,
+    bvid: &str,
+    cid: i64,
+    file_name: &str,
+) {
+    let Some(file_name) = Path::new(file_name)
+        .file_name()
+        .and_then(|value| value.to_str())
+    else {
+        return;
+    };
+    let Ok(_guard) = DOWNLOAD_INDEX_LOCK.lock() else {
+        return;
+    };
+    let mut index = read_download_index(app);
+    index.version = 1;
+    index
+        .tracks
+        .insert(download_index_key(bvid, cid), file_name.to_owned());
+    let _ = write_download_index(app, &index);
+}
+
+fn forget_downloaded_index_files(app: &tauri::AppHandle, paths: &[PathBuf]) {
+    let names = paths
+        .iter()
+        .filter_map(|path| path.file_name().and_then(|value| value.to_str()))
+        .collect::<HashSet<_>>();
+    if names.is_empty() {
+        return;
+    }
+    let Ok(_guard) = DOWNLOAD_INDEX_LOCK.lock() else {
+        return;
+    };
+    let mut index = read_download_index(app);
+    let before = index.tracks.len();
+    index
+        .tracks
+        .retain(|_, file_name| !names.contains(file_name.as_str()));
+    if index.tracks.len() != before {
+        let _ = write_download_index(app, &index);
+    }
+}
+
+#[tauri::command]
+pub fn find_downloaded_bilibili_track(
+    app: tauri::AppHandle,
+    bvid: String,
+    cid: i64,
+) -> Result<Option<String>, String> {
+    let bvid = bvid.trim();
+    if bvid.is_empty()
+        || bvid.len() > 32
+        || !bvid.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || cid <= 0
+    {
+        return Ok(None);
+    }
+    let Ok(_guard) = DOWNLOAD_INDEX_LOCK.lock() else {
+        return Ok(None);
+    };
+    let key = download_index_key(bvid, cid);
+    let mut index = read_download_index(&app);
+    let Some(file_name) = index.tracks.get(&key).cloned() else {
+        return Ok(None);
+    };
+    let directory = download_directory(&app)?;
+    let path = directory.join(&file_name);
+    if path.is_file() {
+        return Ok(Some(path.to_string_lossy().into_owned()));
+    }
+    index.tracks.remove(&key);
+    let _ = write_download_index(&app, &index);
+    Ok(None)
 }
 
 fn read_hidden_downloads_file(app: &tauri::AppHandle) -> HiddenDownloadsFile {
@@ -1118,6 +1301,7 @@ fn remove_downloaded_file(
     delete_file: bool,
 ) -> Result<(), String> {
     let path = validated_download_file(app, path)?;
+    forget_downloaded_index_files(app, std::slice::from_ref(&path));
     if delete_file {
         fs::remove_file(&path).map_err(|error| format!("无法删除本地歌曲文件：{error}"))?;
         remove_hidden_download_paths(app, &[path])
@@ -1150,6 +1334,8 @@ pub fn clear_downloaded_tracks(
         }
     }
 
+    forget_downloaded_index_files(&app, &files);
+
     if delete_file {
         let mut deleted = Vec::new();
         for path in files {
@@ -1180,9 +1366,9 @@ pub fn clear_downloaded_tracks(
 #[cfg(test)]
 mod tests {
     use super::{
-        DownloadDisplayName, DownloadFileNameRule, DownloadProgress, DownloadStage,
-        clean_bilibili_download_name, hidden_download_key, is_temporary_download_name,
-        sanitize_file_stem,
+        DownloadCancelKind, DownloadControl, DownloadDisplayName, DownloadFileNameRule,
+        DownloadProgress, DownloadStage, clean_bilibili_download_name, hidden_download_key,
+        is_temporary_download_name, sanitize_file_stem,
     };
     use std::path::Path;
 
@@ -1300,6 +1486,24 @@ mod tests {
                 "title={title}, uploader={uploader}"
             );
         }
+    }
+
+    #[test]
+    fn tracks_and_clears_download_cancel_requests() {
+        let control = DownloadControl::default();
+        assert_eq!(control.requested("task-1"), None);
+
+        control.request("task-1", DownloadCancelKind::Pause);
+        assert_eq!(control.requested("task-1"), Some(DownloadCancelKind::Pause));
+
+        control.request("task-1", DownloadCancelKind::Cancel);
+        assert_eq!(
+            control.requested("task-1"),
+            Some(DownloadCancelKind::Cancel)
+        );
+
+        control.clear("task-1");
+        assert_eq!(control.requested("task-1"), None);
     }
 
     #[test]

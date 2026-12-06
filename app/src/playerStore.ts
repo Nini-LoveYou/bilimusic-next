@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 四态播放模式、随机洗牌袋、队列重排与共享音质偏好
+// v1.3 ｜ 2026-12-06 ｜ 四态播放、队列、共享音质与 B 站离线副本回退
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
@@ -285,6 +285,32 @@ interface LocalTrackResponse {
   coverUrl: string | null;
   durationSeconds: number;
   streamUrl: string;
+  path: string;
+}
+
+async function resolveDownloadedOfflineCopy(
+  track: PlayerTrack,
+): Promise<PlayerTrack | null> {
+  if (!track.bilibili) return null;
+  try {
+    const path = await invoke<string | null>("find_downloaded_bilibili_track", {
+      bvid: track.bilibili.bvid,
+      cid: track.bilibili.cid,
+    });
+    if (!path) return null;
+    const [resolved] = await invoke<LocalTrackResponse[]>("register_local_tracks", {
+      paths: [path],
+    });
+    if (!resolved?.streamUrl) return null;
+    return {
+      ...track,
+      streamUrl: resolved.streamUrl,
+      localPath: resolved.path,
+      qualityLabel: "离线副本",
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function resolveTrackStream(track: PlayerTrack) {
@@ -342,6 +368,8 @@ async function resolveTrackStream(track: PlayerTrack) {
     }
     return resolvedTrack;
   } catch (error) {
+    const offlineCopy = await resolveDownloadedOfflineCopy(track);
+    if (offlineCopy) return offlineCopy;
     throw new Error(
       typeof error === "string"
         ? error

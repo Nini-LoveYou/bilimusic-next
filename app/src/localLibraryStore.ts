@@ -1,7 +1,11 @@
+// v1.1 ｜ 2026-12-06 ｜ 追加下载歌曲到本地曲库并去重
+
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { PlayerTrack, TrackMetadataPatch } from "./playerStore";
 import { playerTrackToPlaylistTrack, type PlaylistTrack } from "./playlistStore";
+
+export const DOWNLOADED_LIBRARY_FOLDER_ID = "local-folder:downloads";
 
 export interface LocalMusicFolder {
   id: string;
@@ -15,6 +19,11 @@ export interface LocalMusicFolder {
 interface LocalMusicStore {
   folders: LocalMusicFolder[];
   createFolder: (title: string, tracks: PlayerTrack[]) => LocalMusicFolder;
+  addTracksToLibrary: (
+    folderId: string,
+    title: string,
+    tracks: PlayerTrack[],
+  ) => number;
   renameFolder: (folderId: string, title: string) => void;
   deleteFolder: (folderId: string) => void;
   removeTrack: (folderId: string, trackId: string) => void;
@@ -67,6 +76,54 @@ export const useLocalMusicStore = create<LocalMusicStore>()(
         };
         set((state) => ({ folders: [folder, ...state.folders] }));
         return folder;
+      },
+
+      addTracksToLibrary: (folderId, title, tracks) => {
+        const now = Date.now();
+        const seen = new Set<string>();
+        const converted = tracks
+          .filter((track) => {
+            if (seen.has(track.id)) return false;
+            seen.add(track.id);
+            return true;
+          })
+          .map(playerTrackToPlaylistTrack);
+        let added = 0;
+        set((state) => {
+          const existing = state.folders.find((folder) => folder.id === folderId);
+          if (!existing) {
+            added = converted.length;
+            return {
+              folders: [
+                {
+                  id: folderId,
+                  title: uniqueTitle(state.folders, title),
+                  tracks: converted,
+                  playCount: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+                ...state.folders,
+              ],
+            };
+          }
+          const existingIds = new Set(existing.tracks.map((track) => track.id));
+          const missing = converted.filter((track) => !existingIds.has(track.id));
+          added = missing.length;
+          if (missing.length === 0) return state;
+          return {
+            folders: state.folders.map((folder) =>
+              folder.id === folderId
+                ? {
+                    ...folder,
+                    tracks: [...missing, ...folder.tracks],
+                    updatedAt: now,
+                  }
+                : folder,
+            ),
+          };
+        });
+        return added;
       },
 
       renameFolder: (folderId, title) => {

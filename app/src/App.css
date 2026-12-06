@@ -1,4 +1,4 @@
-/* v1.4 ｜ 2026-12-06 ｜ 歌词浮层、队列拖动、设置页、搜索批量与工具按钮样式 */
+/* v1.5 ｜ 2026-12-06 ｜ 歌词浮层、队列拖动、设置页、搜索批量与下载任务控制样式 */
 
 @font-face {
       font-family: "Inter Local";
@@ -5514,6 +5514,7 @@
     .download-task-row-actions {
       display: flex;
       justify-content: flex-end;
+      gap: 6px;
       margin-top: 7px;
     }
 
@@ -5532,6 +5533,24 @@
     .download-task-retry:hover {
       border-color: color-mix(in srgb, var(--accent) 48%, var(--line-strong));
       background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    }
+
+    .download-task-cancel {
+      min-height: 24px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: transparent;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .download-task-cancel:hover {
+      border-color: color-mix(in srgb, #d9534f 42%, var(--line-strong));
+      color: #c94743;
+      background: color-mix(in srgb, #d9534f 7%, transparent);
     }
 
     .download-task-actions {

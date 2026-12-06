@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 歌曲菜单支持在本地曲库显示
+
 import {
   createContext,
   useCallback,
@@ -45,6 +47,7 @@ export interface SongMenuTarget {
   resolveTrack?: () => Promise<PlayerTrack>;
   move?: SongMoveOptions | null;
   openFolder?: SongFolderOptions;
+  library?: SongFolderOptions;
   delete?: SongDeleteOptions;
   allowDownload?: boolean;
 }
@@ -291,6 +294,11 @@ export function SongContextMenuProvider({
     );
   };
 
+  const openLibrary = (target: SongMenuTarget) => {
+    if (!target.library) return;
+    void runAction(target.library.run, "无法将歌曲加入本地曲库。");
+  };
+
   const startDownload = async (track: PlayerTrack) => {
     try {
       await startTrackDownload(track);
@@ -369,6 +377,7 @@ export function SongContextMenuProvider({
     menu?.target.kind === "playlist" ? menu.target.target : null;
   const hasMove = songTarget ? songTarget.move !== null : false;
   const hasFolder = Boolean(songTarget?.openFolder);
+  const hasLibrary = Boolean(songTarget?.library);
   const hasDelete = Boolean(songTarget?.delete);
 
   return (
@@ -477,6 +486,16 @@ export function SongContextMenuProvider({
                         >
                           <Icon name="folder" />
                           <span>{songTarget.openFolder?.label ?? "打开文件夹"}</span>
+                        </button>
+                      ) : null}
+                      {hasLibrary ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openLibrary(songTarget)}
+                        >
+                          <Icon name="import" />
+                          <span>{songTarget.library?.label ?? "在本地曲库显示"}</span>
                         </button>
                       ) : null}
                       <button

@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 注册歌词、封面缓存、数据目录与下载文件名规则命令
+// v1.3 ｜ 2026-12-06 ｜ 注册歌词、缓存、下载控制、离线索引与文件名规则命令
 
 mod audio_convert;
 mod bilibili;
@@ -43,6 +43,7 @@ pub fn run() {
             let bilibili = bilibili::BilibiliClient::new(data_dir.join("account-session.json"))
                 .map_err(std::io::Error::other)?;
             app.manage(bilibili);
+            app.manage(downloads::DownloadControl::default());
             downloads::cleanup_legacy_temporary_downloads(app.handle());
             Ok(())
         })
@@ -72,6 +73,9 @@ pub fn run() {
             downloads::remove_downloaded_track,
             downloads::clear_downloaded_tracks,
             downloads::remove_download_temporary,
+            downloads::pause_download,
+            downloads::cancel_download,
+            downloads::find_downloaded_bilibili_track,
             bilibili::search::search_bilibili,
             bilibili::auth::get_bilibili_login_qr,
             bilibili::auth::poll_bilibili_login,
