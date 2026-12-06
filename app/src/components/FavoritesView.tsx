@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 收藏夹全部下载与选择下载
+
 import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,
@@ -6,6 +8,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { startTrackDownload } from "../downloadActions";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
 import type { BiliAccount } from "../types";
@@ -84,11 +87,12 @@ interface VideoDetail {
   parts: VideoPart[];
 }
 
-type BulkAction = "play" | "queue" | "playlist" | null;
+type BulkAction = "play" | "queue" | "playlist" | "download" | null;
 type FavoriteOrder = "mtime" | "view" | "pubtime";
 
 const PAGE_SIZE = 20;
 const MAX_IMPORT_ITEMS = 600;
+const BATCH_RESOLVE_CONCURRENCY = 4;
 const FAVORITE_CACHE_TTL_MS = 5 * 60 * 1000;
 const FAVORITE_ORDER_LABELS: Record<FavoriteOrder, string> = {
   mtime: "最近收藏",
@@ -191,6 +195,9 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const [busyBvid, setBusyBvid] = useState("");
   const [busyPartCid, setBusyPartCid] = useState<number | null>(null);
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
+  const [bulkProgress, setBulkProgress] = useState("");
+  const [selectedBvids, setSelectedBvids] = useState<string[]>([]);
+  const [isSelectionDownloading, setIsSelectionDownloading] = useState(false);
   const [order, setOrder] = useState<FavoriteOrder>("mtime");
   const [managingTracks, setManagingTracks] = useState(false);
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
@@ -492,6 +499,18 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     };
   }, [account?.isLoggedIn, account?.mid, loadFolders]);
 
+  useEffect(() => {
+    setSelectedBvids([]);
+  }, [selectedFolderId, managingTracks]);
+
+  useEffect(() => {
+    setSelectedBvids((current) => {
+      const available = new Set(items.map((item) => item.bvid));
+      const next = current.filter((bvid) => available.has(bvid));
+      return next.length === current.length ? current : next;
+    });
+  }, [items]);
+
   const openFolder = (folderId: number) => {
     const sequence = ++itemSequence.current;
     detailSequence.current += 1;
@@ -600,7 +619,40 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     }
   };
 
-  const collectFolderTracks = async (folderId: number) => {
+  const resolveMediaTracks = useCallback(
+    async (
+      mediaItems: FavoriteMedia[],
+      onProgress?: (finished: number, total: number) => void,
+    ) => {
+      const resolved: Array<PlayerTrack | null> = mediaItems.map(() => null);
+      let cursor = 0;
+      let finished = 0;
+      const workers = Array.from(
+        { length: Math.min(BATCH_RESOLVE_CONCURRENCY, mediaItems.length) },
+        async () => {
+          while (cursor < mediaItems.length) {
+            const index = cursor;
+            cursor += 1;
+            try {
+              resolved[index] = await firstPartTrack(mediaItems[index]);
+            } catch {
+              resolved[index] = null;
+            }
+            finished += 1;
+            onProgress?.(finished, mediaItems.length);
+          }
+        },
+      );
+      await Promise.all(workers);
+      return resolved;
+    },
+    [firstPartTrack],
+  );
+
+  const collectFolderTracks = async (
+    folderId: number,
+    onProgress?: (finished: number, total: number) => void,
+  ) => {
     const allItems: FavoriteMedia[] = [];
     const seen = new Set<string>();
     let nextPage = 1;
@@ -622,28 +674,11 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       nextPage += 1;
     }
 
-    const tracks: PlayerTrack[] = [];
-    let failed = 0;
-    for (let index = 0; index < allItems.length; index += 4) {
-      const chunk = allItems.slice(index, index + 4);
-      const resolved = await Promise.all(
-        chunk.map(async (media) => {
-          try {
-            return await firstPartTrack(media);
-          } catch {
-            return null;
-          }
-        }),
-      );
-      for (const track of resolved) {
-        if (track) {
-          tracks.push(track);
-        } else {
-          failed += 1;
-        }
-      }
-    }
-    return { tracks, failed };
+    const resolved = await resolveMediaTracks(allItems, onProgress);
+    return {
+      tracks: resolved.filter((track): track is PlayerTrack => track !== null),
+      failed: resolved.filter((track) => track === null).length,
+    };
   };
 
   const playFolderFrom = async (anchorBvid: string, preferredTrack?: PlayerTrack) => {
@@ -675,8 +710,14 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const importFolder = async (action: Exclude<BulkAction, null>) => {
     if (!selectedFolderId) return;
     setBulkAction(action);
+    setBulkProgress("");
     try {
-      const { tracks, failed } = await collectFolderTracks(selectedFolderId);
+      const { tracks, failed } = await collectFolderTracks(
+        selectedFolderId,
+        action === "download"
+          ? (finished, total) => setBulkProgress(`${finished}/${total}`)
+          : undefined,
+      );
       if (tracks.length === 0) {
         throw new Error("这个收藏夹里没有可以导入的视频。");
       }
@@ -685,6 +726,24 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         await playQueue(tracks, 0);
       } else if (action === "queue") {
         enqueueTracks(tracks);
+      } else if (action === "download") {
+        let queued = 0;
+        for (const track of tracks) {
+          try {
+            await startTrackDownload(track);
+            queued += 1;
+          } catch {
+            // 单曲入队失败不阻塞其余视频。
+          }
+        }
+        if (queued === 0) throw new Error("没有可以下载的视频。");
+        const skipped = failed + (tracks.length - queued);
+        onNotify(
+          skipped > 0
+            ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载内容中查看进度`
+            : `已加入下载队列 ${queued} 首，可在下载内容中查看进度`,
+        );
+        return;
       } else {
         const playlist = createPlaylist({
           title: selectedFolder?.title || "B站收藏夹",
@@ -709,6 +768,64 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       onNotify(errorMessage(importError, "整理整个收藏夹失败。"));
     } finally {
       setBulkAction(null);
+      setBulkProgress("");
+    }
+  };
+
+  const selectedMediaItems = items.filter((media) => selectedBvids.includes(media.bvid));
+  const allMediaSelected = items.length > 0 && selectedBvids.length === items.length;
+
+  const toggleMediaSelected = (bvid: string) => {
+    setSelectedBvids((current) =>
+      current.includes(bvid)
+        ? current.filter((item) => item !== bvid)
+        : [...current, bvid],
+    );
+  };
+
+  const toggleSelectAllMedia = () => {
+    setSelectedBvids(allMediaSelected ? [] : items.map((item) => item.bvid));
+  };
+
+  const downloadSelectedMedia = async () => {
+    if (
+      selectedMediaItems.length === 0 ||
+      isSelectionDownloading ||
+      bulkAction !== null
+    ) {
+      return;
+    }
+    const targets = selectedMediaItems;
+    setIsSelectionDownloading(true);
+    setBulkProgress(`0/${targets.length}`);
+    try {
+      const resolved = await resolveMediaTracks(targets, (finished, total) => {
+        setBulkProgress(`${finished}/${total}`);
+      });
+      let queued = 0;
+      for (const track of resolved) {
+        if (!track) continue;
+        try {
+          await startTrackDownload(track);
+          queued += 1;
+        } catch {
+          // 单曲入队失败不阻塞其余视频。
+        }
+      }
+      if (queued === 0) {
+        onNotify("没有可以下载的视频。");
+        return;
+      }
+      const skipped = targets.length - queued;
+      setSelectedBvids([]);
+      onNotify(
+        skipped > 0
+          ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载内容中查看进度`
+          : `已加入下载队列 ${queued} 首，可在下载内容中查看进度`,
+      );
+    } finally {
+      setIsSelectionDownloading(false);
+      setBulkProgress("");
     }
   };
 
@@ -895,8 +1012,8 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           <h1>{selectedFolder?.title || "正在读取..."}</h1>
           <p>
             {managingTracks
-              ? "可逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。"
-              : "点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单时，每个视频默认取首 P。"}
+              ? "可勾选视频批量下载首 P，或逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。"
+              : "点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单或全部下载时，每个视频默认取首 P。"}
           </p>
           <small>
             {formatCount(mediaCount)} 首音乐 · {formatCount(selectedFolder?.playCount ?? 0)} 次播放
@@ -961,6 +1078,18 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 {bulkAction === "queue" ? "正在整理..." : "全部加入队列"}
               </button>
               <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("download")}
+              >
+                {bulkAction === "download"
+                  ? bulkProgress
+                    ? `准备中 ${bulkProgress}`
+                    : "正在整理..."
+                  : "全部下载"}
+              </button>
+              <button
                 className="collection-primary"
                 type="button"
                 disabled={isBulkBusy || mediaCount === 0}
@@ -991,6 +1120,32 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </label>
         <small>顺序由 B站提供，暂不支持手动拖动排序。</small>
       </div>
+
+      {managingTracks ? (
+        <div className="bili-select-bar" role="toolbar" aria-label="批量操作">
+          <button
+            type="button"
+            disabled={isSelectionDownloading}
+            onClick={toggleSelectAllMedia}
+          >
+            {allMediaSelected ? "取消全选" : "全选已加载"}
+          </button>
+          <span>
+            已选 {selectedBvids.length} / {items.length}
+          </span>
+          <div className="bili-select-bar-actions">
+            <button
+              type="button"
+              disabled={
+                selectedBvids.length === 0 || isSelectionDownloading || isBulkBusy
+              }
+              onClick={() => void downloadSelectedMedia()}
+            >
+              {isSelectionDownloading ? `准备中 ${bulkProgress}` : "下载所选"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {selectedMedia ? (
         <section className="fav-detail" ref={detailPanel} aria-busy={isLoadingDetail}>
@@ -1116,7 +1271,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 <article
                   className={`fav-item${managingTracks ? " is-managing" : ""}${
                     selectedMedia?.bvid === media.bvid ? " is-selected" : ""
-                  }`}
+                  }${selectedBvids.includes(media.bvid) ? " is-marked" : ""}`}
                   key={media.bvid}
                   onContextMenu={(event) =>
                     openSongMenu(event, {
@@ -1129,6 +1284,23 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                     })
                   }
                 >
+                  {managingTracks ? (
+                    <label
+                      className="fav-item-select"
+                      title={
+                        selectedBvids.includes(media.bvid) ? "取消选择" : "选择视频"
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedBvids.includes(media.bvid)}
+                        aria-label={`${
+                          selectedBvids.includes(media.bvid) ? "取消选择" : "选择"
+                        } ${media.title}`}
+                        onChange={() => toggleMediaSelected(media.bvid)}
+                      />
+                    </label>
+                  ) : null}
                   <button
                     className="fav-item-main"
                     type="button"

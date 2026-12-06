@@ -1,4 +1,4 @@
-/* v1.5 ｜ 2026-12-06 ｜ 歌词浮层、队列拖动、设置页、搜索批量与下载任务控制样式 */
+/* v1.6 ｜ 2026-12-06 ｜ 歌单与收藏夹批量下载样式 */
 
 @font-face {
       font-family: "Inter Local";
@@ -2886,7 +2886,28 @@
     }
     .fav-item:hover { border-color: var(--line); background: var(--panel-soft); }
     .fav-item.is-selected { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--accent-soft); }
-    .fav-item.is-managing { padding-right: 8px; }
+    .fav-item.is-marked {
+      border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+      background: color-mix(in srgb, var(--accent-soft) 62%, var(--panel-raised));
+    }
+    .fav-item.is-managing {
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      padding-right: 8px;
+    }
+    .fav-item-select {
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 40px;
+      cursor: pointer;
+    }
+    .fav-item-select input {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
     .fav-item-main {
       display: grid;
       grid-template-columns: 112px minmax(0, 1fr);

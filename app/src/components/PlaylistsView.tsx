@@ -1,3 +1,6 @@
+// v1.1 ｜ 2026-12-06 ｜ 歌单全部下载与选择下载
+
+import { invoke } from "@tauri-apps/api/core";
 import {
   useEffect,
   useMemo,
@@ -23,7 +26,8 @@ import {
 } from "@dnd-kit/sortable";
 import { restrictToParentElement } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
-import { usePlayerStore } from "../playerStore";
+import { startTrackDownload } from "../downloadActions";
+import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import {
   isLikedPlaylist,
   playlistCoverUrl,
@@ -46,6 +50,11 @@ interface PlaylistsViewProps {
 }
 
 const dragModifiers = [restrictToParentElement];
+const downloadResolveConcurrency = 3;
+
+interface BilibiliVideoParts {
+  parts: Array<{ cid: number }>;
+}
 
 interface PlaylistRemovalUndo {
   playlistId: string;
@@ -61,6 +70,10 @@ function formatDuration(seconds: number) {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
   }
   return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+function pendingBvid(trackId: string) {
+  return trackId.match(/^bilibili:(BV[0-9A-Za-z]+):/)?.[1] ?? "";
 }
 
 function PlaylistArtwork({
@@ -264,6 +277,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [managingTracks, setManagingTracks] = useState(false);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
   const [removeSelectedOpen, setRemoveSelectedOpen] = useState(false);
+  const [downloadAction, setDownloadAction] = useState<"all" | "selected" | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState("");
   const [undoRemoval, setUndoRemoval] = useState<PlaylistRemovalUndo | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -279,6 +294,10 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const selectedTracksForRemoval = selected
     ? selected.tracks.filter((track) => selectedTrackIds.has(track.id))
     : [];
+  const allTracksSelected =
+    selected !== null &&
+    selected.tracks.length > 0 &&
+    selectedTrackIds.size === selected.tracks.length;
   const visiblePlaylists = useMemo(
     () => playlists.filter((playlist) => !playlist.hidden),
     [playlists],
@@ -504,6 +523,86 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
       }
       return next;
     });
+  };
+
+  const toggleAllTracksSelected = () => {
+    if (!selected) return;
+    setSelectedTrackIds(
+      allTracksSelected
+        ? new Set()
+        : new Set(selected.tracks.map((track) => track.id)),
+    );
+  };
+
+  const resolveDownloadTrack = async (track: PlaylistTrack): Promise<PlayerTrack> => {
+    const playerTrack = playlistTrackToPlayerTrack(track);
+    if (playerTrack.source !== "bilibili" || playerTrack.bilibili) return playerTrack;
+    const bvid = pendingBvid(track.id);
+    if (!bvid) throw new Error("找不到这首 B站歌曲的来源。");
+    const video = await invoke<BilibiliVideoParts>("get_bilibili_parts", { bvid });
+    const part = video.parts[0];
+    if (!part) throw new Error("这个视频没有可以下载的分 P。");
+    return {
+      ...playerTrack,
+      id: `bilibili:${bvid}:${part.cid}`,
+      bilibili: { bvid, cid: part.cid },
+    };
+  };
+
+  const downloadPlaylistTracks = async (
+    tracks: PlaylistTrack[],
+    action: "all" | "selected",
+  ) => {
+    if (tracks.length === 0 || downloadAction) return;
+    setDownloadAction(action);
+    setDownloadProgress(`0/${tracks.length}`);
+    try {
+      const resolved: Array<PlayerTrack | null> = tracks.map(() => null);
+      let cursor = 0;
+      let finished = 0;
+      const workers = Array.from(
+        { length: Math.min(downloadResolveConcurrency, tracks.length) },
+        async () => {
+          while (cursor < tracks.length) {
+            const index = cursor;
+            cursor += 1;
+            try {
+              resolved[index] = await resolveDownloadTrack(tracks[index]);
+            } catch {
+              resolved[index] = null;
+            }
+            finished += 1;
+            setDownloadProgress(`${finished}/${tracks.length}`);
+          }
+        },
+      );
+      await Promise.all(workers);
+
+      let queued = 0;
+      for (const track of resolved) {
+        if (!track) continue;
+        try {
+          await startTrackDownload(track);
+          queued += 1;
+        } catch {
+          // 单曲入队失败不阻塞其余歌曲。
+        }
+      }
+      if (queued === 0) {
+        onNotify("没有可以下载的歌曲。");
+        return;
+      }
+      if (action === "selected") setSelectedTrackIds(new Set());
+      const skipped = tracks.length - queued;
+      onNotify(
+        skipped === 0
+          ? `已加入下载队列 ${queued} 首，可在下载内容中查看进度`
+          : `已加入下载队列 ${queued} 首，${skipped} 首读取失败，可在下载内容中查看进度`,
+      );
+    } finally {
+      setDownloadAction(null);
+      setDownloadProgress("");
+    }
   };
 
   const undoRemoveTracks = () => {
@@ -746,15 +845,52 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                   撤销删除
                 </button>
               ) : null}
-              {managingTracks && selectedTracksForRemoval.length > 0 ? (
+              {managingTracks ? (
+                <>
+                  <button
+                    className="collection-secondary"
+                    type="button"
+                    disabled={selected.tracks.length === 0 || downloadAction !== null}
+                    onClick={toggleAllTracksSelected}
+                  >
+                    {allTracksSelected ? "取消全选" : "全选"}
+                  </button>
+                  {selectedTracksForRemoval.length > 0 ? (
+                    <>
+                      <button
+                        className="collection-secondary"
+                        type="button"
+                        disabled={downloadAction !== null}
+                        onClick={() =>
+                          void downloadPlaylistTracks(selectedTracksForRemoval, "selected")
+                        }
+                      >
+                        {downloadAction === "selected"
+                          ? `准备中 ${downloadProgress}`
+                          : `下载选中 (${selectedTracksForRemoval.length})`}
+                      </button>
+                      <button
+                        className="collection-danger"
+                        type="button"
+                        onClick={() => setRemoveSelectedOpen(true)}
+                      >
+                        删除选中 ({selectedTracksForRemoval.length})
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              ) : (
                 <button
-                  className="collection-danger"
+                  className="collection-secondary"
                   type="button"
-                  onClick={() => setRemoveSelectedOpen(true)}
+                  disabled={selected.tracks.length === 0 || downloadAction !== null}
+                  onClick={() => void downloadPlaylistTracks(selected.tracks, "all")}
                 >
-                  删除选中 ({selectedTracksForRemoval.length})
+                  {downloadAction === "all"
+                    ? `准备中 ${downloadProgress}`
+                    : "全部下载"}
                 </button>
-              ) : null}
+              )}
               <button
                 className="collection-primary collection-play-all"
                 type="button"
