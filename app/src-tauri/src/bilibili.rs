@@ -45,8 +45,13 @@ pub struct BilibiliClient {
 impl BilibiliClient {
     pub fn new(cookie_file: PathBuf) -> Result<Self, String> {
         let session_file = cookie_file.with_extension("bin");
+        let older_cookie_file = cookie_file.with_file_name("bilibili-cookies.json");
         let jar = Arc::new(Jar::default());
-        restore_cookies(&jar, &session_file, &cookie_file);
+        restore_cookies(
+            &jar,
+            &session_file,
+            &[cookie_file.as_path(), older_cookie_file.as_path()],
+        );
         let client = Client::builder()
             .cookie_provider(jar.clone())
             .user_agent(USER_AGENT)
@@ -2390,16 +2395,16 @@ fn normalize_cover_url(value: &str) -> String {
     }
 }
 
-fn restore_cookies(jar: &Jar, session_file: &Path, legacy_file: &Path) {
-    let mut bytes = None;
+fn restore_cookies(jar: &Jar, session_file: &Path, legacy_files: &[&Path]) {
+    let mut source = None;
     let mut needs_migration = false;
 
     if let Ok(data) = fs::read(session_file) {
         match session_crypto::open(&data) {
-            Ok(Some(plain)) => bytes = Some(plain),
+            Ok(Some(plain)) => source = Some(plain),
             Ok(None) => {
                 // 旧版本或未知格式：先按明文尝试，成功后再迁移。
-                bytes = Some(data);
+                source = Some(data);
                 needs_migration = true;
             }
             Err(_) => {
@@ -2408,26 +2413,22 @@ fn restore_cookies(jar: &Jar, session_file: &Path, legacy_file: &Path) {
         }
     }
 
-    if bytes.is_none()
-        && let Ok(data) = fs::read(legacy_file)
-    {
-        bytes = Some(data);
-        needs_migration = true;
-    }
-
-    let Some(mut bytes) = bytes else {
-        return;
-    };
-    let mut stored = serde_json::from_slice::<Vec<StoredCookie>>(&bytes).ok();
-    if stored.is_none()
-        && let Ok(data) = fs::read(legacy_file)
-        && let Ok(parsed) = serde_json::from_slice::<Vec<StoredCookie>>(&data)
-    {
-        bytes = data;
-        stored = Some(parsed);
-        needs_migration = true;
-    }
-    let Some(stored) = stored else {
+    let selected = source.and_then(|data| {
+        serde_json::from_slice::<Vec<StoredCookie>>(&data)
+            .ok()
+            .map(|stored| (data, stored, needs_migration))
+    });
+    let selected = selected.or_else(|| {
+        legacy_files.iter().find_map(|legacy_file| {
+            if *legacy_file == session_file {
+                return None;
+            }
+            let data = fs::read(legacy_file).ok()?;
+            let stored = serde_json::from_slice::<Vec<StoredCookie>>(&data).ok()?;
+            Some((data, stored, true))
+        })
+    });
+    let Some((bytes, stored, needs_migration)) = selected else {
         return;
     };
 
@@ -2456,16 +2457,22 @@ fn restore_cookies(jar: &Jar, session_file: &Path, legacy_file: &Path) {
         }
     }
 
-    if needs_migration
-        && let Ok(sealed) = session_crypto::seal(&bytes)
-        && fs::write(session_file, sealed).is_ok()
-    {
-        if legacy_file != session_file {
-            let _ = fs::remove_file(legacy_file);
+    let migrated = if needs_migration {
+        session_crypto::seal(&bytes)
+            .and_then(|sealed| {
+                fs::write(session_file, sealed)
+                    .map_err(|error| format!("无法写入加密会话：{error}"))
+            })
+            .is_ok()
+    } else {
+        true
+    };
+    if migrated {
+        for legacy_file in legacy_files {
+            if *legacy_file != session_file {
+                let _ = fs::remove_file(legacy_file);
+            }
         }
-    } else if !needs_migration && legacy_file != session_file && legacy_file.exists() {
-        // 加密文件已经可用时，顺手清理残留的旧明文会话。
-        let _ = fs::remove_file(legacy_file);
     }
 }
 
@@ -3213,6 +3220,34 @@ mod tests {
             .jar
             .add_cookie_str("bili_jct=test-csrf; Domain=.bilibili.com; Path=/", &url);
         assert_eq!(client.csrf_token().as_deref(), Some("test-csrf"));
+    }
+
+    #[test]
+    fn migrates_legacy_bilibili_cookies_file() {
+        let cookie_file = test_cookie_path();
+        let older_cookie_file = cookie_file.with_file_name("bilibili-cookies.json");
+        let session_file = cookie_file.with_extension("bin");
+        let payload = br#"[{"name":"SESSDATA","value":"legacy-session"}]"#;
+        fs::write(&older_cookie_file, payload).unwrap();
+
+        let client = BilibiliClient::new(cookie_file.clone()).unwrap();
+        let url = Url::parse("https://api.bilibili.com/").unwrap();
+        let header = client.jar.cookies(&url).expect("restored legacy cookies");
+        assert!(header.to_str().unwrap().contains("SESSDATA=legacy-session"));
+        assert!(session_file.is_file());
+        assert!(!cookie_file.exists());
+        assert!(!older_cookie_file.exists());
+
+        let restored = BilibiliClient::new(cookie_file.clone()).unwrap();
+        let header = restored
+            .jar
+            .cookies(&url)
+            .expect("restored encrypted cookies");
+        assert!(header.to_str().unwrap().contains("SESSDATA=legacy-session"));
+
+        let _ = fs::remove_file(&cookie_file);
+        let _ = fs::remove_file(session_file);
+        let _ = fs::remove_file(older_cookie_file);
     }
 
     #[tokio::test]

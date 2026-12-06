@@ -59,7 +59,7 @@ npx tauri build --no-bundle
 
 - `npx tauri dev` 使用系统 AppData。
 - 打包版把 `data` 和 `cache` 放在 exe 同级目录；安装目录不可写时回退 AppData。
-- B 站登录 Cookie 在 Windows 上通过当前用户 DPAPI 加密后保存为 `account-session.bin`，旧版明文 `account-session.json` 会在首次启动时自动迁移并删除。
+- B 站登录 Cookie 在 Windows 上通过当前用户 DPAPI 加密后保存为 `account-session.bin`，旧版明文 `account-session.json` 和更早的 `bilibili-cookies.json` 会在首次启动时自动迁移并删除；旧 AppData 回滚备份中的文件不在自动清理范围内。
 - 歌单、播放历史、下载任务和播放会话保存在 WebView 的 localStorage 中。
 
 ## 文档
