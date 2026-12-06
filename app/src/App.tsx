@@ -14,6 +14,7 @@ import { Player } from "./components/Player";
 import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
 import { QueueDrawer } from "./components/QueueDrawer";
+import { SettingsView } from "./components/SettingsView";
 import { SideRail } from "./components/SideRail";
 import { SongContextMenuProvider } from "./components/SongContextMenu";
 import { SourceView } from "./components/SourceView";
@@ -190,7 +191,8 @@ function App() {
       rail === "favorites" ||
       rail === "playlists" ||
       rail === "history" ||
-      rail === "downloads"
+      rail === "downloads" ||
+      rail === "settings"
     ) {
       return;
     }
@@ -272,6 +274,8 @@ function App() {
               <HistoryView onNotify={showToast} />
             ) : activeRail === "downloads" ? (
               <DownloadsView onNotify={showToast} />
+            ) : activeRail === "settings" ? (
+              <SettingsView onNotify={showToast} />
             ) : activeSource === "home" ? (
               <HomeView
                 account={account}

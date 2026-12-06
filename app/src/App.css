@@ -5630,3 +5630,217 @@
       background: var(--ink);
       color: var(--inverse-ink);
     }
+
+    /* 设置页诊断区 */
+    .settings-emblem {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 104px;
+      aspect-ratio: 1;
+      border: 1px solid var(--line);
+      border-radius: 23px;
+      background:
+        radial-gradient(circle at 32% 28%, var(--accent-soft), transparent 56%),
+        var(--panel-soft);
+      color: var(--ink-2);
+      box-shadow: 0 14px 30px rgba(26, 42, 50, .1);
+    }
+
+    .settings-emblem .icon {
+      width: 34px;
+      height: 34px;
+    }
+
+    .settings-card {
+      margin-top: 18px;
+      padding: 22px 24px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--panel);
+    }
+
+    .settings-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .settings-card-head h2 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: -.02em;
+    }
+
+    .settings-link {
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-soft);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 620;
+      cursor: pointer;
+    }
+
+    .settings-link:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    .settings-facts {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+    }
+
+    .settings-facts > div {
+      display: grid;
+      grid-template-columns: 106px minmax(0, 1fr);
+      align-items: baseline;
+      gap: 14px;
+    }
+
+    .settings-facts dt {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .settings-facts dd {
+      min-width: 0;
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink-2);
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-card-note {
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .settings-empty {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 16px;
+      background: var(--panel-soft);
+    }
+
+    .settings-empty > .icon {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      color: var(--muted);
+    }
+
+    .settings-empty strong {
+      display: block;
+      font-size: 14px;
+    }
+
+    .settings-empty p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .settings-error-list {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .settings-error-list li {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel-soft);
+    }
+
+    .settings-error-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .settings-error-meta span {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--ink-2);
+      font-weight: 620;
+    }
+
+    .settings-error-list > li > p {
+      margin: 8px 0 0;
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.65;
+      word-break: break-word;
+    }
+
+    .settings-error-list details {
+      margin-top: 8px;
+    }
+
+    .settings-error-list summary {
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .settings-error-list pre {
+      max-height: 180px;
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--ink-2);
+      font-size: 11px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media (max-width: 720px) {
+      .settings-emblem {
+        width: 72px;
+        border-radius: 18px;
+      }
+
+      .settings-emblem .icon {
+        width: 26px;
+        height: 26px;
+      }
+
+      .settings-card {
+        padding: 18px;
+      }
+
+      .settings-facts > div {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
+      .settings-facts dd {
+        white-space: normal;
+      }
+    }

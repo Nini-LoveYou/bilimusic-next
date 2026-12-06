@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { reportErrorOnce } from "./errorReporting";
 import { useHistoryStore } from "./historyStore";
 import { resolveLocalTrackCovers } from "./localLibrary";
 
@@ -63,6 +64,15 @@ const PROGRESS_SAVE_INTERVAL_MS = 3000;
 const audio = new Audio();
 audio.preload = "metadata";
 
+function setAudioTime(seconds: number) {
+  if (!audio.src) return;
+  try {
+    audio.currentTime = seconds;
+  } catch {
+    // 元数据尚未加载完成时浏览器会拒绝设置进度；播放流程稍后会再次校正。
+  }
+}
+
 let playRequest = 0;
 
 function clamp(value: number, min: number, max: number) {
@@ -115,13 +125,17 @@ function readStoredJson(key: string) {
 function writeStoredJson(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+  } catch (error) {
+    reportErrorOnce("player-storage-write", "player-storage", error, `写入 ${key} 失败`);
+  }
 }
 
 function removeStoredValue(key: string) {
   try {
     localStorage.removeItem(key);
-  } catch {}
+  } catch (error) {
+    reportErrorOnce("player-storage-remove", "player-storage", error, `删除 ${key} 失败`);
+  }
 }
 
 function restoreTrack(value: unknown): PlayerTrack | null {
@@ -318,7 +332,9 @@ async function resolveTrackStream(track: PlayerTrack) {
           variant: "card",
         });
         if (coverUrl) resolvedTrack = { ...resolvedTrack, coverUrl };
-      } catch {}
+      } catch (error) {
+        reportErrorOnce("player-bilibili-cover", "player-cover", error, track.id);
+      }
     }
     return resolvedTrack;
   } catch (error) {
@@ -500,7 +516,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
               return coverUrl ? { ...track, coverUrl } : track;
             }),
           }));
-        } catch {}
+        } catch (error) {
+          reportErrorOnce("player-local-covers", "player-cover", error);
+        }
       }
 
       const bilibiliTracks = queue.filter(
@@ -528,7 +546,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
                     item.id === track.id ? { ...item, coverUrl } : item,
                   ),
                 }));
-              } catch {}
+              } catch (error) {
+                reportErrorOnce("player-remote-covers", "player-cover", error);
+              }
             }),
           );
         }
@@ -683,17 +703,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         audio.pause();
         audio.src = track.streamUrl;
         audio.load();
-        try {
-          audio.currentTime = startTime;
-        } catch {}
+        setAudioTime(startTime);
         await audio.play();
         if (request !== playRequest) return;
         useHistoryStore.getState().recordPlay(track);
-        if (startTime > 0) {
-          try {
-            audio.currentTime = startTime;
-          } catch {}
-        }
+        if (startTime > 0) setAudioTime(startTime);
         set({
           currentTime: startTime,
           duration: safeDuration(audio.duration, resolvedDuration),
@@ -729,16 +743,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       if (audio.paused) {
         const target =
           duration > 0 && currentTime >= duration - 0.5 ? 0 : Math.max(0, currentTime);
-        try {
-          audio.currentTime = duration > 0 ? Math.min(target, duration) : target;
-        } catch {}
+        setAudioTime(duration > 0 ? Math.min(target, duration) : target);
         try {
           await audio.play();
-          if (target > 0) {
-            try {
-              audio.currentTime = target;
-            } catch {}
-          }
+          if (target > 0) setAudioTime(target);
           set({
             currentTime: target,
             duration: safeDuration(audio.duration, duration),
@@ -773,11 +781,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       if (queue.length === 0) return;
       if (currentTime > 3) {
         set({ currentTime: 0 });
-        if (audio.src) {
-          try {
-            audio.currentTime = 0;
-          } catch {}
-        }
+        setAudioTime(0);
         persistProgressNow();
         return;
       }
@@ -789,11 +793,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const duration = safeDuration(get().duration);
       if (duration <= 0) return;
       const target = clamp(seconds, 0, duration);
-      if (audio.src) {
-        try {
-          audio.currentTime = target;
-        } catch {}
-      }
+      setAudioTime(target);
       set({ currentTime: target });
       persistProgressNow();
     },

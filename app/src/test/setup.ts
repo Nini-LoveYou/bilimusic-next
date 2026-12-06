@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 补充最小 DOM/Audio 桩，支持 playerStore 单元测试
+
 class MemoryStorage {
   private data = new Map<string, string>();
 
@@ -26,6 +28,55 @@ class MemoryStorage {
   }
 }
 
+export const audioInstances: FakeAudio[] = [];
+
+export class FakeAudio extends EventTarget {
+  private attributes = new Map<string, string>();
+  private source = "";
+
+  preload = "";
+  paused = true;
+  volume = 1;
+  currentTime = 0;
+  duration = Number.NaN;
+
+  constructor() {
+    super();
+    audioInstances.push(this);
+  }
+
+  get src() {
+    return this.source;
+  }
+
+  set src(value: string) {
+    this.source = value;
+    this.attributes.set("src", value);
+  }
+
+  play() {
+    this.paused = false;
+    this.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  }
+
+  pause() {
+    this.paused = true;
+    this.dispatchEvent(new Event("pause"));
+  }
+
+  load() {}
+
+  getAttribute(name: string) {
+    return this.attributes.get(name) ?? null;
+  }
+
+  removeAttribute(name: string) {
+    this.attributes.delete(name);
+    if (name === "src") this.source = "";
+  }
+}
+
 const storage = new MemoryStorage();
 
 Object.defineProperty(globalThis, "localStorage", {
@@ -35,5 +86,26 @@ Object.defineProperty(globalThis, "localStorage", {
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,
-  value: { localStorage: storage },
+  value: {
+    localStorage: storage,
+    location: { href: "http://localhost/" },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  },
+});
+
+Object.defineProperty(globalThis, "document", {
+  configurable: true,
+  value: {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    visibilityState: "visible",
+  },
+});
+
+Object.defineProperty(globalThis, "Audio", {
+  configurable: true,
+  value: FakeAudio,
 });

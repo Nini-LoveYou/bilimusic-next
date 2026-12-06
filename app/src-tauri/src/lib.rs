@@ -1,5 +1,6 @@
 mod audio_convert;
 mod bilibili;
+mod diagnostics;
 mod downloads;
 mod local_media;
 mod session_crypto;
@@ -45,6 +46,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_meta,
+            diagnostics::log_frontend_error,
+            diagnostics::read_frontend_errors,
+            diagnostics::get_log_location,
+            diagnostics::export_diagnostics,
+            diagnostics::open_log_folder,
             local_media::register_local_tracks,
             local_media::register_local_folder,
             local_media::cache_remote_image,

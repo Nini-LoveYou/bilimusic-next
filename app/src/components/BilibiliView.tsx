@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { reportErrorOnce } from "../errorReporting";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
@@ -242,7 +243,9 @@ export function BilibiliView({
       ].slice(0, suggestionCount);
       try {
         localStorage.setItem(recentSearchesStorageKey, JSON.stringify(next));
-      } catch {}
+      } catch (error) {
+        reportErrorOnce("search-history-storage", "local-storage", error);
+      }
       return next;
     });
   }
@@ -405,7 +408,9 @@ export function BilibiliView({
     setPreferredQualityId(qualityId);
     try {
       localStorage.setItem(QUALITY_STORAGE_KEY, String(qualityId));
-    } catch {}
+    } catch (error) {
+      reportErrorOnce("quality-preference-storage", "local-storage", error);
+    }
     const choice = qualityChoices.find((item) => item.id === qualityId);
     const isCurrentBilibiliTrack =
       target && currentTrack?.id === `bilibili:${target.video.bvid}:${target.part.cid}`;

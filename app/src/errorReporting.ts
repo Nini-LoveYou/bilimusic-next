@@ -1,3 +1,7 @@
+// v1.1 ｜ 2026-12-06 ｜ 错误日志同步落盘、持久日志读取与诊断导出
+
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
 const ERROR_LOG_KEY = ["bilimusic", "error", "log"].join("-");
 const MAX_ERROR_ENTRIES = 30;
 
@@ -7,6 +11,8 @@ export interface ErrorLogEntry {
   message: string;
   detail?: string;
 }
+
+const reportedOnce = new Set<string>();
 
 function readErrorLog(): ErrorLogEntry[] {
   try {
@@ -22,7 +28,8 @@ function readErrorLog(): ErrorLogEntry[] {
         typeof (entry as ErrorLogEntry).kind === "string" &&
         typeof (entry as ErrorLogEntry).message === "string",
     );
-  } catch {
+  } catch (error) {
+    console.warn("[BiliMusic] 读取本地错误缓存失败", error);
     return [];
   }
 }
@@ -30,9 +37,16 @@ function readErrorLog(): ErrorLogEntry[] {
 function writeErrorLog(entries: ErrorLogEntry[]) {
   try {
     localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(entries.slice(-MAX_ERROR_ENTRIES)));
-  } catch {
-    // 本地存储不可用时仍然保留控制台输出。
+  } catch (error) {
+    console.warn("[BiliMusic] 写入本地错误缓存失败", error);
   }
+}
+
+function persistErrorLogEntry(entry: ErrorLogEntry) {
+  if (!isTauri()) return;
+  void invoke("log_frontend_error", { entry }).catch((error: unknown) => {
+    console.warn("[BiliMusic] 错误日志落盘失败", error);
+  });
 }
 
 function describeError(error: unknown) {
@@ -64,9 +78,21 @@ export function reportError(kind: string, error: unknown, detail?: string) {
   console.error(`[BiliMusic] ${kind}`, error, detail ?? "");
   try {
     writeErrorLog([...readErrorLog(), entry]);
-  } catch {
-    // 记录失败不应影响错误兜底界面。
+  } catch (writeError) {
+    console.warn("[BiliMusic] 错误缓存更新失败", writeError);
   }
+  persistErrorLogEntry(entry);
+}
+
+export function reportErrorOnce(
+  key: string,
+  kind: string,
+  error: unknown,
+  detail?: string,
+) {
+  if (reportedOnce.has(key)) return;
+  reportedOnce.add(key);
+  reportError(kind, error, detail);
 }
 
 export function installGlobalErrorHandlers() {
@@ -86,14 +112,64 @@ export function getErrorLog(): ErrorLogEntry[] {
   return readErrorLog();
 }
 
-export function buildDiagnosticReport(error?: Error | null) {
+function mergeErrorLogs(...logs: ErrorLogEntry[][]) {
+  const merged = new Map<string, ErrorLogEntry>();
+  for (const entry of logs.flat()) {
+    const key = `${entry.at}:${entry.kind}:${entry.message}:${entry.detail ?? ""}`;
+    merged.set(key, entry);
+  }
+  return Array.from(merged.values())
+    .sort((left, right) => left.at - right.at)
+    .slice(-MAX_ERROR_ENTRIES);
+}
+
+export async function getPersistedErrorLog(): Promise<ErrorLogEntry[]> {
+  if (!isTauri()) return [];
+  try {
+    return await invoke<ErrorLogEntry[]>("read_frontend_errors");
+  } catch (error) {
+    console.warn("[BiliMusic] 读取落盘错误日志失败", error);
+    return [];
+  }
+}
+
+export async function getLogDirectory(): Promise<string> {
+  if (!isTauri()) return "";
+  try {
+    return await invoke<string>("get_log_location");
+  } catch (error) {
+    console.warn("[BiliMusic] 读取日志目录失败", error);
+    return "";
+  }
+}
+
+export function buildDiagnosticReport(
+  error?: Error | null,
+  entries: ErrorLogEntry[] = readErrorLog(),
+) {
   const report = {
     generatedAt: new Date().toISOString(),
     app: "BiliMusic Next",
     href: window.location.href,
     userAgent: navigator.userAgent,
     error: error ? describeError(error) : null,
-    recentErrors: readErrorLog(),
+    recentErrors: entries,
   };
   return JSON.stringify(report, null, 2);
+}
+
+export async function exportDiagnosticReport(error?: Error | null) {
+  if (!isTauri()) {
+    throw new Error("诊断导出只在桌面客户端中可用。");
+  }
+  const entries = mergeErrorLogs(readErrorLog(), await getPersistedErrorLog());
+  const report = buildDiagnosticReport(error, entries);
+  return invoke<string>("export_diagnostics", { report });
+}
+
+export async function openLogDirectory() {
+  if (!isTauri()) {
+    throw new Error("日志目录只在桌面客户端中可用。");
+  }
+  await invoke("open_log_folder");
 }
