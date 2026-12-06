@@ -114,6 +114,10 @@ export function IconSprite() {
         <symbol id="i-arrow" viewBox="0 0 24 24">
           <path d="m9 5 7 7-7 7" />
         </symbol>
+        <symbol id="i-sequential" viewBox="0 0 24 24">
+          <path d="M4 6.5h7M4 12h7M4 17.5h5" />
+          <path d="M13 8v8l7-4Z" />
+        </symbol>
         <symbol id="i-shuffle" viewBox="0 0 24 24">
           <path d="M4 7h3.2c4.8 0 4.8 10 9.6 10H20M16.5 3.5 20 7l-3.5 3.5M4 17h3.2c1.3 0 2.3-.7 3.2-1.7M14 8.7c.6-.9 1.5-1.7 2.8-1.7H20M16.5 13.5 20 17l-3.5 3.5" />
         </symbol>
@@ -126,6 +130,11 @@ export function IconSprite() {
         <symbol id="i-repeat" viewBox="0 0 24 24">
           <path d="M6 8h10.5a3 3 0 0 1 3 3v2M18 16H7.5a3 3 0 0 1-3-3v-2" />
           <path d="m15.5 5 3 3-3 3M8.5 13l-3 3 3 3" />
+        </symbol>
+        <symbol id="i-repeat-one" viewBox="0 0 24 24">
+          <path d="M6 8h10.5a3 3 0 0 1 3 3v2M18 16H7.5a3 3 0 0 1-3-3v-2" />
+          <path d="m15.5 5 3 3-3 3M8.5 13l-3 3 3 3" />
+          <path d="M11.3 10.3h1.2v3.4M11 13.7h1.8" />
         </symbol>
         <symbol id="i-volume" viewBox="0 0 24 24">
           <path d="M4 10h4l5-4v12l-5-4H4Z" />

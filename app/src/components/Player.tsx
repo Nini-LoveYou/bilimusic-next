@@ -1,6 +1,8 @@
+// v1.1 ｜ 2026-12-06 ｜ 四态播放模式按钮
+
 import { useRef } from "react";
 import { isPendingDownload, useDownloadStore } from "../downloadStore";
-import { usePlayerStore } from "../playerStore";
+import { usePlayerStore, type PlayMode } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 
@@ -18,6 +20,13 @@ function formatTime(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
+
+const PLAY_MODE_LABELS: Record<PlayMode, string> = {
+  sequential: "顺序播放",
+  repeat: "列表循环",
+  "repeat-one": "单曲循环",
+  shuffle: "随机播放",
+};
 
 export function Player({
   liked,
@@ -80,9 +89,8 @@ export function Player({
   };
 
   const handlePlayMode = () => {
-    const nextMode = playMode === "repeat" ? "shuffle" : "repeat";
-    cyclePlayMode();
-    onNotify(nextMode === "shuffle" ? "已切换到随机播放" : "已切换到循环播放");
+    const nextMode = cyclePlayMode();
+    onNotify(`已切换到${PLAY_MODE_LABELS[nextMode]}`);
   };
 
   const seekFromClientX = (clientX: number) => {
@@ -146,8 +154,8 @@ export function Player({
           <button
             className="icon-button mode-button"
             type="button"
-            aria-label={playMode === "shuffle" ? "随机播放，点击切换为循环播放" : "循环播放，点击切换为随机播放"}
-            title={playMode === "shuffle" ? "随机播放" : "循环播放"}
+            aria-label={`${PLAY_MODE_LABELS[playMode]}，点击切换播放模式`}
+            title={PLAY_MODE_LABELS[playMode]}
             onClick={handlePlayMode}
           >
             <Icon name={playMode} />

@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-06 ｜ playerStore 队列、播放模式、持久化与恢复测试
+// v1.1 ｜ 2026-12-06 ｜ 四态播放模式、洗牌袋与队列重排测试
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,6 +28,7 @@ function makeTrack(id: string, overrides: Partial<PlayerTrack> = {}): PlayerTrac
 }
 
 function resetStore() {
+  usePlayerStore.getState().clearQueue();
   usePlayerStore.setState({
     queue: [],
     currentIndex: 0,
@@ -146,12 +147,12 @@ describe("playerStore 播放控制", () => {
     expect(usePlayerStore.getState().volume).toBe(0);
   });
 
-  it("播放模式在顺序和随机之间切换", () => {
+  it("播放模式按顺序循环切换四种状态", () => {
     expect(usePlayerStore.getState().playMode).toBe("repeat");
-    usePlayerStore.getState().cyclePlayMode();
-    expect(usePlayerStore.getState().playMode).toBe("shuffle");
-    usePlayerStore.getState().cyclePlayMode();
-    expect(usePlayerStore.getState().playMode).toBe("repeat");
+    expect(usePlayerStore.getState().cyclePlayMode()).toBe("repeat-one");
+    expect(usePlayerStore.getState().cyclePlayMode()).toBe("shuffle");
+    expect(usePlayerStore.getState().cyclePlayMode()).toBe("sequential");
+    expect(usePlayerStore.getState().cyclePlayMode()).toBe("repeat");
   });
 
   it("拖动进度会限制在总时长内", () => {
@@ -187,24 +188,108 @@ describe("playerStore 播放控制", () => {
     });
   });
 
-  it("随机播放不会立即重复当前歌曲", async () => {
+  it("随机播放使用洗牌袋，一轮内不重复曲目", async () => {
+    const tracks = ["a", "b", "c", "d"].map((id) =>
+      makeTrack(id, { streamUrl: `http://127.0.0.1:9/${id}` }),
+    );
+    usePlayerStore.setState({
+      queue: tracks,
+      currentIndex: 0,
+      playMode: "shuffle",
+    });
+    const visited = new Set<number>([0]);
+
+    for (let step = 0; step < 3; step += 1) {
+      await usePlayerStore.getState().next();
+      const index = usePlayerStore.getState().currentIndex;
+      expect(visited.has(index)).toBe(false);
+      visited.add(index);
+    }
+    expect(visited.size).toBe(4);
+  });
+
+  it("顺序播放在队列末尾停止", async () => {
+    usePlayerStore.setState({
+      queue: [
+        makeTrack("a", { streamUrl: "http://127.0.0.1:9/a" }),
+        makeTrack("b", { streamUrl: "http://127.0.0.1:9/b" }),
+      ],
+      currentIndex: 1,
+      playMode: "sequential",
+      isPlaying: true,
+    });
+
+    await usePlayerStore.getState().next();
+
+    const state = usePlayerStore.getState();
+    expect(state.currentIndex).toBe(1);
+    expect(state.isPlaying).toBe(false);
+  });
+
+  it("单曲循环在自动结束时重播当前曲目", async () => {
+    usePlayerStore.setState({
+      queue: [makeTrack("a", { streamUrl: "http://127.0.0.1:9/a" })],
+      currentIndex: 0,
+      playMode: "repeat-one",
+    });
+
+    await usePlayerStore.getState().next(true);
+
+    expect(usePlayerStore.getState().currentIndex).toBe(0);
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
+  });
+
+  it("单曲循环时手动下一首仍切到下一首", async () => {
     usePlayerStore.setState({
       queue: [
         makeTrack("a", { streamUrl: "http://127.0.0.1:9/a" }),
         makeTrack("b", { streamUrl: "http://127.0.0.1:9/b" }),
       ],
       currentIndex: 0,
-      playMode: "shuffle",
+      playMode: "repeat-one",
     });
-    const random = vi
-      .spyOn(Math, "random")
-      .mockReturnValueOnce(0.1)
-      .mockReturnValueOnce(0.9);
 
     await usePlayerStore.getState().next();
 
     expect(usePlayerStore.getState().currentIndex).toBe(1);
-    random.mockRestore();
+  });
+});
+
+describe("playerStore 队列重排", () => {
+  it("拖动重排后保持当前歌曲指向", () => {
+    usePlayerStore.setState({
+      queue: [makeTrack("a"), makeTrack("b"), makeTrack("c")],
+      currentIndex: 1,
+    });
+
+    usePlayerStore.getState().moveTrack(0, 2);
+
+    const state = usePlayerStore.getState();
+    expect(state.queue.map((track) => track.id)).toEqual(["b", "c", "a"]);
+    expect(state.currentIndex).toBe(0);
+    expect(state.queue[state.currentIndex].id).toBe("b");
+  });
+
+  it("清空队列会停止播放并持久化空会话", () => {
+    usePlayerStore.setState({
+      queue: [makeTrack("a"), makeTrack("b")],
+      currentIndex: 1,
+      isPlaying: true,
+      currentTime: 30,
+      duration: 180,
+    });
+
+    usePlayerStore.getState().clearQueue();
+
+    const state = usePlayerStore.getState();
+    expect(state.queue).toEqual([]);
+    expect(state.currentIndex).toBe(0);
+    expect(state.currentTime).toBe(0);
+    expect(state.isPlaying).toBe(false);
+    const persisted = JSON.parse(
+      localStorage.getItem("bilimusic-player-session") ?? "null",
+    );
+    expect(persisted.queue).toEqual([]);
   });
 });
 

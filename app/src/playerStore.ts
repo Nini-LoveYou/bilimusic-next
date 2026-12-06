@@ -1,10 +1,20 @@
+// v1.1 ｜ 2026-12-06 ｜ 四态播放模式、随机洗牌袋与队列重排
+
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { reportErrorOnce } from "./errorReporting";
 import { useHistoryStore } from "./historyStore";
 import { resolveLocalTrackCovers } from "./localLibrary";
 
-export type PlayMode = "repeat" | "shuffle";
+export type PlayMode = "sequential" | "repeat" | "repeat-one" | "shuffle";
+
+const PLAY_MODE_ORDER: PlayMode[] = ["sequential", "repeat", "repeat-one", "shuffle"];
+
+export function normalizePlayMode(value: unknown): PlayMode {
+  return value === "sequential" || value === "repeat-one" || value === "shuffle"
+    ? value
+    : "repeat";
+}
 
 export interface PlayerTrack {
   id: string;
@@ -48,11 +58,13 @@ interface PlayerStore {
   refreshSessionCovers: () => Promise<void>;
   playTrackAt: (index: number, startAt?: number) => Promise<void>;
   toggle: () => Promise<void>;
-  next: () => Promise<void>;
+  next: (automatic?: boolean) => Promise<void>;
   previous: () => Promise<void>;
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
-  cyclePlayMode: () => void;
+  cyclePlayMode: () => PlayMode;
+  moveTrack: (fromIndex: number, toIndex: number) => void;
+  clearQueue: () => void;
   clearError: () => void;
 }
 
@@ -255,7 +267,7 @@ function loadPlayerSession(): RestoredPlayerSession | null {
       typeof stored.volume === "number" && Number.isFinite(stored.volume)
         ? clamp(stored.volume, 0, 1)
         : 0.72,
-    playMode: stored.playMode === "shuffle" ? "shuffle" : "repeat",
+    playMode: normalizePlayMode(stored.playMode),
   };
 }
 
@@ -352,6 +364,41 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   let progressTimer: number | null = null;
   let sessionSaveTimer: number | null = null;
   let lastProgressSavedAt = 0;
+  let shuffleBag: number[] = [];
+  let shuffleHistory: number[] = [];
+
+  const resetShuffleState = () => {
+    shuffleBag = [];
+    shuffleHistory = [];
+  };
+
+  const drawShuffleIndex = (currentIndex: number, length: number) => {
+    if (length <= 1) return currentIndex;
+    if (shuffleBag.some((index) => index >= length)) resetShuffleState();
+    if (shuffleBag.length === 0) {
+      shuffleBag = Array.from({ length }, (_, index) => index);
+      for (let index = shuffleBag.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [shuffleBag[index], shuffleBag[swapIndex]] = [
+          shuffleBag[swapIndex],
+          shuffleBag[index],
+        ];
+      }
+      const currentPosition = shuffleBag.indexOf(currentIndex);
+      if (currentPosition >= 0) {
+        shuffleBag.splice(currentPosition, 1);
+        shuffleBag.unshift(currentIndex);
+      }
+    }
+    let target = shuffleBag.pop() ?? currentIndex;
+    if (target === currentIndex && shuffleBag.length > 0) {
+      shuffleBag.unshift(target);
+      target = shuffleBag.pop() ?? currentIndex;
+    }
+    shuffleHistory.push(currentIndex);
+    if (shuffleHistory.length > 200) shuffleHistory.shift();
+    return target;
+  };
 
   const persistProgressNow = () => {
     if (progressTimer !== null) {
@@ -440,7 +487,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     scheduleProgressSave();
   });
   audio.addEventListener("ended", () => {
-    void get().next();
+    void get().next(true);
   });
   audio.addEventListener("error", () => {
     if (!audio.getAttribute("src")) return;
@@ -477,6 +524,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     error: null,
 
     playQueue: async (tracks, startIndex = 0) => {
+      resetShuffleState();
       if (tracks.length === 0) {
         set({
           queue: [],
@@ -567,6 +615,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     enqueueNext: async (track) => {
+      resetShuffleState();
       const state = get();
       if (state.queue.length === 0) {
         set({
@@ -596,6 +645,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     removeTrackAt: async (index) => {
       const { queue, currentIndex, isPlaying } = get();
       if (index < 0 || index >= queue.length) return;
+      resetShuffleState();
       const nextQueue = queue.filter((_, itemIndex) => itemIndex !== index);
       if (nextQueue.length === 0) {
         audio.pause();
@@ -761,29 +811,46 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       }
     },
 
-    next: async () => {
+    next: async (automatic = false) => {
       const { queue, currentIndex, playMode } = get();
       if (queue.length === 0) return;
 
-      let nextIndex = currentIndex + 1;
-      if (playMode === "shuffle" && queue.length > 1) {
-        do {
-          nextIndex = Math.floor(Math.random() * queue.length);
-        } while (nextIndex === currentIndex);
-      } else if (nextIndex >= queue.length) {
+      if (automatic && playMode === "repeat-one") {
+        await get().playTrackAt(currentIndex, 0);
+        return;
+      }
+
+      let nextIndex: number;
+      if (playMode === "shuffle") {
+        nextIndex = drawShuffleIndex(currentIndex, queue.length);
+      } else if (currentIndex + 1 < queue.length) {
+        nextIndex = currentIndex + 1;
+      } else if (playMode === "sequential") {
+        audio.pause();
+        set({ isPlaying: false, isLoading: false });
+        persistSessionNow();
+        return;
+      } else {
         nextIndex = 0;
       }
       await get().playTrackAt(nextIndex);
     },
 
     previous: async () => {
-      const { queue, currentIndex, currentTime } = get();
+      const { queue, currentIndex, currentTime, playMode } = get();
       if (queue.length === 0) return;
       if (currentTime > 3) {
         set({ currentTime: 0 });
         setAudioTime(0);
         persistProgressNow();
         return;
+      }
+      if (playMode === "shuffle" && shuffleHistory.length > 0) {
+        const previousIndex = shuffleHistory.pop();
+        if (previousIndex !== undefined && previousIndex < queue.length) {
+          await get().playTrackAt(previousIndex);
+          return;
+        }
       }
       const previousIndex = currentIndex <= 0 ? queue.length - 1 : currentIndex - 1;
       await get().playTrackAt(previousIndex);
@@ -806,7 +873,55 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     cyclePlayMode: () => {
-      set({ playMode: get().playMode === "repeat" ? "shuffle" : "repeat" });
+      const modeIndex = PLAY_MODE_ORDER.indexOf(get().playMode);
+      const playMode = PLAY_MODE_ORDER[(modeIndex + 1) % PLAY_MODE_ORDER.length];
+      set({ playMode });
+      persistSessionNow();
+      return playMode;
+    },
+
+    moveTrack: (fromIndex, toIndex) => {
+      const { queue, currentIndex } = get();
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= queue.length ||
+        toIndex >= queue.length
+      ) {
+        return;
+      }
+      const nextQueue = queue.slice();
+      const [moved] = nextQueue.splice(fromIndex, 1);
+      if (!moved) return;
+      nextQueue.splice(toIndex, 0, moved);
+      let nextIndex = currentIndex;
+      if (fromIndex === currentIndex) {
+        nextIndex = toIndex;
+      } else if (fromIndex < currentIndex && toIndex >= currentIndex) {
+        nextIndex = currentIndex - 1;
+      } else if (fromIndex > currentIndex && toIndex <= currentIndex) {
+        nextIndex = currentIndex + 1;
+      }
+      resetShuffleState();
+      set({ queue: nextQueue, currentIndex: nextIndex });
+      persistSessionNow();
+    },
+
+    clearQueue: () => {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      resetShuffleState();
+      set({
+        queue: [],
+        currentIndex: 0,
+        currentTime: 0,
+        duration: 0,
+        isPlaying: false,
+        isLoading: false,
+        error: null,
+      });
       persistSessionNow();
     },
 
