@@ -38,6 +38,9 @@ uuid = { version = "1", features = ["v4"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.dev]
+debug = 0
+
 [profile.release]
 codegen-units = 1
 lto = true
