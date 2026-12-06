@@ -42,5 +42,4 @@
 
 ## P2 · 工程与安全
 
-- 将前端错误日志落盘并提供设置页诊断导出；逐步清理静默 `catch {}`。
-- 继续补充 playerStore 与组件测试；按模块拆分 `bilibili.rs` 和 `local_media.rs`。
+- 补充组件测试：需要引入 jsdom、@testing-library/react 等 devDependencies（新增依赖，待批准）。
