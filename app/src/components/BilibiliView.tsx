@@ -1,6 +1,14 @@
+// v1.1 ｜ 2026-12-06 ｜ 音质偏好改用共享模块并同步设置页变更
+
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { reportErrorOnce } from "../errorReporting";
+import {
+  qualityChoices,
+  readPreferredQualityId,
+  subscribeQualityChange,
+  writePreferredQualityId,
+} from "../playbackPreferences";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { CoverImage } from "./CoverImage";
@@ -83,23 +91,6 @@ type SearchMode = "music" | "all";
 const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
 const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
 const suggestionCount = 4;
-const QUALITY_STORAGE_KEY = "music-quality";
-const qualityChoices = [
-  { id: 0, label: "自动 · 最高 AAC", shortLabel: "自动" },
-  { id: 30251, label: "Hi-Res 无损 · FLAC（大会员）", shortLabel: "Hi-Res" },
-  { id: 30280, label: "高品质 · AAC 192K", shortLabel: "192K" },
-  { id: 30232, label: "标准 · AAC 132K", shortLabel: "132K" },
-  { id: 30216, label: "流畅 · AAC 64K", shortLabel: "64K" },
-];
-
-function getInitialQuality() {
-  try {
-    const saved = Number(localStorage.getItem(QUALITY_STORAGE_KEY));
-    return qualityChoices.some((choice) => choice.id === saved) ? saved : 0;
-  } catch {
-    return 0;
-  }
-}
 
 function getInitialRecentSearches() {
   try {
@@ -211,7 +202,7 @@ export function BilibiliView({
   const [selectedVideo, setSelectedVideo] = useState<VideoDetail | null>(null);
   const [isLoadingVideo, setIsLoadingVideo] = useState(false);
   const [playingCid, setPlayingCid] = useState<number | null>(null);
-  const [preferredQualityId, setPreferredQualityId] = useState(getInitialQuality);
+  const [preferredQualityId, setPreferredQualityId] = useState(readPreferredQualityId);
   const [recentSearches, setRecentSearches] = useState<string[]>(
     getInitialRecentSearches,
   );
@@ -233,6 +224,8 @@ export function BilibiliView({
     () => mergeSuggestions(recentSearches),
     [recentSearches],
   );
+
+  useEffect(() => subscribeQualityChange(setPreferredQualityId), []);
 
   function rememberSearch(query: string) {
     setRecentSearches((current) => {
@@ -406,10 +399,12 @@ export function BilibiliView({
     target: { video: VideoDetail; part: VideoPart } | null = lastPlayed,
   ) => {
     setPreferredQualityId(qualityId);
-    try {
-      localStorage.setItem(QUALITY_STORAGE_KEY, String(qualityId));
-    } catch (error) {
-      reportErrorOnce("quality-preference-storage", "local-storage", error);
+    if (!writePreferredQualityId(qualityId)) {
+      reportErrorOnce(
+        "quality-preference-storage",
+        "local-storage",
+        new Error("音质偏好写入本地存储失败"),
+      );
     }
     const choice = qualityChoices.find((item) => item.id === qualityId);
     const isCurrentBilibiliTrack =

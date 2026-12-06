@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-06 ｜ B 站音频下载、续传与封面获取（从 bilibili.rs 拆出）
+// v1.1 ｜ 2026-12-06 ｜ B 站音频下载、续传与封面获取（支持下载文件名规则）
 
 use super::models::BiliDownload;
 use super::util::network_error;
@@ -42,6 +42,7 @@ pub async fn download_bilibili_audio(
         title.clone()
     };
     let display_name = downloads::clean_bilibili_download_name(&title, &artist);
+    let file_name_rule = downloads::download_file_name_rule(&app);
     downloads::emit_download_progress(
         &app,
         DownloadProgress::new(&task_id, &task_title, DownloadStage::Downloading)
@@ -62,7 +63,7 @@ pub async fn download_bilibili_audio(
         let requested_name = if title.is_empty() {
             bvid.clone()
         } else {
-            let clean_name = display_name.file_stem();
+            let clean_name = display_name.file_stem_with_rule(file_name_rule);
             if clean_name.trim().is_empty() {
                 bvid.clone()
             } else {

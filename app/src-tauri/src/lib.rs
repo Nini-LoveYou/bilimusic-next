@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 注册本地歌词读取命令
+// v1.2 ｜ 2026-12-06 ｜ 注册歌词、封面缓存、数据目录与下载文件名规则命令
 
 mod audio_convert;
 mod bilibili;
@@ -53,6 +53,9 @@ pub fn run() {
             diagnostics::get_log_location,
             diagnostics::export_diagnostics,
             diagnostics::open_log_folder,
+            diagnostics::open_data_folder,
+            local_media::covers::get_cover_cache_info,
+            local_media::covers::clear_cover_cache,
             local_media::tracks::register_local_tracks,
             local_media::tracks::register_local_folder,
             local_media::covers::cache_remote_image,
@@ -64,6 +67,7 @@ pub fn run() {
             downloads::open_download_folder,
             downloads::get_download_settings,
             downloads::set_download_directory,
+            downloads::set_download_file_name_rule,
             downloads::reveal_downloaded_track,
             downloads::remove_downloaded_track,
             downloads::clear_downloaded_tracks,

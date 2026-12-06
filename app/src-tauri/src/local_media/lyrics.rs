@@ -1,12 +1,7 @@
 // v1.0 ｜ 2026-12-06 ｜ 本地歌词读取：同名 .lrc 优先，内嵌歌词兜底
 
 use super::metadata::is_audio;
-use lofty::{
-    config::ParseOptions,
-    file::TaggedFileExt,
-    probe::Probe,
-    tag::ItemKey,
-};
+use lofty::{config::ParseOptions, file::TaggedFileExt, probe::Probe, tag::ItemKey};
 use serde::Serialize;
 use std::{
     fs,
@@ -28,8 +23,7 @@ pub async fn read_local_lyrics(path: String) -> Result<Option<TrackLyrics>, Stri
 }
 
 fn read_lyrics(raw_path: &str) -> Result<Option<TrackLyrics>, String> {
-    let path = fs::canonicalize(raw_path)
-        .map_err(|_| "音频文件不存在或无法访问。".to_string())?;
+    let path = fs::canonicalize(raw_path).map_err(|_| "音频文件不存在或无法访问。".to_string())?;
     if !path.is_file() || !is_audio(&path) {
         return Err("只能读取本地音频文件的歌词。".into());
     }

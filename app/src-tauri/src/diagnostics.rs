@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-06 ｜ 前端错误日志落盘、诊断导出与日志目录入口
+// v1.1 ｜ 2026-12-06 ｜ 前端错误日志落盘、诊断导出、日志目录与数据目录入口
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -180,6 +180,16 @@ pub fn export_diagnostics(app: tauri::AppHandle, report: String) -> Result<Strin
 #[tauri::command]
 pub fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
     let directory = log_directory(&app)?;
+    tauri_plugin_opener::open_path(directory, None::<&str>).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn open_data_folder(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let directory = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
     tauri_plugin_opener::open_path(directory, None::<&str>).map_err(|error| error.to_string())
 }
 

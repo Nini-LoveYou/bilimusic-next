@@ -1,10 +1,11 @@
-// v1.1 ｜ 2026-12-06 ｜ 四态播放模式、随机洗牌袋与队列重排
+// v1.2 ｜ 2026-12-06 ｜ 四态播放模式、随机洗牌袋、队列重排与共享音质偏好
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { reportErrorOnce } from "./errorReporting";
 import { useHistoryStore } from "./historyStore";
 import { resolveLocalTrackCovers } from "./localLibrary";
+import { readPreferredQualityId } from "./playbackPreferences";
 
 export type PlayMode = "sequential" | "repeat" | "repeat-one" | "shuffle";
 
@@ -286,15 +287,6 @@ interface LocalTrackResponse {
   streamUrl: string;
 }
 
-function savedBilibiliQuality() {
-  try {
-    const value = Number(localStorage.getItem("music-quality"));
-    return Number.isFinite(value) ? value : 0;
-  } catch {
-    return 0;
-  }
-}
-
 async function resolveTrackStream(track: PlayerTrack) {
   if (track.streamUrl) return track;
   if (track.source === "local" && track.localPath) {
@@ -327,7 +319,7 @@ async function resolveTrackStream(track: PlayerTrack) {
     const playback = await invoke<BilibiliPlaybackResponse>("get_bilibili_playback", {
       bvid: track.bilibili.bvid,
       cid: track.bilibili.cid,
-      qualityId: savedBilibiliQuality(),
+      qualityId: readPreferredQualityId(),
     });
     if (!playback.streamUrl) {
       throw new Error("B站没有返回可播放的音频流。");

@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 下载设置增加文件名规则
+
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -50,6 +52,7 @@ pub struct DownloadSettings {
     pub directory: String,
     pub default_directory: String,
     pub is_custom: bool,
+    pub file_name_rule: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +65,33 @@ pub struct DownloadDisplayName {
 #[serde(rename_all = "camelCase")]
 struct DownloadSettingsFile {
     directory: Option<String>,
+    file_name_rule: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DownloadFileNameRule {
+    #[default]
+    ArtistTitle,
+    TitleArtist,
+    Title,
+}
+
+impl DownloadFileNameRule {
+    pub fn parse(value: &str) -> Self {
+        match value.trim() {
+            "title-artist" => Self::TitleArtist,
+            "title" => Self::Title,
+            _ => Self::ArtistTitle,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ArtistTitle => "artist-title",
+            Self::TitleArtist => "title-artist",
+            Self::Title => "title",
+        }
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -156,8 +186,8 @@ fn write_settings_file(
 ) -> Result<(), String> {
     let path = app_config_path(app, DOWNLOAD_SETTINGS_FILE)?;
     let bytes = serde_json::to_vec_pretty(settings)
-        .map_err(|error| format!("无法序列化下载目录设置：{error}"))?;
-    fs::write(path, bytes).map_err(|error| format!("无法保存下载目录设置：{error}"))
+        .map_err(|error| format!("无法序列化下载设置：{error}"))?;
+    fs::write(path, bytes).map_err(|error| format!("无法保存下载设置：{error}"))
 }
 
 fn read_hidden_downloads_file(app: &tauri::AppHandle) -> HiddenDownloadsFile {
@@ -203,7 +233,8 @@ pub fn download_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 fn download_settings(app: &tauri::AppHandle) -> Result<DownloadSettings, String> {
     let default_directory = default_download_directory(app)?;
-    let configured = read_settings_file(app)
+    let file = read_settings_file(app);
+    let configured = file
         .directory
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty() && Path::new(value).is_absolute());
@@ -212,11 +243,22 @@ fn download_settings(app: &tauri::AppHandle) -> Result<DownloadSettings, String>
         .map(PathBuf::from)
         .unwrap_or_else(|| default_directory.clone());
     fs::create_dir_all(&directory).map_err(|error| format!("无法创建下载文件夹：{error}"))?;
+    let file_name_rule = DownloadFileNameRule::parse(file.file_name_rule.as_deref().unwrap_or(""));
     Ok(DownloadSettings {
         directory: directory.to_string_lossy().into_owned(),
         default_directory: default_directory.to_string_lossy().into_owned(),
         is_custom: configured.is_some(),
+        file_name_rule: file_name_rule.as_str().to_owned(),
     })
+}
+
+pub fn download_file_name_rule(app: &tauri::AppHandle) -> DownloadFileNameRule {
+    DownloadFileNameRule::parse(
+        read_settings_file(app)
+            .file_name_rule
+            .as_deref()
+            .unwrap_or(""),
+    )
 }
 
 fn validate_download_directory(value: &str) -> Result<PathBuf, String> {
@@ -402,13 +444,39 @@ static TRAILING_DATE_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 impl DownloadDisplayName {
     pub fn file_stem(&self) -> String {
-        if self.title.is_empty() {
-            return self.artist.clone();
-        }
-        if self.artist.is_empty() || self.artist.starts_with("未知") {
-            self.title.clone()
-        } else {
-            format!("{}-{}", self.artist, self.title)
+        self.file_stem_with_rule(DownloadFileNameRule::ArtistTitle)
+    }
+
+    pub fn file_stem_with_rule(&self, rule: DownloadFileNameRule) -> String {
+        let artist = self.artist.trim();
+        let title = self.title.trim();
+        let has_artist = !artist.is_empty() && !artist.starts_with("未知");
+        match rule {
+            DownloadFileNameRule::Title => {
+                if title.is_empty() {
+                    artist.to_owned()
+                } else {
+                    title.to_owned()
+                }
+            }
+            DownloadFileNameRule::TitleArtist => {
+                if title.is_empty() {
+                    artist.to_owned()
+                } else if has_artist {
+                    format!("{title}-{artist}")
+                } else {
+                    title.to_owned()
+                }
+            }
+            DownloadFileNameRule::ArtistTitle => {
+                if title.is_empty() {
+                    artist.to_owned()
+                } else if has_artist {
+                    format!("{artist}-{title}")
+                } else {
+                    title.to_owned()
+                }
+            }
         }
     }
 }
@@ -1014,12 +1082,26 @@ pub fn set_download_directory(
     let is_default = selected
         .to_string_lossy()
         .eq_ignore_ascii_case(&default_directory.to_string_lossy());
-    write_settings_file(
-        &app,
-        &DownloadSettingsFile {
-            directory: (!is_default).then(|| selected.to_string_lossy().into_owned()),
-        },
-    )?;
+    let mut settings = read_settings_file(&app);
+    settings.directory = (!is_default).then(|| selected.to_string_lossy().into_owned());
+    write_settings_file(&app, &settings)?;
+    download_settings(&app)
+}
+
+#[tauri::command]
+pub fn set_download_file_name_rule(
+    app: tauri::AppHandle,
+    rule: String,
+) -> Result<DownloadSettings, String> {
+    let parsed = match rule.trim() {
+        "artist-title" => DownloadFileNameRule::ArtistTitle,
+        "title-artist" => DownloadFileNameRule::TitleArtist,
+        "title" => DownloadFileNameRule::Title,
+        _ => return Err("不支持的下载文件名规则。".into()),
+    };
+    let mut settings = read_settings_file(&app);
+    settings.file_name_rule = Some(parsed.as_str().to_owned());
+    write_settings_file(&app, &settings)?;
     download_settings(&app)
 }
 
@@ -1098,8 +1180,9 @@ pub fn clear_downloaded_tracks(
 #[cfg(test)]
 mod tests {
     use super::{
-        DownloadProgress, DownloadStage, clean_bilibili_download_name, hidden_download_key,
-        is_temporary_download_name, sanitize_file_stem,
+        DownloadDisplayName, DownloadFileNameRule, DownloadProgress, DownloadStage,
+        clean_bilibili_download_name, hidden_download_key, is_temporary_download_name,
+        sanitize_file_stem,
     };
     use std::path::Path;
 
@@ -1217,6 +1300,40 @@ mod tests {
                 "title={title}, uploader={uploader}"
             );
         }
+    }
+
+    #[test]
+    fn applies_download_file_name_rules() {
+        let name = DownloadDisplayName {
+            artist: "周杰伦".into(),
+            title: "夜曲".into(),
+        };
+        assert_eq!(
+            name.file_stem_with_rule(DownloadFileNameRule::ArtistTitle),
+            "周杰伦-夜曲"
+        );
+        assert_eq!(
+            name.file_stem_with_rule(DownloadFileNameRule::TitleArtist),
+            "夜曲-周杰伦"
+        );
+        assert_eq!(
+            name.file_stem_with_rule(DownloadFileNameRule::Title),
+            "夜曲"
+        );
+
+        let unknown_artist = DownloadDisplayName {
+            artist: "未知歌手".into(),
+            title: "夜曲".into(),
+        };
+        assert_eq!(
+            unknown_artist.file_stem_with_rule(DownloadFileNameRule::ArtistTitle),
+            "夜曲"
+        );
+        assert_eq!(DownloadFileNameRule::parse("title").as_str(), "title");
+        assert_eq!(
+            DownloadFileNameRule::parse("unknown").as_str(),
+            "artist-title"
+        );
     }
 
     #[test]

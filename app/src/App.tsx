@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 歌词浮层接入与播放器浮层互斥
+// v1.2 ｜ 2026-12-06 ｜ 主题状态集中管理，歌词浮层接入与播放器浮层互斥
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,15 +26,11 @@ import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
+import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
 import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
 
-function getInitialTheme(): Theme {
-  const saved = localStorage.getItem("bilimusic-theme");
-  return saved === "dark" ? "dark" : "light";
-}
-
 function App() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [activeSource, setActiveSource] = useState<SourceKey>("home");
   const [activeRail, setActiveRail] = useState<RailKey>("now-playing");
   const [bilibiliSearch, setBilibiliSearch] = useState<GlobalSearchRequest>({
@@ -71,8 +67,9 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("bilimusic-theme", theme);
   }, [theme]);
+
+  useEffect(() => subscribeThemeChange(setTheme), []);
 
   useEffect(() => {
     invoke<{ name: string; version: string }>("app_meta")
@@ -180,7 +177,7 @@ function App() {
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
+    applyTheme(next);
     showToast(next === "dark" ? "已切换到黑色主题" : "已切换到白色主题");
   };
 

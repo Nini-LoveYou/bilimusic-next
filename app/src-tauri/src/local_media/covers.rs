@@ -1,8 +1,9 @@
-// v1.0 ｜ 2026-12-06 ｜ 封面缓存、远程封面命令与封面测试（从 local_media.rs 拆出）
+// v1.1 ｜ 2026-12-06 ｜ 封面缓存、远程封面命令、缓存统计与清理（从 local_media.rs 拆出）
 
 use super::*;
 use axum::http::header;
 use image::{DynamicImage, GenericImageView, ImageFormat, imageops::FilterType};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     fs,
@@ -334,6 +335,66 @@ fn temporary_path(target: &Path) -> PathBuf {
     target.with_file_name(format!(".{name}.{}.tmp", Uuid::new_v4().simple()))
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverCacheInfo {
+    pub bytes: u64,
+    pub files: u64,
+    pub directory: String,
+}
+
+fn cover_cache_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    app.path()
+        .app_cache_dir()
+        .map(|path| path.join("covers"))
+        .map_err(|error| format!("无法定位封面缓存目录：{error}"))
+}
+
+fn directory_usage(path: &Path) -> (u64, u64) {
+    let Ok(entries) = fs::read_dir(path) else {
+        return (0, 0);
+    };
+    let mut bytes = 0_u64;
+    let mut files = 0_u64;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let (child_bytes, child_files) = directory_usage(&path);
+            bytes += child_bytes;
+            files += child_files;
+        } else if let Ok(metadata) = entry.metadata()
+            && metadata.is_file()
+        {
+            bytes += metadata.len();
+            files += 1;
+        }
+    }
+    (bytes, files)
+}
+
+#[tauri::command]
+pub fn get_cover_cache_info(app: tauri::AppHandle) -> Result<CoverCacheInfo, String> {
+    let directory = cover_cache_directory(&app)?;
+    let (bytes, files) = directory_usage(&directory);
+    Ok(CoverCacheInfo {
+        bytes,
+        files,
+        directory: directory.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+pub fn clear_cover_cache(app: tauri::AppHandle) -> Result<u64, String> {
+    let directory = cover_cache_directory(&app)?;
+    let (bytes, _) = directory_usage(&directory);
+    if directory.is_dir() {
+        fs::remove_dir_all(&directory).map_err(|error| format!("无法清理封面缓存：{error}"))?;
+    }
+    fs::create_dir_all(&directory).map_err(|error| format!("无法重建封面缓存目录：{error}"))?;
+    Ok(bytes)
+}
+
 fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     if path.is_file() {
         return Ok(());
@@ -358,9 +419,23 @@ fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{CoverCache, CoverVariant, resize_for_variant};
+    use super::{CoverCache, CoverVariant, directory_usage, resize_for_variant};
     use image::{DynamicImage, GenericImageView, RgbImage};
-    use std::io::Cursor;
+    use std::{fs, io::Cursor};
+    #[test]
+    fn sums_cover_cache_usage_recursively() {
+        let root = std::env::temp_dir().join(format!(
+            "bilimusic-next-cache-usage-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(root.join("nested")).unwrap();
+        fs::write(root.join("a.bin"), b"1234").unwrap();
+        fs::write(root.join("nested").join("b.bin"), b"123456").unwrap();
+
+        assert_eq!(directory_usage(&root), (10, 2));
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn resizes_covers_to_variant_bounds_without_upscaling() {
         let large = DynamicImage::ImageRgb8(RgbImage::new(1600, 900));

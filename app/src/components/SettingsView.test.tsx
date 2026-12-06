@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-06 ｜ 设置页诊断区：版本、日志位置、错误列表与导出/打开/复制
+// v1.1 ｜ 2026-12-06 ｜ 设置页：外观、音质、下载、缓存与诊断
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -32,9 +32,39 @@ import { SettingsView } from "./SettingsView";
 
 const notify = vi.fn();
 
+const downloadSettings = {
+  directory: "D:\\Music\\BiliMusic Next",
+  defaultDirectory: "C:\\Users\\Example\\Downloads\\BiliMusic Next",
+  isCustom: true,
+  fileNameRule: "artist-title",
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.invoke.mockResolvedValue({ name: "BiliMusic Next", version: "0.1.0" });
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  mocks.invoke.mockImplementation((command: string) => {
+    if (command === "app_meta") {
+      return Promise.resolve({ name: "BiliMusic Next", version: "0.1.0" });
+    }
+    if (command === "get_download_settings") {
+      return Promise.resolve(downloadSettings);
+    }
+    if (command === "set_download_file_name_rule") {
+      return Promise.resolve(downloadSettings);
+    }
+    if (command === "set_download_directory") {
+      return Promise.resolve(downloadSettings);
+    }
+    if (command === "get_cover_cache_info") {
+      return Promise.resolve({
+        bytes: 2_097_152,
+        files: 12,
+        directory: "C:\\cache\\covers",
+      });
+    }
+    return Promise.resolve(null);
+  });
   mocks.getErrorLog.mockReturnValue([
     { at: 1_000, kind: "local-storage", message: "本地缓存写入失败" },
   ]);
@@ -110,6 +140,51 @@ describe("SettingsView", () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith("{\"report\":true}");
       expect(notify).toHaveBeenCalledWith("诊断信息已复制");
+    });
+  });
+
+  it("切换主题会立即应用到文档并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "黑色" }));
+
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("bilimusic-theme")).toBe("dark");
+    expect(notify).toHaveBeenCalledWith("已切换到黑色主题");
+  });
+
+  it("修改默认音质会写入偏好并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.change(screen.getByLabelText("默认音质"), {
+      target: { value: "30280" },
+    });
+
+    expect(localStorage.getItem("music-quality")).toBe("30280");
+    expect(notify).toHaveBeenCalledWith("默认音质已设置为「192K」");
+  });
+
+  it("显示下载目录、文件名规则与封面缓存", async () => {
+    render(<SettingsView onNotify={notify} />);
+
+    expect(await screen.findByText(downloadSettings.directory)).toBeTruthy();
+    expect(screen.getByText("2.0 MB · 12 个文件")).toBeTruthy();
+    expect(screen.getByText("示例：周杰伦-夜曲")).toBeTruthy();
+  });
+
+  it("修改文件名规则会调用后端保存", async () => {
+    render(<SettingsView onNotify={notify} />);
+    await screen.findByText(downloadSettings.directory);
+
+    fireEvent.change(screen.getByLabelText("下载文件名规则"), {
+      target: { value: "title" },
+    });
+
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith("set_download_file_name_rule", {
+        rule: "title",
+      });
+      expect(notify).toHaveBeenCalledWith("下载文件名规则已更新");
     });
   });
 });

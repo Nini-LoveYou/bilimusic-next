@@ -1,7 +1,14 @@
-// v1.0 ｜ 2026-12-06 ｜ 设置页诊断区：版本信息、错误日志与诊断导出
+// v1.1 ｜ 2026-12-06 ｜ 设置页：外观、默认音质、下载、缓存数据、版本与诊断
 
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  DOWNLOAD_FILE_NAME_RULE_OPTIONS,
+  getDownloadSettings,
+  setDownloadFileNameRule,
+  type DownloadFileNameRule,
+  type DownloadSettings,
+} from "../downloadSettings";
 import {
   buildDiagnosticReport,
   exportDiagnosticReport,
@@ -13,6 +20,16 @@ import {
   reportErrorOnce,
   type ErrorLogEntry,
 } from "../errorReporting";
+import {
+  qualityChoices,
+  readPreferredQualityId,
+  subscribeQualityChange,
+  writePreferredQualityId,
+} from "../playbackPreferences";
+import { applyTheme, readStoredTheme, subscribeThemeChange } from "../theme";
+import type { Theme } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
 
 interface SettingsViewProps {
@@ -22,6 +39,12 @@ interface SettingsViewProps {
 interface AppMeta {
   name: string;
   version: string;
+}
+
+interface CoverCacheInfo {
+  bytes: number;
+  files: number;
+  directory: string;
 }
 
 const MAX_VISIBLE_ERRORS = 30;
@@ -41,6 +64,19 @@ function formatErrorTime(at: number) {
   return new Date(at).toLocaleString("zh-CN", { hour12: false });
 }
 
+function formatBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
 export function SettingsView({ onNotify }: SettingsViewProps) {
   const [meta, setMeta] = useState<AppMeta | null>(null);
   const [entries, setEntries] = useState<ErrorLogEntry[]>(() =>
@@ -49,16 +85,33 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [logDirectory, setLogDirectory] = useState("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
+  const [qualityId, setQualityId] = useState(readPreferredQualityId);
+  const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
+  const [cacheInfo, setCacheInfo] = useState<CoverCacheInfo | null>(null);
+  const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
+  const [savingRule, setSavingRule] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [persisted, directory] = await Promise.all([
+      const [persisted, directory, settings, cache] = await Promise.allSettled([
         getPersistedErrorLog(),
         getLogDirectory(),
+        getDownloadSettings(),
+        invoke<CoverCacheInfo>("get_cover_cache_info"),
       ]);
-      setEntries(mergeErrorLogs(getErrorLog(), persisted));
-      setLogDirectory(directory);
+      setEntries(
+        mergeErrorLogs(
+          getErrorLog(),
+          persisted.status === "fulfilled" ? persisted.value : [],
+        ),
+      );
+      if (directory.status === "fulfilled") setLogDirectory(directory.value);
+      if (settings.status === "fulfilled") setDownloadSettings(settings.value);
+      if (cache.status === "fulfilled") setCacheInfo(cache.value);
     } finally {
       setLoading(false);
     }
@@ -78,6 +131,9 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       cancelled = true;
     };
   }, [refresh]);
+
+  useEffect(() => subscribeThemeChange(setTheme), []);
+  useEffect(() => subscribeQualityChange(setQualityId), []);
 
   const handleExport = async () => {
     setExporting(true);
@@ -102,6 +158,17 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     }
   };
 
+  const handleOpenData = async () => {
+    try {
+      await invoke("open_data_folder");
+    } catch (error) {
+      reportError("settings-open-data", error);
+      onNotify(
+        typeof error === "string" ? error : "无法打开应用数据目录。",
+      );
+    }
+  };
+
   const handleCopy = async () => {
     const report = buildDiagnosticReport(null, entries);
     try {
@@ -112,6 +179,63 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       onNotify("复制失败，请改用「导出诊断」。");
     }
   };
+
+  const changeTheme = (nextTheme: Theme) => {
+    if (nextTheme === theme) return;
+    applyTheme(nextTheme);
+    onNotify(nextTheme === "dark" ? "已切换到黑色主题" : "已切换到白色主题");
+  };
+
+  const changeQuality = (nextQualityId: number) => {
+    if (!writePreferredQualityId(nextQualityId)) {
+      reportError(
+        "settings-quality-preference",
+        new Error("音质偏好写入本地存储失败"),
+      );
+      onNotify("音质偏好保存失败，请稍后重试。");
+      return;
+    }
+    setQualityId(nextQualityId);
+    const choice = qualityChoices.find((item) => item.id === nextQualityId);
+    onNotify(`默认音质已设置为「${choice?.shortLabel ?? "自动"}」`);
+  };
+
+  const changeFileNameRule = async (rule: DownloadFileNameRule) => {
+    setSavingRule(true);
+    try {
+      const nextSettings = await setDownloadFileNameRule(rule);
+      setDownloadSettings(nextSettings);
+      onNotify("下载文件名规则已更新");
+    } catch (error) {
+      reportError("settings-download-rule", error);
+      onNotify(
+        typeof error === "string" ? error : "保存下载文件名规则失败。",
+      );
+    } finally {
+      setSavingRule(false);
+    }
+  };
+
+  const handleClearCache = async () => {
+    setClearingCache(true);
+    try {
+      const bytes = await invoke<number>("clear_cover_cache");
+      setConfirmClearCache(false);
+      onNotify(
+        bytes > 0 ? `已清理封面缓存，释放 ${formatBytes(bytes)}` : "封面缓存已清空",
+      );
+      await refresh();
+    } catch (error) {
+      reportError("settings-clear-cover-cache", error);
+      onNotify(typeof error === "string" ? error : "清理封面缓存失败。");
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
+  const ruleOption = DOWNLOAD_FILE_NAME_RULE_OPTIONS.find(
+    (option) => option.value === (downloadSettings?.fileNameRule ?? "artist-title"),
+  );
 
   return (
     <div
@@ -124,10 +248,8 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         </span>
         <div className="collection-detail-copy">
           <span>应用设置</span>
-          <h1>诊断与日志</h1>
-          <p>
-            前端错误会同时写入本机日志文件；需要排查时，可在这里导出诊断报告或打开日志目录。
-          </p>
+          <h1>偏好与数据</h1>
+          <p>集中管理外观、默认音质、下载位置、缓存与诊断。</p>
           <small>
             {meta ? `${meta.name} v${meta.version}` : "正在读取版本信息"}
           </small>
@@ -151,6 +273,170 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           </button>
         </div>
       </header>
+
+      <section className="settings-card" aria-label="外观">
+        <div className="settings-card-head">
+          <h2>外观</h2>
+          <span className="settings-value">
+            {theme === "dark" ? "黑色主题" : "白色主题"}
+          </span>
+        </div>
+        <div className="settings-segmented" role="group" aria-label="主题">
+          <button
+            className={theme === "light" ? "is-active" : undefined}
+            type="button"
+            aria-pressed={theme === "light"}
+            onClick={() => changeTheme("light")}
+          >
+            <Icon name="sun" />
+            白色
+          </button>
+          <button
+            className={theme === "dark" ? "is-active" : undefined}
+            type="button"
+            aria-pressed={theme === "dark"}
+            onClick={() => changeTheme("dark")}
+          >
+            <Icon name="moon" />
+            黑色
+          </button>
+        </div>
+        <p className="settings-card-note">主题会立即应用，并在下次启动时保留。</p>
+      </section>
+
+      <section className="settings-card" aria-label="播放">
+        <div className="settings-card-head">
+          <h2>播放</h2>
+        </div>
+        <label className="settings-field">
+          <span>
+            <strong>默认音质</strong>
+            <small>B站搜索与播放使用；B站页内的音质选择会同步。</small>
+          </span>
+          <select
+            value={qualityId}
+            aria-label="默认音质"
+            onChange={(event) => changeQuality(Number(event.target.value))}
+          >
+            {qualityChoices.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section className="settings-card" aria-label="下载">
+        <div className="settings-card-head">
+          <h2>下载</h2>
+          <button
+            className="settings-link"
+            type="button"
+            onClick={() => setDirectoryDialogOpen(true)}
+          >
+            更改目录
+          </button>
+        </div>
+        <dl className="settings-facts">
+          <div>
+            <dt>下载目录</dt>
+            <dd title={downloadSettings?.directory}>
+              {downloadSettings?.directory || "读取中…"}
+            </dd>
+          </div>
+          <div>
+            <dt>目录类型</dt>
+            <dd>{downloadSettings?.isCustom ? "自定义" : "默认"}</dd>
+          </div>
+        </dl>
+        <label className="settings-field">
+          <span>
+            <strong>文件名规则</strong>
+            <small>仅影响之后的新下载，已有文件不会改名。</small>
+          </span>
+          <select
+            value={downloadSettings?.fileNameRule ?? "artist-title"}
+            aria-label="下载文件名规则"
+            disabled={!downloadSettings || savingRule}
+            onChange={(event) =>
+              void changeFileNameRule(event.target.value as DownloadFileNameRule)
+            }
+          >
+            {DOWNLOAD_FILE_NAME_RULE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="settings-card-note">
+          示例：{ruleOption?.example ?? "周杰伦-夜曲"}
+        </p>
+      </section>
+
+      <section className="settings-card" aria-label="缓存与数据">
+        <div className="settings-card-head">
+          <h2>缓存与数据</h2>
+          <div className="settings-card-actions">
+            <button
+              className="settings-link"
+              type="button"
+              onClick={() => void handleOpenData()}
+            >
+              打开数据目录
+            </button>
+          </div>
+        </div>
+        <dl className="settings-facts">
+          <div>
+            <dt>封面缓存</dt>
+            <dd>
+              {cacheInfo
+                ? `${formatBytes(cacheInfo.bytes)} · ${cacheInfo.files} 个文件`
+                : "读取中…"}
+            </dd>
+          </div>
+          <div>
+            <dt>缓存位置</dt>
+            <dd title={cacheInfo?.directory}>
+              {cacheInfo?.directory || "仅在桌面客户端中可用"}
+            </dd>
+          </div>
+        </dl>
+        <div className="settings-actions">
+          <button
+            className="settings-link is-danger"
+            type="button"
+            disabled={!cacheInfo || cacheInfo.files === 0 || clearingCache}
+            onClick={() => setConfirmClearCache(true)}
+          >
+            {clearingCache ? "正在清理…" : "清理封面缓存"}
+          </button>
+        </div>
+        <p className="settings-card-note">
+          清理后，正在显示的远程封面会在下次进入页面时重新缓存；本机音乐文件不受影响。
+        </p>
+      </section>
+
+      <section className="settings-card" aria-label="版本与更新">
+        <div className="settings-card-head">
+          <h2>版本与更新</h2>
+        </div>
+        <dl className="settings-facts">
+          <div>
+            <dt>当前版本</dt>
+            <dd>{meta ? `${meta.name} v${meta.version}` : "读取中…"}</dd>
+          </div>
+          <div>
+            <dt>更新方式</dt>
+            <dd>下载新版本安装包后覆盖安装</dd>
+          </div>
+        </dl>
+        <p className="settings-card-note">
+          当前版本未配置自动更新源；覆盖安装会保留账号、歌单、下载与设置数据。
+        </p>
+      </section>
 
       <section className="settings-card" aria-label="运行信息">
         <div className="settings-card-head">
@@ -227,6 +513,35 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           </ol>
         )}
       </section>
+
+      <DownloadDirectoryDialog
+        open={directoryDialogOpen}
+        title="下载目录设置"
+        eyebrow="下载设置"
+        description="下载任务会保存到这个文件夹。更改后只影响新下载，已有文件不会移动。"
+        confirmLabel="保存目录"
+        onClose={() => setDirectoryDialogOpen(false)}
+        onConfirm={(settings) => {
+          setDownloadSettings(settings);
+          setDirectoryDialogOpen(false);
+          onNotify("下载目录已更新");
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmClearCache}
+        eyebrow="缓存与数据"
+        title="清理封面缓存"
+        confirmLabel="清理"
+        confirmDisabled={clearingCache}
+        onConfirm={() => void handleClearCache()}
+        onClose={() => setConfirmClearCache(false)}
+      >
+        <p>
+          将删除 {cacheInfo ? `${cacheInfo.files} 个封面缓存文件（${formatBytes(cacheInfo.bytes)}）` : "全部封面缓存"}。
+          本机音乐文件、歌单和下载内容不受影响。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
