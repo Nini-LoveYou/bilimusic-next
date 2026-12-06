@@ -1,7 +1,8 @@
-// v1.1 ｜ 2026-12-06 ｜ 音质偏好改用共享模块并同步设置页变更
+// v1.2 ｜ 2026-12-06 ｜ 搜索分页加载、全部入队、批量下载与选择模式
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { startTrackDownload } from "../downloadActions";
 import { reportErrorOnce } from "../errorReporting";
 import {
   qualityChoices,
@@ -91,6 +92,9 @@ type SearchMode = "music" | "all";
 const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
 const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
 const suggestionCount = 4;
+const searchMaxPage = 50;
+const batchResolveConcurrency = 3;
+const batchDownloadConcurrency = 2;
 
 function getInitialRecentSearches() {
   try {
@@ -210,10 +214,18 @@ export function BilibiliView({
     null,
   );
   const [currentPlayback, setCurrentPlayback] = useState<PlaybackContext | null>(null);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedBvids, setSelectedBvids] = useState<string[]>([]);
+  const [batchAction, setBatchAction] = useState<"queue" | "download" | null>(null);
+  const [batchProgress, setBatchProgress] = useState("");
   const searchSequence = useRef(0);
   const detailSequence = useRef(0);
   const detailPanel = useRef<HTMLElement>(null);
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const enqueueTracks = usePlayerStore((state) => state.enqueueTracks);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const activePlayback =
     currentPlayback &&
@@ -260,19 +272,28 @@ export function BilibiliView({
     setSearchError("");
     setResults([]);
     setTotal(0);
+    setPage(0);
+    setHasMore(false);
+    setIsLoadingMore(false);
+    setSelectMode(false);
+    setSelectedBvids([]);
+    setBatchAction(null);
+    setBatchProgress("");
     setSelectedBvid("");
     setSelectedVideo(null);
 
     try {
-      const page = await invoke<SearchPage>("search_bilibili", {
+      const result = await invoke<SearchPage>("search_bilibili", {
         keyword: query,
         page: 1,
         musicOnly: mode === "music",
       });
       if (sequence !== searchSequence.current) return;
-      setResults(page.items);
-      setTotal(page.total);
-      if (page.items.length === 0) {
+      setResults(result.items);
+      setTotal(result.total);
+      setPage(result.page);
+      setHasMore(result.items.length > 0 && result.page < searchMaxPage);
+      if (result.items.length === 0) {
         setSearchError(
           mode === "music"
             ? "音乐相关结果里没有找到匹配的视频，可以换个关键词或查看全部 B 站结果。"
@@ -284,6 +305,135 @@ export function BilibiliView({
       setSearchError(errorMessage(error, "搜索 B站失败。"));
     } finally {
       if (sequence === searchSequence.current) setIsSearching(false);
+    }
+  }
+
+  async function loadMore() {
+    if (isSearching || isLoadingMore || !hasMore) return;
+    const query = keyword.trim();
+    if (!query) return;
+    const sequence = searchSequence.current;
+    setIsLoadingMore(true);
+    let nextPage = page + 1;
+    let collected: SearchItem[] = [];
+
+    try {
+      // 音乐模式会过滤非音乐条目，单页可能为空；自动向后多取几页，避免误报「没有更多」。
+      for (let attempt = 0; attempt < 5 && nextPage <= searchMaxPage; attempt += 1) {
+        const result = await invoke<SearchPage>("search_bilibili", {
+          keyword: query,
+          page: nextPage,
+          musicOnly: searchMode === "music",
+        });
+        if (sequence !== searchSequence.current) return;
+        nextPage = Math.max(nextPage, result.page) + 1;
+        collected = result.items;
+        if (result.total > 0) setTotal(result.total);
+        if (collected.length > 0 || result.page >= searchMaxPage) break;
+      }
+      if (sequence !== searchSequence.current) return;
+      if (collected.length === 0) {
+        setHasMore(false);
+        onNotify("没有更多搜索结果了。");
+        return;
+      }
+      setResults((current) => {
+        const seen = new Set(current.map((item) => item.bvid));
+        return [...current, ...collected.filter((item) => !seen.has(item.bvid))];
+      });
+      setPage(nextPage - 1);
+      setHasMore(nextPage <= searchMaxPage);
+    } catch (error) {
+      if (sequence !== searchSequence.current) return;
+      onNotify(errorMessage(error, "加载更多失败。"));
+    } finally {
+      if (sequence === searchSequence.current) setIsLoadingMore(false);
+    }
+  }
+
+  async function resolveTracksForItems(items: SearchItem[]) {
+    const resolved: Array<PlayerTrack | null> = items.map(() => null);
+    let cursor = 0;
+    let finished = 0;
+    const workers = Array.from(
+      { length: Math.min(batchResolveConcurrency, items.length) },
+      async () => {
+        while (cursor < items.length) {
+          const index = cursor;
+          cursor += 1;
+          try {
+            resolved[index] = await resolveTrackForItem(items[index]);
+          } catch (error) {
+            reportErrorOnce("bilibili-batch-resolve", "bilibili", error, items[index].bvid);
+          }
+          finished += 1;
+          setBatchProgress(`${finished}/${items.length}`);
+        }
+      },
+    );
+    await Promise.all(workers);
+    return resolved.filter((track): track is PlayerTrack => track !== null);
+  }
+
+  async function enqueueItems(items: SearchItem[]) {
+    if (items.length === 0 || batchAction) return;
+    setBatchAction("queue");
+    setBatchProgress(`0/${items.length}`);
+    try {
+      const tracks = await resolveTracksForItems(items);
+      if (tracks.length === 0) {
+        onNotify("没有读取到可加入队列的歌曲。");
+        return;
+      }
+      enqueueTracks(tracks);
+      setSelectedBvids([]);
+      onNotify(
+        tracks.length === items.length
+          ? `已加入播放队列 ${tracks.length} 首`
+          : `已加入播放队列 ${tracks.length} 首，${items.length - tracks.length} 首读取失败`,
+      );
+    } finally {
+      setBatchAction(null);
+      setBatchProgress("");
+    }
+  }
+
+  async function downloadItems(items: SearchItem[]) {
+    if (items.length === 0 || batchAction) return;
+    setBatchAction("download");
+    setBatchProgress(`0/${items.length}`);
+    try {
+      const tracks = await resolveTracksForItems(items);
+      if (tracks.length === 0) {
+        onNotify("没有可以下载的歌曲。");
+        return;
+      }
+      // 批量下载限制同时进行的任务数，避免一次向 CDN 发起过多请求。
+      const pending = [...tracks];
+      const workers = Array.from(
+        { length: Math.min(batchDownloadConcurrency, pending.length) },
+        async () => {
+          while (pending.length > 0) {
+            const track = pending.shift();
+            if (!track) break;
+            try {
+              await startTrackDownload(track);
+            } catch {
+              // 失败会记录在下载任务中，不阻塞其余歌曲。
+            }
+          }
+        },
+      );
+      void Promise.all(workers);
+      setSelectedBvids([]);
+      onNotify(
+        tracks.length === items.length
+          ? `已开始下载 ${tracks.length} 首，可在下载内容中查看进度`
+          : `已开始下载 ${tracks.length} 首，${items.length - tracks.length} 首读取失败，可在下载内容中查看进度`,
+      );
+    } finally {
+      setBatchAction(null);
+      setBatchProgress("");
     }
   }
 
@@ -417,6 +567,21 @@ export function BilibiliView({
     }
   };
 
+  const toggleSelected = (bvid: string) => {
+    setSelectedBvids((current) =>
+      current.includes(bvid)
+        ? current.filter((item) => item !== bvid)
+        : [...current, bvid],
+    );
+  };
+
+  const selectedItems = results.filter((item) => selectedBvids.includes(item.bvid));
+  const allSelected =
+    results.length > 0 && selectedBvids.length === results.length;
+  const toggleSelectAll = () => {
+    setSelectedBvids(allSelected ? [] : results.map((item) => item.bvid));
+  };
+
   return (
     <div className="view source-page bili-page is-active" data-panel="bilibili">
       <header className="view-head">
@@ -496,8 +661,8 @@ export function BilibiliView({
         {hasSearched && !isSearching && total > 0 ? (
           <span>
             {searchMode === "music"
-              ? `相关度优先 · B站约 ${formatCount(total)} 个 · 显示 ${results.length} 个`
-              : `找到 ${formatCount(total)} 个结果 · 显示前 ${results.length} 个`}
+              ? `相关度优先 · B站约 ${formatCount(total)} 个 · 已加载 ${results.length} 个`
+              : `找到 ${formatCount(total)} 个结果 · 已加载 ${results.length} 个`}
           </span>
         ) : null}
       </div>
@@ -654,25 +819,84 @@ export function BilibiliView({
                 : "搜索后会显示视频封面、UP 主和时长"}
             </span>
           </div>
-          <div className="bili-filter-toggle" role="group" aria-label="搜索范围">
-            <button
-              className={searchMode === "music" ? "is-active" : ""}
-              type="button"
-              aria-pressed={searchMode === "music"}
-              onClick={() => changeSearchMode("music")}
-            >
-              音乐优先
-            </button>
-            <button
-              className={searchMode === "all" ? "is-active" : ""}
-              type="button"
-              aria-pressed={searchMode === "all"}
-              onClick={() => changeSearchMode("all")}
-            >
-              全部 B站
-            </button>
+          <div className="bili-results-tools">
+            {hasSearched && results.length > 0 ? (
+              <div className="bili-batch-actions">
+                <button
+                  type="button"
+                  disabled={batchAction !== null}
+                  onClick={() => void enqueueItems(results)}
+                >
+                  {batchAction === "queue" ? `准备中 ${batchProgress}` : "全部加入队列"}
+                </button>
+                <button
+                  type="button"
+                  disabled={batchAction !== null}
+                  onClick={() => void downloadItems(results)}
+                >
+                  {batchAction === "download" ? `准备中 ${batchProgress}` : "全部下载"}
+                </button>
+                <button
+                  className={selectMode ? "is-active" : ""}
+                  type="button"
+                  aria-pressed={selectMode}
+                  disabled={batchAction !== null}
+                  onClick={() => {
+                    setSelectMode((current) => !current);
+                    setSelectedBvids([]);
+                  }}
+                >
+                  {selectMode ? "退出选择" : "批量管理"}
+                </button>
+              </div>
+            ) : null}
+            <div className="bili-filter-toggle" role="group" aria-label="搜索范围">
+              <button
+                className={searchMode === "music" ? "is-active" : ""}
+                type="button"
+                aria-pressed={searchMode === "music"}
+                onClick={() => changeSearchMode("music")}
+              >
+                音乐优先
+              </button>
+              <button
+                className={searchMode === "all" ? "is-active" : ""}
+                type="button"
+                aria-pressed={searchMode === "all"}
+                onClick={() => changeSearchMode("all")}
+              >
+                全部 B站
+              </button>
+            </div>
           </div>
         </div>
+
+        {selectMode && results.length > 0 ? (
+          <div className="bili-select-bar" role="toolbar" aria-label="批量操作">
+            <button type="button" onClick={toggleSelectAll}>
+              {allSelected ? "取消全选" : "全选已加载"}
+            </button>
+            <span>
+              已选 {selectedBvids.length} / {results.length}
+            </span>
+            <div className="bili-select-bar-actions">
+              <button
+                type="button"
+                disabled={selectedBvids.length === 0 || batchAction !== null}
+                onClick={() => void enqueueItems(selectedItems)}
+              >
+                {batchAction === "queue" ? `准备中 ${batchProgress}` : "加入队列"}
+              </button>
+              <button
+                type="button"
+                disabled={selectedBvids.length === 0 || batchAction !== null}
+                onClick={() => void downloadItems(selectedItems)}
+              >
+                {batchAction === "download" ? `准备中 ${batchProgress}` : "下载所选"}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {!hasSearched ? (
           <div className="bili-discover">
@@ -720,6 +944,7 @@ export function BilibiliView({
             ) : null}
           </div>
         ) : (
+          <>
           <div className={`bili-results${isSearching ? " is-loading" : ""}`} aria-busy={isSearching}>
             {isSearching
               ? Array.from({ length: 4 }, (_, index) => (
@@ -735,11 +960,12 @@ export function BilibiliView({
               : results.map((item) => {
                   const immediateTrack = immediateTrackForItem(item);
                   const menuTrack = immediateTrack ?? trackFromSearchItem(item);
+                  const marked = selectedBvids.includes(item.bvid);
                   return (
                     <div
                       className={`bili-result-card${
                         selectedBvid === item.bvid ? " is-selected" : ""
-                      }`}
+                      }${marked ? " is-marked" : ""}${selectMode ? " is-selecting" : ""}`}
                       key={item.bvid}
                       onContextMenu={(event) =>
                         openSongMenu(event, {
@@ -755,13 +981,28 @@ export function BilibiliView({
                       <button
                         className="bili-result-main"
                         type="button"
-                        onClick={() => void openVideo(item)}
+                        aria-pressed={selectMode ? marked : undefined}
+                        onClick={() => {
+                          if (selectMode) {
+                            toggleSelected(item.bvid);
+                          } else {
+                            void openVideo(item);
+                          }
+                        }}
                       >
                         <span className="bili-result-cover">
                           <CoverImage
                             src={item.sourceCoverUrl || item.coverUrl}
                             variant="card"
                           />
+                          {selectMode ? (
+                            <span
+                              className={`bili-result-check${marked ? " is-checked" : ""}`}
+                              aria-hidden="true"
+                            >
+                              {marked ? "✓" : ""}
+                            </span>
+                          ) : null}
                           <span className="bili-result-duration">
                             {formatDuration(item.durationSeconds)}
                           </span>
@@ -794,6 +1035,20 @@ export function BilibiliView({
                   );
                 })}
           </div>
+          <div className="bili-load-more">
+            {hasMore ? (
+              <button
+                type="button"
+                disabled={isLoadingMore}
+                onClick={() => void loadMore()}
+              >
+                {isLoadingMore ? "正在加载..." : `加载更多（已加载 ${results.length} 个）`}
+              </button>
+            ) : results.length > 0 && !isSearching ? (
+              <span>已加载全部 {results.length} 个结果</span>
+            ) : null}
+          </div>
+          </>
         )}
       </section>
     </div>

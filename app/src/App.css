@@ -1,4 +1,4 @@
-/* v1.3 ｜ 2026-12-06 ｜ 歌词浮层、队列拖动、设置页与工具按钮样式 */
+/* v1.4 ｜ 2026-12-06 ｜ 歌词浮层、队列拖动、设置页、搜索批量与工具按钮样式 */
 
 @font-face {
       font-family: "Inter Local";
@@ -2065,6 +2065,138 @@
       color: var(--inverse-ink);
       background: var(--inverse-bg);
       box-shadow: 0 4px 10px rgba(17, 23, 24, .12);
+    }
+
+    .bili-results-tools {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .bili-batch-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-soft);
+    }
+
+    .bili-batch-actions button {
+      height: 27px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 999px;
+      color: var(--muted);
+      background: transparent;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 560;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .16s ease, background .16s ease;
+    }
+
+    .bili-batch-actions button:hover:not(:disabled) { color: var(--ink); }
+
+    .bili-batch-actions button.is-active {
+      color: var(--inverse-ink);
+      background: var(--inverse-bg);
+    }
+
+    .bili-batch-actions button:disabled { opacity: .55; cursor: default; }
+
+    .bili-select-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 2px 12px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel-soft);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bili-select-bar > button,
+    .bili-select-bar-actions button {
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      background: var(--panel-raised);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 560;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .bili-select-bar button:hover:not(:disabled) { border-color: var(--line-strong); }
+    .bili-select-bar button:disabled { opacity: .5; cursor: default; }
+    .bili-select-bar > span { flex: 1 1 auto; }
+    .bili-select-bar-actions { display: flex; gap: 6px; }
+
+    .bili-load-more {
+      display: flex;
+      justify-content: center;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .bili-load-more button {
+      height: 34px;
+      padding: 0 22px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      background: var(--panel-raised);
+      font: inherit;
+      font-weight: 560;
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease;
+    }
+
+    .bili-load-more button:hover:not(:disabled) {
+      border-color: var(--line-strong);
+      background: var(--panel-soft);
+    }
+
+    .bili-load-more button:disabled { opacity: .6; cursor: default; }
+
+    .bili-result-card.is-marked {
+      border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+      background: var(--panel-soft);
+    }
+
+    .bili-result-check {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border: 1px solid rgba(255, 255, 255, .78);
+      border-radius: 999px;
+      color: #fff;
+      background: rgba(17, 23, 24, .55);
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(4px);
+    }
+
+    .bili-result-check.is-checked {
+      border-color: transparent;
+      background: var(--accent);
     }
 
     .bili-results {
@@ -5664,7 +5796,11 @@
       .bili-search-tip span:last-child { text-align: left; }
       .bili-anonymous { display: none; }
       .bili-results-head { align-items: flex-start; flex-direction: column; }
+      .bili-results-tools { width: 100%; justify-content: flex-start; }
       .bili-filter-toggle button { padding-inline: 9px; }
+      .bili-select-bar { flex-wrap: wrap; }
+      .bili-select-bar > span { flex-basis: 100%; }
+      .bili-select-bar-actions { margin-left: auto; }
       .bili-video-summary { grid-template-columns: 86px minmax(0, 1fr) auto; gap: 11px; padding: 12px; }
       .bili-video-cover { width: 86px; border-radius: 11px; }
       .bili-video-copy h2 { font-size: 17px; }
