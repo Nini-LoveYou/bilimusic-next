@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+// v1.0 ｜ 2026-12-06 ｜ 设置页诊断区：版本、日志位置、错误列表与导出/打开/复制
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  getErrorLog: vi.fn(),
+  getPersistedErrorLog: vi.fn(),
+  getLogDirectory: vi.fn(),
+  exportDiagnosticReport: vi.fn(),
+  openLogDirectory: vi.fn(),
+  buildDiagnosticReport: vi.fn(),
+  reportError: vi.fn(),
+  reportErrorOnce: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
+vi.mock("../errorReporting", () => ({
+  getErrorLog: mocks.getErrorLog,
+  getPersistedErrorLog: mocks.getPersistedErrorLog,
+  getLogDirectory: mocks.getLogDirectory,
+  exportDiagnosticReport: mocks.exportDiagnosticReport,
+  openLogDirectory: mocks.openLogDirectory,
+  buildDiagnosticReport: mocks.buildDiagnosticReport,
+  reportError: mocks.reportError,
+  reportErrorOnce: mocks.reportErrorOnce,
+}));
+
+import { SettingsView } from "./SettingsView";
+
+const notify = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.invoke.mockResolvedValue({ name: "BiliMusic Next", version: "0.1.0" });
+  mocks.getErrorLog.mockReturnValue([
+    { at: 1_000, kind: "local-storage", message: "本地缓存写入失败" },
+  ]);
+  mocks.getPersistedErrorLog.mockResolvedValue([
+    { at: 2_000, kind: "network", message: "落盘错误", detail: "请求堆栈" },
+  ]);
+  mocks.getLogDirectory.mockResolvedValue("C:\\logs");
+  mocks.exportDiagnosticReport.mockResolvedValue("C:\\logs\\diagnostics.json");
+  mocks.openLogDirectory.mockResolvedValue(undefined);
+  mocks.buildDiagnosticReport.mockReturnValue("{\"report\":true}");
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("SettingsView", () => {
+  it("显示版本、日志位置与合并后的最近错误", async () => {
+    render(<SettingsView onNotify={notify} />);
+
+    expect((await screen.findAllByText("BiliMusic Next v0.1.0")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("C:\\logs")).toBeTruthy();
+    expect(screen.getByText("2 条")).toBeTruthy();
+    expect(screen.getByText("本地缓存写入失败")).toBeTruthy();
+    expect(screen.getByText("落盘错误")).toBeTruthy();
+    expect(screen.getByText("请求堆栈")).toBeTruthy();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("没有错误时显示空状态且不显示复制按钮", async () => {
+    mocks.getErrorLog.mockReturnValue([]);
+    mocks.getPersistedErrorLog.mockResolvedValue([]);
+
+    render(<SettingsView onNotify={notify} />);
+
+    expect(await screen.findByText("没有记录")).toBeTruthy();
+    expect(screen.getByText("最近没有记录到前端错误")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "复制诊断信息" })).toBeNull();
+  });
+
+  it("导出诊断后提示保存路径并刷新", async () => {
+    render(<SettingsView onNotify={notify} />);
+    await screen.findByText("2 条");
+
+    fireEvent.click(screen.getByRole("button", { name: "导出诊断" }));
+
+    await waitFor(() => {
+      expect(mocks.exportDiagnosticReport).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith("诊断报告已导出：C:\\logs\\diagnostics.json");
+    });
+    expect(mocks.reportError).not.toHaveBeenCalled();
+  });
+
+  it("打开日志目录会调用后端命令", async () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "打开日志目录" }));
+
+    await waitFor(() => expect(mocks.openLogDirectory).toHaveBeenCalledTimes(1));
+  });
+
+  it("复制诊断信息写入剪贴板并提示", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    render(<SettingsView onNotify={notify} />);
+    await screen.findByText("2 条");
+
+    fireEvent.click(screen.getByRole("button", { name: "复制诊断信息" }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("{\"report\":true}");
+      expect(notify).toHaveBeenCalledWith("诊断信息已复制");
+    });
+  });
+});

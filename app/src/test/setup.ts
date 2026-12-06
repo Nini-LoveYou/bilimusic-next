@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 补充最小 DOM/Audio 桩，支持 playerStore 单元测试
+// v1.2 ｜ 2026-12-06 ｜ jsdom 环境保留原生 DOM，仅 node 环境使用最小桩
 
 class MemoryStorage {
   private data = new Map<string, string>();
@@ -77,35 +77,45 @@ export class FakeAudio extends EventTarget {
   }
 }
 
-const storage = new MemoryStorage();
+const hasDom =
+  typeof document !== "undefined" &&
+  typeof (document as Document).createElement === "function";
 
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  value: storage,
-});
+if (!hasDom) {
+  const storage = new MemoryStorage();
 
-Object.defineProperty(globalThis, "window", {
-  configurable: true,
-  value: {
-    localStorage: storage,
-    location: { href: "http://localhost/" },
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    setTimeout: globalThis.setTimeout.bind(globalThis),
-    clearTimeout: globalThis.clearTimeout.bind(globalThis),
-  },
-});
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: storage,
+  });
 
-Object.defineProperty(globalThis, "document", {
-  configurable: true,
-  value: {
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    visibilityState: "visible",
-  },
-});
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: storage,
+      location: { href: "http://localhost/" },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    },
+  });
 
-Object.defineProperty(globalThis, "Audio", {
-  configurable: true,
-  value: FakeAudio,
-});
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      visibilityState: "visible",
+    },
+  });
+}
+
+try {
+  Object.defineProperty(globalThis, "Audio", {
+    configurable: true,
+    value: FakeAudio,
+  });
+} catch {
+  (globalThis as { Audio?: unknown }).Audio = FakeAudio;
+}

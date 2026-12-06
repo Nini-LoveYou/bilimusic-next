@@ -39,7 +39,3 @@
 - 若「FLAC 下载」改为发现页，接入 B 站音乐区排行榜或热门推荐。
 - 歌单 M3U 导入/导出。
 - 自动更新与 CI 构建：使用 tauri-action 产出 NSIS 安装包和更新签名。
-
-## P2 · 工程与安全
-
-- 补充组件测试：需要引入 jsdom、@testing-library/react 等 devDependencies（新增依赖，待批准）。
