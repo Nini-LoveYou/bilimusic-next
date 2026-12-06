@@ -42,7 +42,5 @@
 
 ## P2 · 工程与安全
 
-- 配置 CSP；使用 Windows DPAPI 或 keyring 加密 B 站 Cookie。
-- 增加全局错误边界、日志文件和诊断导出，清理静默 `catch {}`。
-- 增加前端 Vitest 测试，覆盖 playerStore、playlistStore、downloadStore；按模块拆分 `bilibili.rs` 和 `local_media.rs`。
-- 更新 README；修正视觉规范与代码不一致（“最近播放 6 首” vs 4 条）；添加 `.gitattributes` 统一换行。
+- 将前端错误日志落盘并提供设置页诊断导出；逐步清理静默 `catch {}`。
+- 继续补充 playerStore 与组件测试；按模块拆分 `bilibili.rs` 和 `local_media.rs`。

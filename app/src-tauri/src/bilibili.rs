@@ -2,6 +2,7 @@ use crate::{
     audio_convert,
     downloads::{self, DownloadProgress, DownloadStage},
     local_media::LocalMedia,
+    session_crypto,
 };
 use futures_util::{StreamExt, future::join_all};
 use reqwest::{
@@ -36,14 +37,16 @@ pub struct BilibiliClient {
     client: Client,
     jar: Arc<Jar>,
     cookie_file: PathBuf,
+    session_file: PathBuf,
     favorites_cache: Mutex<FavoriteCacheStore>,
     guest_ready: OnceCell<()>,
 }
 
 impl BilibiliClient {
     pub fn new(cookie_file: PathBuf) -> Result<Self, String> {
+        let session_file = cookie_file.with_extension("bin");
         let jar = Arc::new(Jar::default());
-        restore_cookies(&jar, &cookie_file);
+        restore_cookies(&jar, &session_file, &cookie_file);
         let client = Client::builder()
             .cookie_provider(jar.clone())
             .user_agent(USER_AGENT)
@@ -56,6 +59,7 @@ impl BilibiliClient {
             client,
             jar,
             cookie_file,
+            session_file,
             favorites_cache: Mutex::new(FavoriteCacheStore::load(favorites_cache_file)),
             guest_ready: OnceCell::new(),
         })
@@ -93,12 +97,18 @@ impl BilibiliClient {
             .collect();
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| format!("无法序列化 B站登录 Cookie：{error}"))?;
-        if let Some(parent) = self.cookie_file.parent() {
+        let sealed = session_crypto::seal(&bytes)?;
+        if let Some(parent) = self.session_file.parent() {
             fs::create_dir_all(parent)
                 .map_err(|error| format!("无法创建 B站登录信息目录：{error}"))?;
         }
-        fs::write(&self.cookie_file, bytes)
-            .map_err(|error| format!("无法保存 B站登录 Cookie：{error}"))
+        fs::write(&self.session_file, sealed)
+            .map_err(|error| format!("无法保存 B站登录 Cookie：{error}"))?;
+        if self.cookie_file != self.session_file && self.cookie_file.exists() {
+            fs::remove_file(&self.cookie_file)
+                .map_err(|error| format!("无法删除旧的明文 B站登录信息：{error}"))?;
+        }
+        Ok(())
     }
 
     fn clear_session(&self) -> Result<(), String> {
@@ -2380,13 +2390,47 @@ fn normalize_cover_url(value: &str) -> String {
     }
 }
 
-fn restore_cookies(jar: &Jar, cookie_file: &Path) {
-    let Ok(bytes) = fs::read(cookie_file) else {
+fn restore_cookies(jar: &Jar, session_file: &Path, legacy_file: &Path) {
+    let mut bytes = None;
+    let mut needs_migration = false;
+
+    if let Ok(data) = fs::read(session_file) {
+        match session_crypto::open(&data) {
+            Ok(Some(plain)) => bytes = Some(plain),
+            Ok(None) => {
+                // 旧版本或未知格式：先按明文尝试，成功后再迁移。
+                bytes = Some(data);
+                needs_migration = true;
+            }
+            Err(_) => {
+                // 加密文件损坏时回退到旧明文文件。
+            }
+        }
+    }
+
+    if bytes.is_none()
+        && let Ok(data) = fs::read(legacy_file)
+    {
+        bytes = Some(data);
+        needs_migration = true;
+    }
+
+    let Some(mut bytes) = bytes else {
         return;
     };
-    let Ok(stored) = serde_json::from_slice::<Vec<StoredCookie>>(&bytes) else {
+    let mut stored = serde_json::from_slice::<Vec<StoredCookie>>(&bytes).ok();
+    if stored.is_none()
+        && let Ok(data) = fs::read(legacy_file)
+        && let Ok(parsed) = serde_json::from_slice::<Vec<StoredCookie>>(&data)
+    {
+        bytes = data;
+        stored = Some(parsed);
+        needs_migration = true;
+    }
+    let Some(stored) = stored else {
         return;
     };
+
     let Ok(url) = Url::parse("https://api.bilibili.com/") else {
         return;
     };
@@ -2410,6 +2454,18 @@ fn restore_cookies(jar: &Jar, cookie_file: &Path) {
                 &url,
             );
         }
+    }
+
+    if needs_migration
+        && let Ok(sealed) = session_crypto::seal(&bytes)
+        && fs::write(session_file, sealed).is_ok()
+    {
+        if legacy_file != session_file {
+            let _ = fs::remove_file(legacy_file);
+        }
+    } else if !needs_migration && legacy_file != session_file && legacy_file.exists() {
+        // 加密文件已经可用时，顺手清理残留的旧明文会话。
+        let _ = fs::remove_file(legacy_file);
     }
 }
 
@@ -3129,6 +3185,10 @@ mod tests {
             .add_cookie_str("buvid3=guest-id; Domain=.bilibili.com; Path=/", &url);
         client.persist_cookies().unwrap();
 
+        let session_file = cookie_file.with_extension("bin");
+        assert!(session_file.is_file());
+        assert!(!cookie_file.exists(), "plaintext session was not removed");
+
         let restored = BilibiliClient::new(cookie_file.clone()).unwrap();
         let header = restored.jar.cookies(&url).expect("restored cookies");
         let value = header.to_str().unwrap();
@@ -3140,7 +3200,9 @@ mod tests {
         let value = header.to_str().unwrap();
         assert!(!value.contains("SESSDATA="));
         assert!(value.contains("buvid3=guest-id"));
-        let _ = fs::remove_file(cookie_file);
+        let _ = fs::remove_file(&cookie_file);
+        let _ = fs::remove_file(cookie_file.with_extension("bin"));
+        let _ = fs::remove_file(session_file);
     }
 
     #[test]
@@ -3431,7 +3493,8 @@ mod tests {
         }
         assert!(cache_file.is_file(), "favorite cache was not written");
 
-        let _ = fs::remove_file(cookie_file);
+        let _ = fs::remove_file(&cookie_file);
+        let _ = fs::remove_file(cookie_file.with_extension("bin"));
         let _ = fs::remove_file(cache_file);
     }
 
@@ -3496,6 +3559,7 @@ mod tests {
         assert_eq!(response.status(), reqwest::StatusCode::PARTIAL_CONTENT);
         assert_eq!(response.bytes().await.unwrap().len(), 1024);
 
-        let _ = fs::remove_file(cookie_file);
+        let _ = fs::remove_file(&cookie_file);
+        let _ = fs::remove_file(cookie_file.with_extension("bin"));
     }
 }

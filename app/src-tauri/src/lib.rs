@@ -2,6 +2,7 @@ mod audio_convert;
 mod bilibili;
 mod downloads;
 mod local_media;
+mod session_crypto;
 mod storage;
 
 use tauri::Manager;

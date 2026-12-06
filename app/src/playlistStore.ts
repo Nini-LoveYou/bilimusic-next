@@ -227,7 +227,11 @@ export const usePlaylistStore = create<PlaylistStore>()(
         if (!playlist || tracks.length === 0) return 0;
         const existing = new Set(playlist.tracks.map((track) => track.id));
         const additions = tracks
-          .filter((track) => !existing.has(track.id))
+          .filter((track) => {
+            if (existing.has(track.id)) return false;
+            existing.add(track.id);
+            return true;
+          })
           .map(playerTrackToPlaylistTrack);
         if (additions.length === 0) return 0;
         const firstCover = additions.find(
@@ -271,7 +275,11 @@ export const usePlaylistStore = create<PlaylistStore>()(
             if (playlist.id === targetPlaylistId) {
               const existing = new Set(playlist.tracks.map((track) => track.id));
               const additions = tracks
-                .filter((track) => !existing.has(track.id))
+                .filter((track) => {
+                  if (existing.has(track.id)) return false;
+                  existing.add(track.id);
+                  return true;
+                })
                 .map(playerTrackToPlaylistTrack);
               added = additions.length;
               if (additions.length === 0) return playlist;
