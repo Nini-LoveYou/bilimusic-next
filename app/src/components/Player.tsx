@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 四态播放模式按钮
+// v1.2 ｜ 2026-12-06 ｜ 四态播放模式按钮与歌词入口
 
 import { useRef } from "react";
 import { isPendingDownload, useDownloadStore } from "../downloadStore";
@@ -12,6 +12,7 @@ interface PlayerProps {
   onNotify: (message: string) => void;
   onAddToPlaylist: () => void;
   onOpenQueue: () => void;
+  onOpenLyrics: () => void;
   downloadPanelOpen: boolean;
   onToggleDownloadPanel: () => void;
 }
@@ -34,6 +35,7 @@ export function Player({
   onNotify,
   onAddToPlaylist,
   onOpenQueue,
+  onOpenLyrics,
   downloadPanelOpen,
   onToggleDownloadPanel,
 }: PlayerProps) {
@@ -247,7 +249,13 @@ export function Player({
         >
           <Icon name="download" />
         </button>
-        <button className="icon-button" type="button" aria-label="歌词" onClick={() => onNotify("歌词面板将在后续接入")}>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label="歌词"
+          title="歌词"
+          onClick={onOpenLyrics}
+        >
           <Icon name="lyrics" />
         </button>
         <label className="volume-wrap">

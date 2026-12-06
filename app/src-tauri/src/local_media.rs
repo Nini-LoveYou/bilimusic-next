@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 本地媒体服务入口；封面、元数据与曲库命令拆分到子模块
+// v1.3 ｜ 2026-12-06 ｜ 本地媒体服务入口；增加本地歌词子模块
 
 use axum::{
     Router,
@@ -23,6 +23,7 @@ use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 pub(crate) mod covers;
+pub(crate) mod lyrics;
 mod metadata;
 pub(crate) mod tracks;
 

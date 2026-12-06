@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 注册本地歌词读取命令
+
 mod audio_convert;
 mod bilibili;
 mod diagnostics;
@@ -56,6 +58,7 @@ pub fn run() {
             local_media::covers::cache_remote_image,
             local_media::covers::resolve_cached_cover,
             local_media::tracks::update_local_track_metadata,
+            local_media::lyrics::read_local_lyrics,
             local_media::tracks::download_local_track,
             local_media::tracks::list_downloaded_tracks,
             downloads::open_download_folder,

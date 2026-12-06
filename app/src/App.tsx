@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 歌词浮层接入与播放器浮层互斥
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
@@ -10,6 +12,7 @@ import { HomeView } from "./components/HomeView";
 import { HistoryView } from "./components/HistoryView";
 import { IconSprite } from "./components/Icon";
 import { LocalImportView } from "./components/LocalImportView";
+import { LyricsDrawer } from "./components/LyricsDrawer";
 import { Player } from "./components/Player";
 import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
@@ -44,6 +47,7 @@ function App() {
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
   const [downloadPanelOpen, setDownloadPanelOpen] = useState(() =>
     useDownloadStore
       .getState()
@@ -159,12 +163,19 @@ function App() {
   const closeQueueDrawer = useCallback(() => setQueueOpen(false), []);
   const openQueueDrawer = useCallback(() => {
     setDownloadPanelOpen(false);
+    setLyricsOpen(false);
     setQueueOpen(true);
   }, []);
   const closeDownloadPanel = useCallback(() => setDownloadPanelOpen(false), []);
   const toggleDownloadPanel = useCallback(() => {
     setQueueOpen(false);
+    setLyricsOpen(false);
     setDownloadPanelOpen((current) => !current);
+  }, []);
+  const openLyrics = useCallback(() => {
+    setQueueOpen(false);
+    setDownloadPanelOpen(false);
+    setLyricsOpen(true);
   }, []);
 
   const toggleTheme = () => {
@@ -313,6 +324,7 @@ function App() {
             if (currentTrack) setPlaylistPickerTracks([currentTrack]);
           }}
           onOpenQueue={openQueueDrawer}
+          onOpenLyrics={openLyrics}
           downloadPanelOpen={downloadPanelOpen}
           onToggleDownloadPanel={toggleDownloadPanel}
         />
@@ -345,6 +357,8 @@ function App() {
         onClose={closeQueueDrawer}
         onNotify={showToast}
       />
+
+      <LyricsDrawer open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
 
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}
