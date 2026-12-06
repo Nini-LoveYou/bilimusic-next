@@ -1,6 +1,8 @@
+// v1.1 ｜ 2026-12-06 ｜ SourceKey 移除 flac
+
 export type Theme = "light" | "dark";
 
-export type SourceKey = "home" | "bilibili" | "flac" | "local";
+export type SourceKey = "home" | "bilibili" | "local";
 
 export interface GlobalSearchRequest {
   query: string;

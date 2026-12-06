@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 主题状态集中管理，歌词浮层接入与播放器浮层互斥
+// v1.3 ｜ 2026-12-06 ｜ 主题状态集中管理、歌词浮层接入，移除 FLAC 占位页
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -20,7 +20,6 @@ import { QueueDrawer } from "./components/QueueDrawer";
 import { SettingsView } from "./components/SettingsView";
 import { SideRail } from "./components/SideRail";
 import { SongContextMenuProvider } from "./components/SongContextMenu";
-import { SourceView } from "./components/SourceView";
 import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
@@ -305,10 +304,8 @@ function App() {
                 onNotify={showToast}
                 onOpenAccount={() => setAccountPanelOpen(true)}
               />
-            ) : activeSource === "local" ? (
-              <LocalImportView onNotify={showToast} />
             ) : (
-              <SourceView source={activeSource} onNotify={showToast} />
+              <LocalImportView onNotify={showToast} />
             )}
           </section>
         </main>

@@ -1,3 +1,5 @@
+// v1.1 ｜ 2026-12-06 ｜ 顶栏来源移除 FLAC 下载占位页
+
 import type { RailKey, SourceKey } from "./types";
 
 export const sources: Array<{
@@ -7,7 +9,6 @@ export const sources: Array<{
 }> = [
   { key: "home", label: "首页", icon: "home" },
   { key: "bilibili", label: "B站搜索", icon: "search-play" },
-  { key: "flac", label: "FLAC下载", icon: "download" },
   { key: "local", label: "本地导入", icon: "import" },
 ];
 
