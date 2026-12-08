@@ -1,4 +1,4 @@
-/* v1.6 ｜ 2026-12-06 ｜ 歌单与收藏夹批量下载样式 */
+/* v1.7 ｜ 2026-12-08 ｜ 全局限用文本选中（输入框除外） */
 
 @font-face {
       font-family: "Inter Local";
@@ -79,7 +79,16 @@
       color: var(--ink);
       background: transparent;
       font-family: "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
       transition: background .34s ease, color .34s ease;
+    }
+
+    input,
+    textarea,
+    [contenteditable="true"] {
+      user-select: text;
+      -webkit-user-select: text;
     }
 
     button, input { font: inherit; }
