@@ -1,6 +1,11 @@
 // v1.0 ｜ 2026-12-08 ｜ 界面字体与字号偏好的读写、应用与跨组件同步
 
-export type FontChoiceId = "system" | "wenkai" | "serif" | "neo-xihei";
+export type FontChoiceId =
+  | "system"
+  | "mi-lanting"
+  | "wenkai"
+  | "serif"
+  | "neo-xihei";
 export type FontScaleId = "small" | "standard" | "large" | "xlarge";
 
 export interface FontChoice {
@@ -23,12 +28,21 @@ const FONT_SCALE_CHANGE_EVENT = "bilimusic-font-scale-change";
 const SYSTEM_STACK =
   '"Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif';
 
+export const DEFAULT_FONT_CHOICE: FontChoiceId = "mi-lanting";
+
 export const fontChoices: FontChoice[] = [
   {
     id: "system",
     label: "系统默认",
     note: "Inter + 微软雅黑，清晰利落",
     stack: SYSTEM_STACK,
+  },
+  {
+    id: "mi-lanting",
+    label: "小米兰亭",
+    note: "轻盈纤细，Light 字重",
+    stack:
+      '"Mi Lanting Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
   },
   {
     id: "wenkai",
@@ -71,9 +85,9 @@ export function readStoredFontChoice(): FontChoiceId {
     const saved = localStorage.getItem(FONT_CHOICE_STORAGE_KEY);
     return fontChoices.some((item) => item.id === saved)
       ? (saved as FontChoiceId)
-      : "system";
+      : DEFAULT_FONT_CHOICE;
   } catch {
-    return "system";
+    return DEFAULT_FONT_CHOICE;
   }
 }
 

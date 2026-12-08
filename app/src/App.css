@@ -32,6 +32,14 @@
       font-display: swap;
     }
 
+    @font-face {
+      font-family: "Mi Lanting Local";
+      src: url("/fonts/MiLanting-Light.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
     :root {
       color-scheme: light;
       --app-font: "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -64,6 +72,10 @@
       --shadow-lg: 0 30px 80px rgba(27, 49, 58, .13);
       --shadow-md: 0 16px 42px rgba(28, 48, 55, .08);
       --shadow-sm: 0 8px 20px rgba(30, 49, 56, .06);
+    }
+
+    [data-font="mi-lanting"] {
+      --app-font: "Mi Lanting Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
     [data-font="wenkai"] {

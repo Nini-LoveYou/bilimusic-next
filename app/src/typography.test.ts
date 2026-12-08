@@ -24,14 +24,20 @@ afterEach(() => {
 });
 
 describe("字体偏好", () => {
-  it("默认使用系统字体", () => {
+  it("默认使用小米兰亭", () => {
+    expect(readStoredFontChoice()).toBe("mi-lanting");
+    expect(fontStackFor("mi-lanting")).toContain("Mi Lanting Local");
+  });
+
+  it("保留用户明确选择的系统字体", () => {
+    localStorage.setItem("bilimusic-font-choice", "system");
     expect(readStoredFontChoice()).toBe("system");
     expect(fontStackFor("system")).toContain("Inter Local");
   });
 
   it("忽略无法识别的本地记录", () => {
     localStorage.setItem("bilimusic-font-choice", "comic-sans");
-    expect(readStoredFontChoice()).toBe("system");
+    expect(readStoredFontChoice()).toBe("mi-lanting");
   });
 
   it("应用字体会写入文档属性、本地存储并派发事件", () => {
