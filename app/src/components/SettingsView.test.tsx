@@ -43,6 +43,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.font;
+  delete document.documentElement.dataset.fontScale;
   mocks.invoke.mockImplementation((command: string) => {
     if (command === "app_meta") {
       return Promise.resolve({ name: "BiliMusic Next", version: "0.1.0" });
@@ -151,6 +153,28 @@ describe("SettingsView", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("bilimusic-theme")).toBe("dark");
     expect(notify).toHaveBeenCalledWith("已切换到黑色主题");
+  });
+
+  it("切换界面字体会立即应用并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.change(screen.getByLabelText("界面字体"), {
+      target: { value: "wenkai" },
+    });
+
+    expect(document.documentElement.dataset.font).toBe("wenkai");
+    expect(localStorage.getItem("bilimusic-font-choice")).toBe("wenkai");
+    expect(notify).toHaveBeenCalledWith("界面字体已切换为「霞鹜文楷」");
+  });
+
+  it("调整界面字号会立即应用并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "大" }));
+
+    expect(document.documentElement.dataset.fontScale).toBe("large");
+    expect(localStorage.getItem("bilimusic-font-scale")).toBe("large");
+    expect(notify).toHaveBeenCalledWith("界面字号已调整为「大」");
   });
 
   it("修改默认音质会写入偏好并提示", () => {
