@@ -7,6 +7,7 @@ mod downloads;
 mod local_media;
 mod session_crypto;
 mod storage;
+mod window_shell;
 
 use tauri::Manager;
 
@@ -45,6 +46,9 @@ pub fn run() {
             app.manage(bilibili);
             app.manage(downloads::DownloadControl::default());
             downloads::cleanup_legacy_temporary_downloads(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                window_shell::install(&window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
