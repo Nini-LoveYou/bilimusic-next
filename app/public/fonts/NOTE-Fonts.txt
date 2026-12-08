@@ -15,5 +15,10 @@ OPPO Sans 4.0
 - 来源：https://github.com/1adybug/fonts （sources/oppo-sans/OPPO_Sans_4.0.ttf）
 - 许可：LICENSE-OPPO-Sans.txt
 
-三款字体均由项目维护者在本地转换为 WOFF2，未修改字形。
+vivo Sans SC
+- 版权：维沃移动通信有限公司
+- 来源：https://github.com/1adybug/fonts （sources/vivo-sans/vivoSansSCVF.ttf）
+- 许可：LICENSE-vivo-Sans.txt
+
+四款字体均由项目维护者在本地转换为 WOFF2，未修改字形。
 正式对外分发安装包前，请再次确认各厂商的字体许可条款。

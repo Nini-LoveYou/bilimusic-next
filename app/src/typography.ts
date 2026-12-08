@@ -1,6 +1,11 @@
 // v1.0 ｜ 2026-12-08 ｜ 界面字体与字号偏好的读写、应用与跨组件同步
 
-export type FontChoiceId = "system" | "mi-sans" | "harmonyos" | "oppo-sans";
+export type FontChoiceId =
+  | "system"
+  | "mi-sans"
+  | "harmonyos"
+  | "oppo-sans"
+  | "vivo-sans";
 export type FontScaleId = "small" | "standard" | "large" | "xlarge";
 
 export interface FontChoice {
@@ -52,6 +57,13 @@ export const fontChoices: FontChoice[] = [
     note: "人文圆润，字重 100–700",
     stack:
       '"OPPO Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
+  },
+  {
+    id: "vivo-sans",
+    label: "vivo Sans",
+    note: "亲和舒展，字重 100–850",
+    stack:
+      '"vivo Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
   },
 ];
 

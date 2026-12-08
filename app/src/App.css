@@ -32,6 +32,14 @@
       font-display: swap;
     }
 
+    @font-face {
+      font-family: "vivo Sans Local";
+      src: url("/fonts/vivo-Sans-SC-VF.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 100 850;
+      font-display: swap;
+    }
+
     :root {
       color-scheme: light;
       --app-font: "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -76,6 +84,10 @@
 
     [data-font="oppo-sans"] {
       --app-font: "OPPO Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    }
+
+    [data-font="vivo-sans"] {
+      --app-font: "vivo Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
     [data-font-scale="small"] { --font-scale: .9; }

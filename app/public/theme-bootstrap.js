@@ -2,7 +2,7 @@ try {
   const savedTheme = localStorage.getItem("bilimusic-theme");
   if (savedTheme === "dark") document.documentElement.dataset.theme = "dark";
 
-  const fontChoices = ["system", "mi-sans", "harmonyos", "oppo-sans"];
+  const fontChoices = ["system", "mi-sans", "harmonyos", "oppo-sans", "vivo-sans"];
   const migrated = localStorage.getItem("bilimusic-font-choice-migrated-v3");
   const savedFont = localStorage.getItem("bilimusic-font-choice");
   let activeFont;

@@ -35,6 +35,10 @@ describe("字体偏好", () => {
     expect(fontStackFor("system")).toContain("Inter Local");
   });
 
+  it("提供 vivo Sans 选项", () => {
+    expect(fontStackFor("vivo-sans")).toContain("vivo Sans Local");
+  });
+
   it("忽略无法识别的本地记录", () => {
     localStorage.setItem("bilimusic-font-choice", "comic-sans");
     expect(readStoredFontChoice()).toBe("mi-sans");
