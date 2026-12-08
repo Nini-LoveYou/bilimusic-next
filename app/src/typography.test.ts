@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 describe("字体偏好", () => {
-  it("默认使用小米兰亭", () => {
-    expect(readStoredFontChoice()).toBe("mi-lanting");
-    expect(fontStackFor("mi-lanting")).toContain("Mi Lanting Local");
+  it("默认使用 MiSans", () => {
+    expect(readStoredFontChoice()).toBe("mi-sans");
+    expect(fontStackFor("mi-sans")).toContain("MiSans Local");
   });
 
   it("保留用户明确选择的系统字体", () => {
@@ -37,24 +37,24 @@ describe("字体偏好", () => {
 
   it("忽略无法识别的本地记录", () => {
     localStorage.setItem("bilimusic-font-choice", "comic-sans");
-    expect(readStoredFontChoice()).toBe("mi-lanting");
+    expect(readStoredFontChoice()).toBe("mi-sans");
   });
 
   it("应用字体会写入文档属性、本地存储并派发事件", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeFontChoiceChange(listener);
 
-    expect(applyFontChoice("wenkai")).toBe(true);
+    expect(applyFontChoice("harmonyos")).toBe(true);
 
-    expect(document.documentElement.dataset.font).toBe("wenkai");
-    expect(localStorage.getItem("bilimusic-font-choice")).toBe("wenkai");
-    expect(listener).toHaveBeenCalledWith("wenkai");
+    expect(document.documentElement.dataset.font).toBe("harmonyos");
+    expect(localStorage.getItem("bilimusic-font-choice")).toBe("harmonyos");
+    expect(listener).toHaveBeenCalledWith("harmonyos");
     unsubscribe();
   });
 
   it("切回系统默认会移除文档属性", () => {
-    applyFontChoice("serif");
-    expect(document.documentElement.dataset.font).toBe("serif");
+    applyFontChoice("oppo-sans");
+    expect(document.documentElement.dataset.font).toBe("oppo-sans");
 
     applyFontChoice("system");
 

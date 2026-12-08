@@ -1,11 +1,6 @@
 // v1.0 ｜ 2026-12-08 ｜ 界面字体与字号偏好的读写、应用与跨组件同步
 
-export type FontChoiceId =
-  | "system"
-  | "mi-lanting"
-  | "wenkai"
-  | "serif"
-  | "neo-xihei";
+export type FontChoiceId = "system" | "mi-sans" | "harmonyos" | "oppo-sans";
 export type FontScaleId = "small" | "standard" | "large" | "xlarge";
 
 export interface FontChoice {
@@ -28,7 +23,7 @@ const FONT_SCALE_CHANGE_EVENT = "bilimusic-font-scale-change";
 const SYSTEM_STACK =
   '"Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif';
 
-export const DEFAULT_FONT_CHOICE: FontChoiceId = "mi-lanting";
+export const DEFAULT_FONT_CHOICE: FontChoiceId = "mi-sans";
 
 export const fontChoices: FontChoice[] = [
   {
@@ -38,32 +33,25 @@ export const fontChoices: FontChoice[] = [
     stack: SYSTEM_STACK,
   },
   {
-    id: "mi-lanting",
-    label: "小米兰亭",
-    note: "轻盈纤细，Light 字重",
+    id: "mi-sans",
+    label: "MiSans",
+    note: "现代中性，字重 150–700",
     stack:
-      '"Mi Lanting Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
+      '"MiSans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
   },
   {
-    id: "wenkai",
-    label: "霞鹜文楷",
-    note: "温润手写感，适合慢听",
+    id: "harmonyos",
+    label: "鸿蒙 Sans",
+    note: "几何开阔，字重 40–900",
     stack:
-      '"LXGW WenKai Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
+      '"HarmonyOS Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
   },
   {
-    id: "serif",
-    label: "思源宋体",
-    note: "典雅书卷气，偏阅读",
+    id: "oppo-sans",
+    label: "OPPO Sans",
+    note: "人文圆润，字重 100–700",
     stack:
-      '"Noto Serif SC Local", "Songti SC", "SimSun", "Microsoft YaHei UI", serif',
-  },
-  {
-    id: "neo-xihei",
-    label: "霞鹜新晰黑",
-    note: "清爽现代黑体，接近默认",
-    stack:
-      '"LXGW Neo XiHei Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
+      '"OPPO Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif',
   },
 ];
 

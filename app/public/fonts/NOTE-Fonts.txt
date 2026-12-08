@@ -1,0 +1,19 @@
+内置可变字体来源
+
+MiSans VF
+- 版权：Xiaomi Inc.
+- 来源：https://github.com/dsrkafuu/misans （raw/Normal/MiSansVF.ttf）
+- 许可：LICENSE-MiSans.pdf（官方 MiSans 字体许可）
+
+HarmonyOS Sans SC
+- 版权：Huawei Device Co., Ltd.
+- 来源：https://github.com/1adybug/fonts （sources/harmonyos-sans/HarmonyOS_Sans_SC.ttf）
+- 许可：LICENSE-HarmonyOS-Sans.txt
+
+OPPO Sans 4.0
+- 版权：Guangdong OPPO Mobile Telecommunications Corp., Ltd.
+- 来源：https://github.com/1adybug/fonts （sources/oppo-sans/OPPO_Sans_4.0.ttf）
+- 许可：LICENSE-OPPO-Sans.txt
+
+三款字体均由项目维护者在本地转换为 WOFF2，未修改字形。
+正式对外分发安装包前，请再次确认各厂商的字体许可条款。

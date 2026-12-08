@@ -9,34 +9,26 @@
     }
 
     @font-face {
-      font-family: "LXGW WenKai Local";
-      src: url("/fonts/LXGWWenKai-Regular.woff2") format("woff2");
+      font-family: "MiSans Local";
+      src: url("/fonts/MiSans-VF.woff2") format("woff2");
       font-style: normal;
-      font-weight: 400;
+      font-weight: 150 700;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "Noto Serif SC Local";
-      src: url("/fonts/NotoSerifSC-VF.woff2") format("woff2");
+      font-family: "HarmonyOS Sans Local";
+      src: url("/fonts/HarmonyOS-Sans-SC-VF.woff2") format("woff2");
       font-style: normal;
-      font-weight: 200 900;
+      font-weight: 40 900;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LXGW Neo XiHei Local";
-      src: url("/fonts/LXGWNeoXiHei.woff2") format("woff2");
+      font-family: "OPPO Sans Local";
+      src: url("/fonts/OPPO-Sans-4.0-VF.woff2") format("woff2");
       font-style: normal;
-      font-weight: 400;
-      font-display: swap;
-    }
-
-    @font-face {
-      font-family: "Mi Lanting Local";
-      src: url("/fonts/MiLanting-Light.woff2") format("woff2");
-      font-style: normal;
-      font-weight: 100 900;
+      font-weight: 100 700;
       font-display: swap;
     }
 
@@ -74,20 +66,16 @@
       --shadow-sm: 0 8px 20px rgba(30, 49, 56, .06);
     }
 
-    [data-font="mi-lanting"] {
-      --app-font: "Mi Lanting Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    [data-font="mi-sans"] {
+      --app-font: "MiSans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
-    [data-font="wenkai"] {
-      --app-font: "LXGW WenKai Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    [data-font="harmonyos"] {
+      --app-font: "HarmonyOS Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
-    [data-font="serif"] {
-      --app-font: "Noto Serif SC Local", "Songti SC", "SimSun", "Microsoft YaHei UI", serif;
-    }
-
-    [data-font="neo-xihei"] {
-      --app-font: "LXGW Neo XiHei Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    [data-font="oppo-sans"] {
+      --app-font: "OPPO Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
     [data-font-scale="small"] { --font-scale: .9; }

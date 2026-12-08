@@ -159,12 +159,12 @@ describe("SettingsView", () => {
     render(<SettingsView onNotify={notify} />);
 
     fireEvent.change(screen.getByLabelText("界面字体"), {
-      target: { value: "wenkai" },
+      target: { value: "harmonyos" },
     });
 
-    expect(document.documentElement.dataset.font).toBe("wenkai");
-    expect(localStorage.getItem("bilimusic-font-choice")).toBe("wenkai");
-    expect(notify).toHaveBeenCalledWith("界面字体已切换为「霞鹜文楷」");
+    expect(document.documentElement.dataset.font).toBe("harmonyos");
+    expect(localStorage.getItem("bilimusic-font-choice")).toBe("harmonyos");
+    expect(notify).toHaveBeenCalledWith("界面字体已切换为「鸿蒙 Sans」");
   });
 
   it("调整界面字号会立即应用并提示", () => {
