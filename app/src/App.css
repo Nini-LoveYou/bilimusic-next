@@ -90,6 +90,10 @@
       --app-font: "vivo Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     }
 
+    /* vivo Sans 笔画比默认字体细约 15%，小字号下适度提高字重下限，保证清晰度。 */
+    [data-font="vivo-sans"] body { font-weight: 480; }
+    [data-font="vivo-sans"] small { font-weight: 560; }
+
     [data-font-scale="small"] { --font-scale: .9; }
     [data-font-scale="large"] { --font-scale: 1.1; }
     [data-font-scale="xlarge"] { --font-scale: 1.2; }
