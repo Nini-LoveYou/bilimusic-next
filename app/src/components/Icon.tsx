@@ -31,7 +31,9 @@ export function IconSprite() {
           <path d="m9 8.3 4 2.2-4 2.2Z" />
         </symbol>
         <symbol id="i-download" viewBox="0 0 24 24">
-          <path d="M12 3.5v10M8 9.7l4 4 4-4M5 19h14" />
+          <path d="M12 4v10.2" />
+          <path d="m8.2 10.7 3.8 3.8 3.8-3.8" />
+          <path d="M4.5 19.5h15" />
         </symbol>
         <symbol id="i-import" viewBox="0 0 24 24">
           <path d="M4 8.5h6l1.7 2H20v8H4Z" />
@@ -50,11 +52,11 @@ export function IconSprite() {
           <circle cx="19.2" cy="16" r="2" />
         </symbol>
         <symbol id="i-playlist-plus" viewBox="0 0 24 24">
-          <path d="M4 7h9M4 12h9M4 17h6" />
-          <path d="M18 8v8M14 12h8" />
+          <path d="M4 6h11.5M4 10.6h11.5M4 15.2h7.6" />
+          <path d="M17.6 14.9v5.5M14.8 17.7h5.6" />
         </symbol>
         <symbol id="i-heart" viewBox="0 0 24 24">
-          <path d="M12 20s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 3c0 5.6-7.5 10-7.5 10Z" />
+          <path d="M12 20.1C10.3 18.7 4.4 14.5 4.4 9.9c0-2.8 1.9-4.7 4.2-4.7 1.5 0 2.7.7 3.4 1.9.7-1.2 1.9-1.9 3.4-1.9 2.3 0 4.2 1.9 4.2 4.7 0 4.6-5.9 8.8-7.6 10.2Z" />
         </symbol>
         <symbol id="i-bookmark" viewBox="0 0 24 24">
           <path d="M7 4.5h10a1 1 0 0 1 1 1v14l-6-3.7-6 3.7v-14a1 1 0 0 1 1-1Z" />
@@ -105,47 +107,60 @@ export function IconSprite() {
           <path d="M20 15.2A8.2 8.2 0 0 1 8.8 4a8.4 8.4 0 1 0 11.2 11.2Z" />
         </symbol>
         <symbol id="i-play" viewBox="0 0 24 24">
-          <path d="M8 5.5v13l10-6.5Z" fill="currentColor" stroke="none" />
+          <path d="M8.6 5.1 18.9 12 8.6 18.9Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-pause" viewBox="0 0 24 24">
-          <rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
-          <rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
+          <rect x="7.2" y="5.1" width="3.5" height="13.8" rx="1.6" fill="currentColor" stroke="none" />
+          <rect x="13.3" y="5.1" width="3.5" height="13.8" rx="1.6" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-arrow" viewBox="0 0 24 24">
           <path d="m9 5 7 7-7 7" />
         </symbol>
         <symbol id="i-sequential" viewBox="0 0 24 24">
-          <path d="M4 6.5h7M4 12h7M4 17.5h5" />
-          <path d="M13 8v8l7-4Z" />
+          <path d="M4 6.5h7.5M4 12h7.5M4 17.5h5" />
+          <path d="M14.2 8.3v7.4l6.4-3.7Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-shuffle" viewBox="0 0 24 24">
-          <path d="M4 7h3.2c4.8 0 4.8 10 9.6 10H20M16.5 3.5 20 7l-3.5 3.5M4 17h3.2c1.3 0 2.3-.7 3.2-1.7M14 8.7c.6-.9 1.5-1.7 2.8-1.7H20M16.5 13.5 20 17l-3.5 3.5" />
+          <path d="M3.5 7h3.6c2.3 0 3.7 2.2 5.1 4.4l.6 1c1.4 2.2 2.8 4.4 5.1 4.4h1.6" />
+          <path d="M3.5 17h3.6c2.3 0 3.7-2.2 5.1-4.4l.6-1c1.4-2.2 2.8-4.4 5.1-4.4h1.6" />
+          <path d="m16.3 4.2 3.2 2.8-3.2 2.8" />
+          <path d="m16.3 14.2 3.2 2.8-3.2 2.8" />
         </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24">
-          <path d="M6.5 5v14M18 6l-8 6 8 6Z" />
+          <path d="M6.4 5.4v13.2" stroke-width="2.2" />
+          <path d="M18.5 5.4 9.1 12l9.4 6.6Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-next" viewBox="0 0 24 24">
-          <path d="M17.5 5v14M6 6l8 6-8 6Z" />
+          <path d="M17.6 5.4v13.2" stroke-width="2.2" />
+          <path d="M5.5 5.4 14.9 12l-9.4 6.6Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-repeat" viewBox="0 0 24 24">
-          <path d="M6 8h10.5a3 3 0 0 1 3 3v2M18 16H7.5a3 3 0 0 1-3-3v-2" />
-          <path d="m15.5 5 3 3-3 3M8.5 13l-3 3 3 3" />
+          <path d="M3.6 11.2v-1.1a3.7 3.7 0 0 1 3.7-3.7h12.8" />
+          <path d="m16.9 3.2 3.2 3.2-3.2 3.2" />
+          <path d="M20.4 12.8v1.1a3.7 3.7 0 0 1-3.7 3.7H3.9" />
+          <path d="m7.1 14.4-3.2 3.2 3.2 3.2" />
         </symbol>
         <symbol id="i-repeat-one" viewBox="0 0 24 24">
-          <path d="M6 8h10.5a3 3 0 0 1 3 3v2M18 16H7.5a3 3 0 0 1-3-3v-2" />
-          <path d="m15.5 5 3 3-3 3M8.5 13l-3 3 3 3" />
-          <path d="M11.3 10.3h1.2v3.4M11 13.7h1.8" />
+          <path d="M3.6 11.2v-1.1a3.7 3.7 0 0 1 3.7-3.7h12.8" />
+          <path d="m16.9 3.2 3.2 3.2-3.2 3.2" />
+          <path d="M20.4 12.8v1.1a3.7 3.7 0 0 1-3.7 3.7H3.9" />
+          <path d="m7.1 14.4-3.2 3.2 3.2 3.2" />
+          <path d="M11.3 10.2l1.3-1v5.2M10.8 14.4h3" />
         </symbol>
         <symbol id="i-volume" viewBox="0 0 24 24">
-          <path d="M4 10h4l5-4v12l-5-4H4Z" />
-          <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+          <path d="M4.2 9.4h3.3l4.5-3.7v12.6l-4.5-3.7H4.2Z" />
+          <path d="M15.6 9.1a4.2 4.2 0 0 1 0 5.8" />
+          <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8" />
         </symbol>
         <symbol id="i-queue" viewBox="0 0 24 24">
-          <path d="M4 6h12M4 10h12M4 14h8" />
-          <path d="M17 13v7M14 17h6" />
+          <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+          <circle cx="5" cy="6.5" r="1.1" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="17.5" r="1.1" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-lyrics" viewBox="0 0 24 24">
-          <path d="M5 6h14M5 10h10M5 14h7M5 18h12" />
+          <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-3.5 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+          <path d="M7.2 9.3h9.6M7.2 13h6" />
         </symbol>
         <symbol id="i-more" viewBox="0 0 24 24">
           <circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" />
