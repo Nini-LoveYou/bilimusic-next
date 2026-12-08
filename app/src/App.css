@@ -946,7 +946,7 @@
     }
 
     .continue-card {
-      --home-accent: #61d9d0;
+      --home-accent: #a3a3a3;
       --home-accent-ink: color-mix(in srgb, var(--home-accent) 64%, var(--inverse-ink));
       --home-accent-line: color-mix(in srgb, var(--home-accent) 34%, var(--inverse-line));
       position: relative;
@@ -960,7 +960,7 @@
       border-radius: 22px;
       color: var(--inverse-ink);
       background:
-        radial-gradient(circle at 86% 15%, rgba(97, 217, 208, .14), transparent 28%),
+        radial-gradient(circle at 86% 15%, color-mix(in srgb, var(--home-accent) 14%, transparent), transparent 28%),
         radial-gradient(circle at 18% 105%, rgba(255, 116, 95, .12), transparent 33%),
         var(--inverse-bg);
       box-shadow: 0 18px 34px rgba(15, 24, 26, .16);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-const FALLBACK_ACCENT = "#61d9d0";
+// 封面未就绪或取色失败时使用中性灰，避免默认露出品牌青绿色。
+const FALLBACK_ACCENT = "#a3a3a3";
 const SAMPLE_SIZE = 32;
 const HUE_BUCKET_COUNT = 24;
 
