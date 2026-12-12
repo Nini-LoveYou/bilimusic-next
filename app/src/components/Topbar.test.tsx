@@ -86,6 +86,28 @@ describe("Topbar 标题栏拖动", () => {
     expect(mocks.toggleMaximize).not.toHaveBeenCalled();
   });
 
+  it("按在按钮图标（svg）上不触发窗口拖动", () => {
+    const { topbar } = renderTopbar();
+    const icon = topbar.querySelector(".source-tab .icon");
+    if (!(icon instanceof SVGElement)) throw new Error("没有渲染出来源按钮图标");
+
+    fireEvent.mouseDown(icon);
+
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("点放大按钮的图标只切换最大化，不会吞掉点击", () => {
+    const { topbar } = renderTopbar();
+    const icon = topbar.querySelectorAll(".window-control")[1]?.querySelector(".icon");
+    if (!(icon instanceof SVGElement)) throw new Error("没有渲染出最大化图标");
+
+    fireEvent.mouseDown(icon);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    fireEvent.click(icon);
+    expect(mocks.toggleMaximize).toHaveBeenCalledTimes(1);
+  });
+
   it("三连击既不拖动也不最大化", () => {
     const { topbar } = renderTopbar();
 

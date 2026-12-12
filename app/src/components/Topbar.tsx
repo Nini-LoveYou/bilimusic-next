@@ -37,7 +37,9 @@ const INTERACTIVE_ROLES = new Set([
   "option",
 ]);
 
-function isInteractive(element: HTMLElement): boolean {
+// 图标是 <svg>，不是 HTMLElement，所以这里一律按 Element 判断，
+// 否则点到按钮里的图标会被当成拖动区域，把点击吞掉。
+function isInteractive(element: Element): boolean {
   if (INTERACTIVE_TAGS.has(element.tagName)) return true;
   const contentEditable = element.getAttribute("contenteditable");
   if (contentEditable !== null && contentEditable !== "false") return true;
@@ -47,8 +49,11 @@ function isInteractive(element: HTMLElement): boolean {
 }
 
 // 从事件目标往上找到标题栏为止，中途碰到可交互元素就不算拖动区域。
-export function isTopbarDragRegion(target: EventTarget | null, boundary: HTMLElement) {
-  let element = target instanceof HTMLElement ? target : null;
+export function isTopbarDragRegion(target: EventTarget | null, boundary: Element) {
+  // 拿不到元素时按不可拖动处理，宁可这次拖不动也不要吞掉点击。
+  if (!(target instanceof Element)) return false;
+
+  let element: Element | null = target;
   while (element && element !== boundary) {
     if (isInteractive(element)) return false;
     element = element.parentElement;
