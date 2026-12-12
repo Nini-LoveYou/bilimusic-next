@@ -3404,6 +3404,7 @@
     .collection-page[data-panel="playlists"] .collection-detail-cover {
       width: 160px;
       height: 160px;
+      margin-left: 11px;
       border-radius: 30px;
       box-shadow: 0 18px 38px rgba(26, 42, 50, .12);
     }
@@ -3577,12 +3578,9 @@
     .collection-page[data-panel="playlists"] .playlist-track-list {
       gap: 4px;
     }
-    /* 底色仍在播放区上，按钮按原设计留在框外。
-       列表整体左移 10px 再补回行内左边距，框和封面之间重新留出 10px，
-       封面仍然落在内容左缘，与大封面同一条竖线。 */
+    /* 行内左右各留 10px：框到封面、框到时长对称，列表本身不再外扩，
+       所以左右两侧空白都是 32px。封面和大封面都退到同一条线上（各缩进 11px）。 */
     .collection-page[data-panel="playlists"] .playlist-track-list {
-      margin-left: -10px;
-      padding-right: 10px;
       gap: 4px;
     }
     .collection-page[data-panel="playlists"] .playlist-track-row {
@@ -3592,7 +3590,7 @@
       grid-template-columns: 46px minmax(0, 1fr) auto;
       gap: 12px;
       min-height: 60px;
-      padding: 6px 0 6px 10px;
+      padding: 6px 10px;
     }
     .collection-page[data-panel="playlists"] .playlist-track-actions {
       gap: 10px;
@@ -6353,6 +6351,7 @@
       .collection-page[data-panel="playlists"] .collection-detail-cover {
         width: 96px;
         height: 96px;
+        margin-left: 9px;
         border-radius: 22px;
       }
       .collection-detail-copy h1 { font-size: 1.5rem; }
@@ -6381,8 +6380,9 @@
       .collection-page[data-panel="playlists"] .playlist-track-main {
         grid-template-columns: 40px minmax(0, 1fr) auto;
         gap: 9px;
+        padding: 6px 8px;
       }
-      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 8px; }
+      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 5px; }
       .collection-page[data-panel="playlists"] .playlist-track-actions { gap: 8px; }
       .collection-page[data-panel="playlists"] .playlist-track-cover {
         width: 40px;
