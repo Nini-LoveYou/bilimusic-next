@@ -3460,9 +3460,6 @@
       flex-direction: column;
     }
     .collection-page[data-panel="playlists"] .collection-detail-copy h1 { font-size: 2rem; }
-    /* 光学对齐：汉字在大字号下自带约 0.06em 的字面左边距，标题盒往左补同样宽度后，
-       墨迹才和下面的描述、计数、播放全部按钮落在同一条竖线上。 */
-    .collection-page[data-panel="playlists"] .playlist-detail-copy h1 { margin-left: -0.06em; }
     /* 播放全部与编辑信息贴在标题区底部，左缘和标题对齐 */
     .collection-page[data-panel="playlists"] .collection-detail-inline-actions {
       display: flex;
@@ -3507,7 +3504,6 @@
     }
     .collection-page[data-panel="favorites"] .collection-detail-copy h1 {
       margin-top: 0;
-      margin-left: -0.06em;
       font-size: 2rem;
     }
     .collection-page[data-panel="favorites"] .collection-detail-inline-actions {
@@ -3553,6 +3549,19 @@
       margin-top: 6px;
       color: var(--muted-2);
       font-size: 0.6875rem;
+    }
+    /* ── 光学对齐：抬头文字的墨迹左缘 ──
+       中文字体的字形左侧自带字面留白，实测 vivo Sans「下」=0.066em、
+       「播/首/音/认」≈0.052–0.063em，MiSans、鸿蒙、OPPO 也都在这个区间
+       （只有「时」这类字偏到 0.10em）。29px 的标题因此偏右约 1.7px——
+       于是「框选框是对齐的、肉眼看却没对齐」。
+       标题、描述、统计都按 em 往左补同一个比例，墨迹才落在同一条竖线上；
+       只补大标题、不补小字，反而会让标题比描述更靠左，别只补一半。 */
+    .collection-detail-copy > span,
+    .collection-detail-copy > h1,
+    .collection-detail-copy > p,
+    .collection-detail-copy > small {
+      margin-left: -0.06em;
     }
 
     .collection-detail-actions {
