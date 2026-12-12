@@ -1024,11 +1024,14 @@
       transition: color .4s ease, border-color .4s ease, background-color .4s ease;
     }
 
-    .quality-pill.is-pending {
-      color: var(--inverse-muted);
-      border-color: var(--inverse-line);
-      background: transparent;
-      font-weight: 560;
+    .quality-pill-text {
+      display: inline-block;
+      animation: quality-pill-fade-in .22s ease both;
+    }
+
+    @keyframes quality-pill-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .equalizer {

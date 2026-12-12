@@ -57,7 +57,6 @@ export function HomeView({
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
-  const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
   const toggle = usePlayerStore((state) => state.toggle);
@@ -98,13 +97,18 @@ export function HomeView({
     : "从 B站搜索或本地导入一首歌，播放内核就开始工作了";
   const playStatusLabel = currentTrack && isPlaying ? "正在播放" : "接着上次";
   const qualityLabel = currentTrack?.qualityLabel?.trim() || "";
-  const qualityText = qualityLabel
-    ? qualityLabel
-    : currentTrack?.source === "bilibili"
-      ? isLoading
-        ? "音质解析中"
-        : "音质未知"
-      : "";
+  const isBilibiliTrack = currentTrack?.source === "bilibili";
+  const [displayedQualityLabel, setDisplayedQualityLabel] = useState("");
+
+  useLayoutEffect(() => {
+    if (qualityLabel) {
+      setDisplayedQualityLabel(qualityLabel);
+      return;
+    }
+    if (!currentTrack || !isBilibiliTrack) {
+      setDisplayedQualityLabel("");
+    }
+  }, [currentTrack?.id, isBilibiliTrack, qualityLabel]);
 
   const handlePlayToggle = () => {
     if (!currentTrack) {
@@ -176,9 +180,11 @@ export function HomeView({
                 </span>
                 {playStatusLabel}
               </div>
-              {qualityText ? (
-                <span className={`quality-pill${qualityLabel ? "" : " is-pending"}`}>
-                  {qualityText}
+              {displayedQualityLabel ? (
+                <span className="quality-pill">
+                  <span key={displayedQualityLabel} className="quality-pill-text">
+                    {displayedQualityLabel}
+                  </span>
                 </span>
               ) : null}
             </div>
