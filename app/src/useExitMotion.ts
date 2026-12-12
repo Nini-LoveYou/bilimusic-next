@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 /** 浮层退场时长，对应 App.css 中各 `*-out` 关键帧。 */
 export const EXIT_MS = 190;
 
-/** 页面切换的淡出时长，比浮层略短，避免切页感觉拖。 */
-export const VIEW_EXIT_MS = 150;
+/** 页面切换的淡出时长；加上进场 0.28s 后总时长约 0.39s，比原先只有进场的 0.42s 略快。 */
+export const VIEW_EXIT_MS = 110;
 
 /**
  * 条件挂载的浮层用：关闭时先保持挂载并把 `exiting` 置为 true，

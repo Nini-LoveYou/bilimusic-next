@@ -820,7 +820,7 @@
     }
     .view::-webkit-scrollbar-button { display: none; }
 
-    .view.is-active { display: block; animation: view-in .42s cubic-bezier(.22, .8, .28, 1) both; }
+    .view.is-active { display: block; animation: view-in .28s cubic-bezier(.22, .8, .28, 1) both; }
 
     @keyframes view-in {
       from { opacity: 0; transform: translateY(8px); }
@@ -6739,7 +6739,7 @@
 
     .main-panel.is-view-exiting > .view,
     .view.is-active.is-exiting {
-      animation: view-out .15s ease both;
+      animation: view-out .11s ease both;
       pointer-events: none;
     }
 
