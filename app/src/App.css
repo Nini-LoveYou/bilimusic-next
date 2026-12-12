@@ -6390,6 +6390,7 @@
     }
 
     .settings-card {
+      --settings-body: color-mix(in srgb, var(--ink) 78%, transparent);
       margin-top: 18px;
       padding: 22px 24px;
       border: 1px solid var(--line);
@@ -6407,6 +6408,7 @@
 
     .settings-card-head h2 {
       margin: 0;
+      color: var(--ink);
       font-size: 1rem;
       letter-spacing: -.02em;
     }
@@ -6493,6 +6495,7 @@
     }
 
     .settings-field strong {
+      color: var(--settings-body);
       font-size: 0.8125rem;
     }
 
@@ -6595,7 +6598,7 @@
       min-width: 0;
       margin: 0;
       overflow: hidden;
-      color: var(--ink-2);
+      color: var(--settings-body);
       font-size: 0.8125rem;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -6672,7 +6675,7 @@
 
     .settings-error-list > li > p {
       margin: 8px 0 0;
-      color: var(--ink);
+      color: var(--settings-body);
       font-size: 0.8125rem;
       line-height: 1.65;
       word-break: break-word;
