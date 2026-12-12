@@ -3689,6 +3689,50 @@
       height: 32px;
     }
 
+    .download-ongoing {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin: -2px 0 18px;
+    }
+    .download-ongoing-head {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 0 10px 1px;
+    }
+    .download-ongoing-head > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-2);
+      font-size: 0.71875rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    .download-ongoing-head > span .icon {
+      width: 13px;
+      height: 13px;
+      color: var(--accent);
+    }
+    .download-ongoing-head > small {
+      color: var(--muted-2);
+      font-size: 0.625rem;
+    }
+    .download-ongoing-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .download-ongoing .download-task {
+      padding: 11px 13px 10px;
+    }
+    .download-ongoing-hint {
+      margin: 4px 10px 0;
+      color: var(--muted);
+      font-size: 0.71875rem;
+    }
+
     .download-directory-bar {
       display: flex;
       align-items: center;

@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 下载内容支持加入歌单与在本地曲库显示
+// v1.2 ｜ 2026-12-12 ｜ 页面顶部显示进行中的下载任务与进度
 
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -9,7 +9,12 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { useDownloadStore } from "../downloadStore";
+import {
+  isActiveDownload,
+  isInterruptedDownload,
+  isPendingDownload,
+  useDownloadStore,
+} from "../downloadStore";
 import {
   getDownloadSettings,
   setDownloadDirectory,
@@ -22,6 +27,7 @@ import {
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
+import { DownloadTaskRow } from "./DownloadTaskRow";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
@@ -109,6 +115,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const completionRevision = useDownloadStore((state) => state.completionRevision);
   const completionBadge = useDownloadStore((state) => state.completionBadge);
   const clearCompletionBadge = useDownloadStore((state) => state.clearCompletionBadge);
+  const downloadTasks = useDownloadStore((state) => state.tasks);
   const seenCompletionRevision = useRef(completionRevision);
 
   const loadTracks = useCallback(async () => {
@@ -155,6 +162,40 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     [tracks],
   );
   const headerCover = tracks.find((track) => Boolean(track.coverUrl)) ?? tracks[0] ?? null;
+
+  const pendingTasks = useMemo(
+    () => downloadTasks.filter((task) => isPendingDownload(task.stage)),
+    [downloadTasks],
+  );
+  const activeDownloadCount = pendingTasks.filter((task) =>
+    isActiveDownload(task.stage),
+  ).length;
+  const interruptedDownloadCount = pendingTasks.filter((task) =>
+    isInterruptedDownload(task.stage),
+  ).length;
+  const failedDownloadCount = pendingTasks.filter(
+    (task) => task.stage === "failed",
+  ).length;
+  const pendingMeta = [
+    activeDownloadCount > 0 ? `${activeDownloadCount} 个进行中` : null,
+    interruptedDownloadCount > 0 ? `${interruptedDownloadCount} 个已中断` : null,
+    failedDownloadCount > 0 ? `${failedDownloadCount} 个失败` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const headerSummary =
+    [
+      pendingTasks.length > 0
+        ? activeDownloadCount > 0
+          ? `${activeDownloadCount} 个正在下载`
+          : interruptedDownloadCount > 0
+            ? `${interruptedDownloadCount} 个下载已中断`
+            : `${failedDownloadCount} 个下载失败`
+        : null,
+      tracks.length > 0 ? `${tracks.length} 首音乐 · 共 ${formatBytes(totalSize)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "下载完成的音乐会出现在这里";
 
   const playAt = async (index: number) => {
     if (tracks.length === 0) return;
@@ -280,11 +321,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           <span>离线音乐</span>
           <h1>下载内容</h1>
           <p>下载歌曲会保存到下方目录，FLAC 保留无损，AAC 转为 MP3 320K。</p>
-          <small>
-            {tracks.length > 0
-              ? `${tracks.length} 首音乐 · 共 ${formatBytes(totalSize)}`
-              : "下载完成的音乐会出现在这里"}
-          </small>
+          <small>{headerSummary}</small>
         </div>
         <div className="collection-detail-actions">
           <button
@@ -372,6 +409,23 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
         </div>
       </section>
 
+      {pendingTasks.length > 0 ? (
+        <section className="download-ongoing" aria-label="进行中的下载">
+          <div className="download-ongoing-head">
+            <span>
+              <Icon name="download" />
+              进行中
+            </span>
+            <small>{pendingMeta}</small>
+          </div>
+          <div className="download-ongoing-list">
+            {pendingTasks.map((task) => (
+              <DownloadTaskRow key={task.id} task={task} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {loading && tracks.length === 0 ? (
         <div className="collection-loading">正在读取下载内容...</div>
       ) : error ? (
@@ -385,6 +439,10 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
             重试
           </button>
         </div>
+      ) : tracks.length === 0 && pendingTasks.length > 0 ? (
+        <p className="download-ongoing-hint">
+          下载完成后会自动出现在这里，上方可以看到实时进度。
+        </p>
       ) : tracks.length === 0 ? (
         <div className="collection-empty-detail">
           <span>

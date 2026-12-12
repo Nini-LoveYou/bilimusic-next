@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
+// v1.3 ｜ 2026-12-12 ｜ 任务行改用共用组件，与下载内容页保持一致
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -6,71 +6,13 @@ import { useEffect } from "react";
 import {
   DOWNLOAD_PROGRESS_EVENT,
   isActiveDownload,
-  isFinishedDownload,
   isInterruptedDownload,
   useDownloadStore,
   type DownloadProgressEvent,
-  type DownloadTask,
 } from "../downloadStore";
 import { EXIT_MS, useExitPresence } from "../useExitMotion";
-import { cancelDownload, pauseDownload, retryDownload } from "../downloadActions";
+import { DownloadTaskRow } from "./DownloadTaskRow";
 import { Icon } from "./Icon";
-
-const STAGE_LABELS: Record<DownloadTask["stage"], string> = {
-  queued: "排队中",
-  downloading: "下载中",
-  transcoding: "转码中",
-  embedding: "封面嵌入中",
-  completed: "已完成",
-  failed: "失败",
-  interrupted: "已中断",
-};
-
-function formatBytes(bytes: number | null) {
-  if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return "0 MB";
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function formatSpeed(bytesPerSecond: number | null) {
-  if (bytesPerSecond === null || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
-    return "--";
-  }
-  return `${formatBytes(bytesPerSecond)}/s`;
-}
-
-function taskDetail(task: DownloadTask) {
-  if (task.stage === "queued") return task.message || "等待下载";
-  if (task.stage === "failed") return task.error || task.message || "下载失败";
-  if (isInterruptedDownload(task.stage)) {
-    const progress =
-      task.downloadedBytes > 0
-        ? task.totalBytes
-          ? `${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}`
-          : `已下载 ${formatBytes(task.downloadedBytes)}`
-        : "";
-    return [task.message || "上次下载已中断，可继续下载", progress]
-      .filter(Boolean)
-      .join(" · ");
-  }
-  if (task.stage === "completed") {
-    const parts = [task.message || "已保存到下载目录"];
-    if (task.fileName) parts.push(task.fileName);
-    return parts.join(" · ");
-  }
-  if (task.stage === "transcoding" || task.stage === "embedding") {
-    return task.message || STAGE_LABELS[task.stage];
-  }
-  const downloaded = formatBytes(task.downloadedBytes);
-  const total = task.totalBytes === null ? "未知总量" : formatBytes(task.totalBytes);
-  return `${downloaded} / ${total} · 当前速度 ${formatSpeed(task.speedBytesPerSecond)}`;
-}
-
-function taskPercent(task: DownloadTask) {
-  if (task.stage === "completed") return 100;
-  return task.percent === null ? null : Math.min(100, Math.max(0, task.percent));
-}
 
 interface DownloadTasksPanelProps {
   open: boolean;
@@ -169,74 +111,9 @@ export function DownloadTasksPanel({
       </header>
 
       <div className="download-task-list">
-        {tasks.map((task) => {
-          const isProcessing = task.stage === "transcoding" || task.stage === "embedding";
-          const finished = isFinishedDownload(task.stage) || isInterruptedDownload(task.stage);
-          const canRetry =
-            Boolean(task.request) &&
-            (task.stage === "failed" || task.stage === "interrupted");
-          const percent = taskPercent(task);
-          const indeterminate = !finished && (isProcessing || percent === null);
-          return (
-            <article
-              className={`download-task is-${task.stage}${
-                indeterminate ? " is-indeterminate" : ""
-              }`}
-              key={task.id}
-            >
-              <div className="download-task-topline">
-                <strong title={task.title}>{task.title || "下载音乐"}</strong>
-                <span className="download-task-stage">{STAGE_LABELS[task.stage]}</span>
-              </div>
-              <div className="download-task-progress" aria-hidden="true">
-                <i style={percent === null ? undefined : { width: `${percent}%` }} />
-              </div>
-              <div className="download-task-detail">
-                <span title={taskDetail(task)}>{taskDetail(task)}</span>
-                {task.stage === "downloading" && percent !== null ? (
-                  <b>{Math.round(percent)}%</b>
-                ) : null}
-              </div>
-              {canRetry ? (
-                <div className="download-task-row-actions">
-                  <button
-                    className="download-task-retry"
-                    type="button"
-                    onClick={() => void retryDownload(task.id)}
-                  >
-                    {task.stage === "interrupted" ? "继续" : "重试"}
-                  </button>
-                  <button
-                    className="download-task-cancel"
-                    type="button"
-                    onClick={() => void cancelDownload(task.id)}
-                  >
-                    移除
-                  </button>
-                </div>
-              ) : task.stage === "downloading" || task.stage === "queued" ? (
-                <div className="download-task-row-actions">
-                  {task.stage === "downloading" ? (
-                    <button
-                      className="download-task-retry"
-                      type="button"
-                      onClick={() => void pauseDownload(task.id)}
-                    >
-                      暂停
-                    </button>
-                  ) : null}
-                  <button
-                    className="download-task-cancel"
-                    type="button"
-                    onClick={() => void cancelDownload(task.id)}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : null}
-            </article>
-          );
-        })}
+        {tasks.map((task) => (
+          <DownloadTaskRow key={task.id} task={task} />
+        ))}
       </div>
 
       {allCompleted ? (
