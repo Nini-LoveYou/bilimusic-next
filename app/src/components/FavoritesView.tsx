@@ -1012,15 +1012,18 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       }`}
       data-panel="favorites"
     >
-      <header className="collection-detail-head">
+      <nav className="collection-crumb" aria-label="返回收藏夹列表">
         <button
-          className="collection-back"
+          className="collection-crumb-back"
           type="button"
           aria-label="返回收藏夹列表"
           onClick={closeFolder}
         >
           <Icon name="arrow" />
         </button>
+        <span>B站收藏夹</span>
+      </nav>
+      <header className="collection-detail-head">
         <RemoteArtwork
           className="collection-detail-cover"
           src={viewSelectedFolder?.sourceCoverUrl || viewSelectedFolder?.coverUrl}

@@ -3437,20 +3437,20 @@
     }
 
     /* ── 收藏夹详情：套用歌单详情同一套头部骨架 ──
-       大封面 + 标题区底部的播放行（播放全部、导入为歌单、全部加入队列），
+       返回键改成头部上方一行「‹ B站收藏夹」面包屑，大封面因此在内容左缘起算；
+       标题区底部是播放行（播放全部、导入为歌单、全部加入队列），
        右上仍是添加视频 / 歌曲管理，右下单独一颗全部下载；
-       返回键留在原位，不再有「B站收藏夹」这行 eyebrow。 */
+       不再有「B站收藏夹」这行 eyebrow。 */
     .collection-page[data-panel="favorites"] .collection-detail-head {
       align-items: stretch;
       gap: 22px;
       margin-bottom: 22px;
     }
-    .collection-page[data-panel="favorites"] .collection-back {
-      align-self: center;
-    }
+    /* 收藏夹列表行是 5px 内边距 + 1px 描边，大封面落 6px 才和行封面成一条竖线 */
     .collection-page[data-panel="favorites"] .collection-detail-cover {
       width: 160px;
       height: 160px;
+      margin-left: 6px;
       border-radius: 30px;
       box-shadow: 0 18px 38px rgba(26, 42, 50, .12);
     }
@@ -6395,7 +6395,6 @@
         align-items: flex-start;
         gap: 14px;
       }
-      .collection-page[data-panel="favorites"] .collection-back { align-self: flex-start; }
       .collection-page[data-panel="favorites"] .collection-detail-cover {
         width: 96px;
         height: 96px;
