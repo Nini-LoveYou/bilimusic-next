@@ -336,14 +336,6 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           >
             刷新
           </button>
-          <button
-            className="collection-secondary"
-            type="button"
-            onClick={() => void openDownloadFolder()}
-          >
-            <Icon name="folder" />
-            打开文件夹
-          </button>
           {tracks.length > 0 ? (
             <button
               className="collection-danger"
@@ -354,6 +346,14 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
               清除全部
             </button>
           ) : null}
+          <button
+            className="collection-secondary"
+            type="button"
+            onClick={() => void openDownloadFolder()}
+          >
+            <Icon name="folder" />
+            打开文件夹
+          </button>
         </div>
       </header>
 
