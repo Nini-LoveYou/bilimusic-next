@@ -155,8 +155,6 @@ export function PlaylistPickerDialog({
     };
   }, [open, tab, bilibiliBvid, isLoggedIn, folderGeneration, onNotify]);
 
-  if (!open) return null;
-
   const addToPlaylist = (playlistId: string) => {
     if (sourcePlaylistId) {
       const result = transferTracks(sourcePlaylistId, playlistId, tracks, transferMode);
@@ -236,7 +234,7 @@ export function PlaylistPickerDialog({
   };
 
   return (
-    <ModalOverlay className="playlist-modal-backdrop" onClose={onClose}>
+    <ModalOverlay open={open} className="playlist-modal-backdrop" onClose={onClose}>
       <section
         className="playlist-modal"
         role="dialog"

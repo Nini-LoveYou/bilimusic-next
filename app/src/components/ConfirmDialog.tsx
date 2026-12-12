@@ -23,10 +23,8 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
-  if (!open) return null;
-
   return (
-    <ModalOverlay className="playlist-modal-backdrop" onClose={onClose}>
+    <ModalOverlay open={open} className="playlist-modal-backdrop" onClose={onClose}>
       <section
         className="playlist-modal playlist-confirm-modal"
         role="dialog"

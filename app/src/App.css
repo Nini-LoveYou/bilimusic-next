@@ -1,4 +1,4 @@
-/* v1.7 ｜ 2026-12-08 ｜ 全局限用文本选中（输入框除外） */
+/* v1.8 ｜ 2026-12-12 ｜ 补全浮层与页面切换的退场动画 */
 
 @font-face {
       font-family: "Inter Local";
@@ -6695,4 +6695,80 @@
       .settings-card-head {
         align-items: flex-start;
       }
+    }
+
+    /* ── 退场动画 ─────────────────────────────────────────────
+       浮层和页面原来只有进场关键帧，关闭时直接卸载，视觉上就是「瞬间消失」。
+       这里给同一批元素补 *_out 关键帧，由 useExitMotion 的 is-exiting 触发，
+       动画结束后才卸载节点。 */
+
+    .account-modal-backdrop.is-exiting,
+    .playlist-modal-backdrop.is-exiting,
+    .clipboard-video-backdrop.is-exiting,
+    .queue-drawer-backdrop.is-exiting,
+    .lyrics-drawer-backdrop.is-exiting {
+      animation: backdrop-out .18s ease both;
+      pointer-events: none;
+    }
+
+    .account-modal-backdrop.is-exiting .account-modal,
+    .playlist-modal-backdrop.is-exiting .playlist-modal,
+    .clipboard-video-backdrop.is-exiting .clipboard-video-dialog {
+      animation: dialog-out .18s cubic-bezier(.4, 0, .6, 1) both;
+    }
+
+    .queue-drawer-backdrop.is-exiting .queue-drawer,
+    .lyrics-drawer-backdrop.is-exiting .lyrics-drawer {
+      animation: drawer-out .18s cubic-bezier(.4, 0, .6, 1) both;
+    }
+
+    .song-context-menu.is-exiting {
+      animation: menu-out .14s ease both;
+      pointer-events: none;
+    }
+
+    .download-task-panel.is-exiting {
+      animation: panel-out .18s cubic-bezier(.4, 0, .6, 1) both;
+      pointer-events: none;
+    }
+
+    .bili-video-panel.is-exiting {
+      animation: panel-out .18s cubic-bezier(.4, 0, .6, 1) both;
+      pointer-events: none;
+    }
+
+    .main-panel.is-view-exiting > .view,
+    .view.is-active.is-exiting {
+      animation: view-out .15s ease both;
+      pointer-events: none;
+    }
+
+    @keyframes backdrop-out {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+
+    @keyframes dialog-out {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(8px) scale(.985); }
+    }
+
+    @keyframes drawer-out {
+      from { opacity: 1; transform: translateX(0) scale(1); }
+      to { opacity: 0; transform: translateX(18px) scale(.99); }
+    }
+
+    @keyframes menu-out {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(-3px) scale(.99); }
+    }
+
+    @keyframes panel-out {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(7px) scale(.985); }
+    }
+
+    @keyframes view-out {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 0; transform: translateY(-7px); }
     }

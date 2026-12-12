@@ -16,6 +16,7 @@ import {
 } from "../localLibraryStore";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { playlistTrackToPlayerTrack } from "../playlistStore";
+import { useHeldValue, useHoldForExit } from "../useExitMotion";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
@@ -75,7 +76,11 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const selected = folders.find((folder) => folder.id === selectedId) ?? null;
+  // 文件夹与详情切换时先让旧页面淡出，再换内容。
+  const { held: viewSelectedId, exiting: viewExiting } = useHoldForExit(selectedId);
+  const selected = folders.find((folder) => folder.id === viewSelectedId) ?? null;
+  // 导入弹窗关闭时 pendingImport 会清空，退场期间用它留住内容。
+  const shownPendingImport = useHeldValue(pendingImport);
 
   useEffect(() => {
     if (selectedId && !folders.some((folder) => folder.id === selectedId)) {
@@ -203,7 +208,12 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
 
   if (selected) {
     return (
-      <div className="view source-page collection-page is-active" data-panel="local">
+      <div
+        className={`view source-page collection-page is-active${
+          viewExiting ? " is-exiting" : ""
+        }`}
+        data-panel="local"
+      >
         <header className="collection-detail-head">
           <button
             className="collection-back"
@@ -324,8 +334,8 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
           </div>
         )}
 
-        {renameOpen ? (
           <ModalOverlay
+            open={renameOpen}
             className="playlist-modal-backdrop"
             onClose={() => setRenameOpen(false)}
           >
@@ -363,7 +373,6 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
               </div>
             </form>
           </ModalOverlay>
-        ) : null}
 
         <ConfirmDialog
           open={deleteOpen}
@@ -388,7 +397,12 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   }
 
   return (
-    <div className="view source-page collection-page is-active" data-panel="local">
+    <div
+      className={`view source-page collection-page is-active${
+        viewExiting ? " is-exiting" : ""
+      }`}
+      data-panel="local"
+    >
       <header className="view-head">
         <div>
           <h1>本地导入</h1>
@@ -476,8 +490,8 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
         </div>
       )}
 
-      {pendingImport ? (
         <ModalOverlay
+          open={pendingImport !== null}
           className="playlist-modal-backdrop"
           onClose={closeImportDialog}
         >
@@ -498,7 +512,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
             </header>
             <label>
               <span>
-                文件夹名称（将导入 {pendingImport.tracks.length} 首音乐）
+                文件夹名称（将导入 {shownPendingImport?.tracks.length ?? 0} 首音乐）
               </span>
               <input
                 value={importTitle}
@@ -517,8 +531,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
               </button>
             </div>
           </form>
-        </ModalOverlay>
-      ) : null}
+      </ModalOverlay>
     </div>
   );
 }

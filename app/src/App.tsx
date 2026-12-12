@@ -1,4 +1,4 @@
-// v1.4 ｜ 2026-12-12 ｜ 接入剪贴板分享识别弹窗
+// v1.5 ｜ 2026-12-12 ｜ 切页时先让旧视图淡出再换内容
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -29,6 +29,7 @@ import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
 import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
 import { useClipboardVideoPrompt } from "./useClipboardVideoPrompt";
+import { useHeldValue, useHoldForExit } from "./useExitMotion";
 
 function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -66,6 +67,8 @@ function App() {
       likedPlaylist?.tracks.some((track) => track.id === currentTrack.id),
   );
   const clipboardVideo = useClipboardVideoPrompt();
+  // 选择器关闭时曲目会被清空，退场期间要靠这里留住内容。
+  const shownPickerTracks = useHeldValue(playlistPickerTracks);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -255,6 +258,59 @@ function App() {
     void refreshSessionCovers();
   }, [refreshSessionCovers]);
 
+  const pageRail = activeRail === "now-playing" ? null : activeRail;
+  const viewKey = pageRail ?? activeSource;
+  // 切页时旧视图多留一帧淡出，再让新视图走自己的进场动画。
+  const { held: shownViewKey, exiting: viewExiting } = useHoldForExit(viewKey);
+
+  const renderView = (key: string) => {
+    switch (key) {
+      case "playlists":
+        return <PlaylistsView key={playlistRailRequest} onNotify={showToast} />;
+      case "favorites":
+        return (
+          <FavoritesView
+            account={account}
+            onOpenAccount={() => setAccountPanelOpen(true)}
+            onNotify={showToast}
+          />
+        );
+      case "history":
+        return <HistoryView onNotify={showToast} />;
+      case "downloads":
+        return <DownloadsView onNotify={showToast} />;
+      case "settings":
+        return <SettingsView onNotify={showToast} />;
+      case "bilibili":
+        return (
+          <BilibiliView
+            searchRequest={bilibiliSearch}
+            account={account}
+            onNotify={showToast}
+            onOpenAccount={() => setAccountPanelOpen(true)}
+          />
+        );
+      case "local":
+        return <LocalImportView onNotify={showToast} />;
+      default:
+        return (
+          <HomeView
+            account={account}
+            liked={liked}
+            runtimeLabel={runtimeLabel}
+            onLikeToggle={toggleLike}
+            onNotify={showToast}
+            onAddToPlaylist={() => {
+              if (currentTrack) setPlaylistPickerTracks([currentTrack]);
+            }}
+            onOpenLocal={() => setActiveSource("local")}
+            onOpenHistory={() => setActiveRail("history")}
+            onOpenQueue={openQueueDrawer}
+          />
+        );
+    }
+  };
+
   return (
     <SongContextMenuProvider onNotify={showToast}>
       <IconSprite />
@@ -271,45 +327,11 @@ function App() {
 
         <main className="workspace">
           <SideRail activeRail={activeRail} onRailChange={changeRail} />
-          <section className="main-panel" aria-live="polite">
-            {activeRail === "playlists" ? (
-              <PlaylistsView key={playlistRailRequest} onNotify={showToast} />
-            ) : activeRail === "favorites" ? (
-              <FavoritesView
-                account={account}
-                onOpenAccount={() => setAccountPanelOpen(true)}
-                onNotify={showToast}
-              />
-            ) : activeRail === "history" ? (
-              <HistoryView onNotify={showToast} />
-            ) : activeRail === "downloads" ? (
-              <DownloadsView onNotify={showToast} />
-            ) : activeRail === "settings" ? (
-              <SettingsView onNotify={showToast} />
-            ) : activeSource === "home" ? (
-              <HomeView
-                account={account}
-                liked={liked}
-                runtimeLabel={runtimeLabel}
-                onLikeToggle={toggleLike}
-                onNotify={showToast}
-                onAddToPlaylist={() => {
-                  if (currentTrack) setPlaylistPickerTracks([currentTrack]);
-                }}
-                onOpenLocal={() => setActiveSource("local")}
-                onOpenHistory={() => setActiveRail("history")}
-                onOpenQueue={openQueueDrawer}
-              />
-            ) : activeSource === "bilibili" ? (
-              <BilibiliView
-                searchRequest={bilibiliSearch}
-                account={account}
-                onNotify={showToast}
-                onOpenAccount={() => setAccountPanelOpen(true)}
-              />
-            ) : (
-              <LocalImportView onNotify={showToast} />
-            )}
+          <section
+            className={`main-panel${viewExiting ? " is-view-exiting" : ""}`}
+            aria-live="polite"
+          >
+            {renderView(shownViewKey)}
           </section>
         </main>
 
@@ -344,7 +366,7 @@ function App() {
 
       <PlaylistPickerDialog
         open={Boolean(playlistPickerTracks)}
-        tracks={playlistPickerTracks ?? []}
+        tracks={shownPickerTracks ?? []}
         onClose={() => setPlaylistPickerTracks(null)}
         onNotify={showToast}
       />

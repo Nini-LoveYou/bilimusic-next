@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 收藏夹全部下载与选择下载
+// v1.2 ｜ 2026-12-12 ｜ 收藏夹列表与详情切换补退场淡出
 
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -11,6 +11,7 @@ import {
 import { startTrackDownload } from "../downloadActions";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { usePlaylistStore } from "../playlistStore";
+import { useHoldForExit } from "../useExitMotion";
 import type { BiliAccount } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
@@ -223,6 +224,11 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
 
   const selectedFolder =
     folders.find((folder) => folder.id === selectedFolderId) ?? null;
+
+  // 列表与收藏夹详情切换时先让旧页面淡出，再换内容。
+  const { held: viewFolderId, exiting: viewExiting } = useHoldForExit(selectedFolderId);
+  const viewSelectedFolder =
+    folders.find((folder) => folder.id === viewFolderId) ?? selectedFolder;
 
   const loadVideo = useCallback(async (media: FavoriteMedia) => {
     const cached = detailCache.current.get(media.bvid);
@@ -557,14 +563,19 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     itemSequence.current += 1;
     detailSequence.current += 1;
     setSelectedFolderId(null);
-    setItems([]);
-    setSelectedMedia(null);
-    setSelectedVideo(null);
     setManagingTracks(false);
     setRemoveTarget(null);
     setDeleteFolderOpen(false);
     setAddVideoOpen(false);
     setError("");
+    // 详情页要先淡出再消失，列表等退场结束再清空，避免淡出过程中内容塌掉。
+    const sequence = itemSequence.current;
+    window.setTimeout(() => {
+      if (itemSequence.current !== sequence) return;
+      setItems([]);
+      setSelectedMedia(null);
+      setSelectedVideo(null);
+    }, 200);
   };
 
   const openMedia = async (media: FavoriteMedia) => {
@@ -832,9 +843,14 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const isLoggedIn = Boolean(account?.isLoggedIn);
   const isBulkBusy = bulkAction !== null;
 
-  if (!selectedFolderId) {
+  if (!viewFolderId) {
     return (
-      <div className="view source-page collection-page is-active" data-panel="favorites">
+      <div
+        className={`view source-page collection-page is-active${
+          viewExiting ? " is-exiting" : ""
+        }`}
+        data-panel="favorites"
+      >
         <header className="view-head">
           <div>
             <h1>B站收藏夹</h1>
@@ -929,8 +945,8 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           </div>
         )}
 
-        {createFolderOpen ? (
           <ModalOverlay
+            open={createFolderOpen}
             className="playlist-modal-backdrop"
             onClose={() => setCreateFolderOpen(false)}
           >
@@ -985,13 +1001,17 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
               </div>
             </form>
           </ModalOverlay>
-        ) : null}
       </div>
     );
   }
 
   return (
-    <div className="view source-page collection-page is-active" data-panel="favorites">
+    <div
+      className={`view source-page collection-page is-active${
+        viewExiting ? " is-exiting" : ""
+      }`}
+      data-panel="favorites"
+    >
       <header className="collection-detail-head">
         <button
           className="collection-back"
@@ -1003,20 +1023,20 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </button>
         <RemoteArtwork
           className="collection-detail-cover"
-          src={selectedFolder?.sourceCoverUrl || selectedFolder?.coverUrl}
+          src={viewSelectedFolder?.sourceCoverUrl || viewSelectedFolder?.coverUrl}
           fallbackIcon="bookmark"
           variant="card"
         />
         <div className="collection-detail-copy">
           <span>{managingTracks ? "收藏夹管理" : "B站收藏夹"}</span>
-          <h1>{selectedFolder?.title || "正在读取..."}</h1>
+          <h1>{viewSelectedFolder?.title || "正在读取..."}</h1>
           <p>
             {managingTracks
               ? "可勾选视频批量下载首 P，或逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。"
               : "点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单或全部下载时，每个视频默认取首 P。"}
           </p>
           <small>
-            {formatCount(mediaCount)} 首音乐 · {formatCount(selectedFolder?.playCount ?? 0)} 次播放
+            {formatCount(mediaCount)} 首音乐 · {formatCount(viewSelectedFolder?.playCount ?? 0)} 次播放
           </small>
         </div>
         <div className="collection-detail-action-stack">
@@ -1369,8 +1389,8 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         </>
       )}
 
-      {addVideoOpen ? (
         <ModalOverlay
+          open={addVideoOpen}
           className="playlist-modal-backdrop"
           onClose={() => setAddVideoOpen(false)}
         >
@@ -1415,7 +1435,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
             </div>
           </form>
         </ModalOverlay>
-      ) : null}
 
       <ConfirmDialog
         open={deleteFolderOpen}

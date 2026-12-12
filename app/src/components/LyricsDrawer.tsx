@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-06 ｜ 歌词面板：同名 LRC / 内嵌歌词，时间轴高亮
+// v1.1 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import {
   type ParsedLyrics,
 } from "../lyrics";
 import { usePlayerStore } from "../playerStore";
+import { useExitPresence } from "../useExitMotion";
 import { Icon } from "./Icon";
 
 interface LyricsDrawerProps {
@@ -109,7 +110,9 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     });
   }, [open, activeIndex]);
 
-  if (!open) return null;
+  const { mounted, exiting } = useExitPresence(open);
+
+  if (!mounted) return null;
 
   const subtitle = currentTrack
     ? [
@@ -133,7 +136,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
 
   return (
     <div
-      className="lyrics-drawer-backdrop"
+      className={exiting ? "lyrics-drawer-backdrop is-exiting" : "lyrics-drawer-backdrop"}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

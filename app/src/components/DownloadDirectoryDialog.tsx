@@ -64,8 +64,6 @@ export function DownloadDirectoryDialog({
     };
   }, [open]);
 
-  if (!open) return null;
-
   const busy = loading || saving;
   const isDefault =
     Boolean(settings) &&
@@ -115,6 +113,7 @@ export function DownloadDirectoryDialog({
 
   return (
     <ModalOverlay
+      open={open}
       className="playlist-modal-backdrop"
       onClose={busy ? () => undefined : onClose}
     >

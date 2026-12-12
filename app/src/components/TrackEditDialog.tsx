@@ -6,6 +6,7 @@ import { ModalOverlay } from "./ModalOverlay";
 
 interface TrackEditDialogProps {
   track: PlayerTrack;
+  open: boolean;
   onClose: () => void;
   onNotify: (message: string) => void;
 }
@@ -14,7 +15,7 @@ function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
 }
 
-export function TrackEditDialog({ track, onClose, onNotify }: TrackEditDialogProps) {
+export function TrackEditDialog({ track, open, onClose, onNotify }: TrackEditDialogProps) {
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(track.artist);
   const [album, setAlbum] = useState(track.album ?? "");
@@ -51,7 +52,11 @@ export function TrackEditDialog({ track, onClose, onNotify }: TrackEditDialogPro
   };
 
   return (
-    <ModalOverlay className="playlist-modal-backdrop" onClose={busy ? () => {} : onClose}>
+    <ModalOverlay
+      open={open}
+      className="playlist-modal-backdrop"
+      onClose={busy ? () => {} : onClose}
+    >
       <form className="playlist-modal playlist-info-form track-edit-form" onSubmit={submit}>
         <header className="playlist-modal-head">
           <div className="playlist-modal-title-wrap">

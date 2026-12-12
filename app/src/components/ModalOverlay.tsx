@@ -1,7 +1,12 @@
+// v1.1 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
+
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useExitPresence } from "../useExitMotion";
 
 interface ModalOverlayProps {
+  /** 省略时按「已打开」处理，保持旧调用点直接按需挂载的写法可用。 */
+  open?: boolean;
   className: string;
   onClose: () => void;
   children: ReactNode;
@@ -35,25 +40,36 @@ function releaseScrollLock() {
   originalMainOverflowY = null;
 }
 
-export function ModalOverlay({ className, onClose, children }: ModalOverlayProps) {
+export function ModalOverlay({
+  open = true,
+  className,
+  onClose,
+  children,
+}: ModalOverlayProps) {
   const overlayIdRef = useRef(0);
   if (overlayIdRef.current === 0) overlayIdRef.current = ++overlaySequence;
+  const { mounted, exiting } = useExitPresence(open);
 
+  // 组件在关闭后仍会保留一帧用于退场，所以副作用要跟着 mounted 走，
+  // 不能像以前那样挂在组件挂载上。
   useEffect(() => {
+    if (!mounted) return;
     const overlayId = overlayIdRef.current;
     overlayStack.push(overlayId);
     return () => {
       const index = overlayStack.lastIndexOf(overlayId);
       if (index >= 0) overlayStack.splice(index, 1);
     };
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
+    if (!mounted) return;
     acquireScrollLock();
     return releaseScrollLock;
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
+    if (!mounted || !open) return;
     const handleKeydown = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
@@ -64,11 +80,13 @@ export function ModalOverlay({ className, onClose, children }: ModalOverlayProps
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [onClose]);
+  }, [mounted, open, onClose]);
+
+  if (!mounted) return null;
 
   return createPortal(
     <div
-      className={className}
+      className={exiting ? `${className} is-exiting` : className}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

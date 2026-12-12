@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { PlaylistTrack } from "../playlistStore";
+import { useHeldValue } from "../useExitMotion";
 import { CoverCropDialog } from "./CoverCropDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
@@ -40,6 +41,8 @@ export function PlaylistCoverEditor({
 }: PlaylistCoverEditorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [cropSource, setCropSource] = useState<string | null>(null);
+  // 裁剪弹窗关闭时要先淡出，这里留住最后一张待裁剪图片。
+  const shownCropSource = useHeldValue(cropSource);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const options = collectCoverOptions(tracks);
   const defaultCover = options[0]?.url ?? null;
@@ -159,9 +162,10 @@ export function PlaylistCoverEditor({
         onChange={handleFile}
       />
 
-      {cropSource ? (
+      {shownCropSource ? (
         <CoverCropDialog
-          source={cropSource}
+          source={shownCropSource}
+          open={cropSource !== null}
           onCancel={() => setCropSource(null)}
           onNotify={onNotify}
           onConfirm={(cropped) => {

@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 歌单全部下载与选择下载
+// v1.2 ｜ 2026-12-12 ｜ 歌单列表与详情切换补退场淡出
 
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -37,6 +37,7 @@ import {
   type PlaylistTrack,
   type PlaylistTrackPlacement,
 } from "../playlistStore";
+import { useHeldValue, useHoldForExit } from "../useExitMotion";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
@@ -288,7 +289,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const [renameDescription, setRenameDescription] = useState("");
   const [renameCover, setRenameCover] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MusicPlaylist | null>(null);
-  const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
+  // 列表与详情互相切换时，先让旧页面淡出再换内容，避免瞬间跳变。
+  const { held: viewSelectedId, exiting: viewExiting } = useHoldForExit(selectedId);
+  const selected = playlists.find((playlist) => playlist.id === viewSelectedId) ?? null;
   const undoRemovalForSelected =
     selected && undoRemoval?.playlistId === selected.id ? undoRemoval : null;
   const selectedTracksForRemoval = selected
@@ -662,10 +665,15 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     );
   };
 
+  // 弹窗关闭时状态会立刻清空，退场期间要靠这里留住最后一首歌单。
+  const renameOpen = renameTarget !== null && !isLikedPlaylist(renameTarget);
+  const shownRenameTarget = useHeldValue(renameTarget);
+
   const playlistDialogs = (
     <>
-      {renameTarget && !isLikedPlaylist(renameTarget) ? (
+      {shownRenameTarget ? (
         <ModalOverlay
+          open={renameOpen}
           className="playlist-modal-backdrop"
           onClose={() => setRenameTarget(null)}
         >
@@ -703,7 +711,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             </label>
             <PlaylistCoverEditor
               coverUrl={renameCover}
-              tracks={renameTarget.tracks}
+              tracks={shownRenameTarget.tracks}
               onChange={setRenameCover}
               onNotify={onNotify}
             />
@@ -754,7 +762,12 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   if (selected) {
     const liked = isLikedPlaylist(selected);
     return (
-      <div className="view source-page collection-page is-active" data-panel="playlists">
+      <div
+        className={`view source-page collection-page is-active${
+          viewExiting ? " is-exiting" : ""
+        }`}
+        data-panel="playlists"
+      >
         <header className="collection-detail-head">
           <button
             className="collection-back"
@@ -1000,7 +1013,12 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   }
 
   return (
-    <div className="view source-page collection-page is-active" data-panel="playlists">
+    <div
+      className={`view source-page collection-page is-active${
+        viewExiting ? " is-exiting" : ""
+      }`}
+      data-panel="playlists"
+    >
       <header className="view-head">
         <div>
           <h1>{managing ? "管理歌单" : "我的歌单"}</h1>
@@ -1104,8 +1122,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         </div>
       )}
 
-      {createOpen ? (
         <ModalOverlay
+          open={createOpen}
           className="playlist-modal-backdrop"
           onClose={() => setCreateOpen(false)}
         >
@@ -1153,7 +1171,6 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             </div>
           </form>
         </ModalOverlay>
-      ) : null}
 
       {playlistDialogs}
     </div>

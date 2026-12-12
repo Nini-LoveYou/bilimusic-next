@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import type { BiliAccount, BiliLoginPoll, BiliLoginQr, BiliLoginStatus } from "../types";
+import { useExitPresence } from "../useExitMotion";
 import { Icon } from "./Icon";
 
 interface AccountPanelProps {
@@ -136,11 +137,13 @@ export function AccountPanel({
     }
   };
 
-  if (!open) return null;
+  const { mounted, exiting } = useExitPresence(open);
+
+  if (!mounted) return null;
 
   return (
     <div
-      className="account-modal-backdrop"
+      className={exiting ? "account-modal-backdrop is-exiting" : "account-modal-backdrop"}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

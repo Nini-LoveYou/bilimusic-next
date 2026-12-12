@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-06 ｜ 拖动限制为垂直方向
+// v1.3 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
 // v1.1 ｜ 2026-12-06 ｜ 队列拖动排序、清空队列与回到当前播放
 
 import {
@@ -24,6 +24,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
+import { useExitPresence } from "../useExitMotion";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
@@ -171,7 +172,9 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [open, currentIndex]);
 
-  if (!open) return null;
+  const { mounted, exiting } = useExitPresence(open);
+
+  if (!mounted) return null;
 
   const activateTrack = (index: number) => {
     if (index === currentIndex) {
@@ -200,7 +203,7 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
   return (
     <>
       <div
-        className="queue-drawer-backdrop"
+        className={exiting ? "queue-drawer-backdrop is-exiting" : "queue-drawer-backdrop"}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}

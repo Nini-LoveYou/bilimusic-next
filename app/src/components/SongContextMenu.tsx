@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 歌曲菜单支持在本地曲库显示
+// v1.2 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
 
 import {
   createContext,
@@ -17,6 +17,7 @@ import { startTrackDownload } from "../downloadActions";
 import type { DownloadSettings } from "../downloadSettings";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { TrackTransferMode } from "../playlistStore";
+import { useExitPresence, useHeldValue } from "../useExitMotion";
 import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
 import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
@@ -110,7 +111,9 @@ export function SongContextMenuProvider({
 }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [picker, setPicker] = useState<PickerState | null>(null);
+  const shownPicker = useHeldValue(picker);
   const [editingTrack, setEditingTrack] = useState<PlayerTrack | null>(null);
+  const shownEditingTrack = useHeldValue(editingTrack);
   const [pendingDownload, setPendingDownload] = useState<PendingDownload | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -372,9 +375,11 @@ export function SongContextMenuProvider({
     () => ({ openSongMenu, openPlaylistMenu }),
     [openSongMenu, openPlaylistMenu],
   );
-  const songTarget = menu?.target.kind === "song" ? menu.target.target : null;
+  const { mounted, exiting } = useExitPresence(menu !== null, 160);
+  const shownMenu = useHeldValue(menu);
+  const songTarget = shownMenu?.target.kind === "song" ? shownMenu.target.target : null;
   const playlistTarget =
-    menu?.target.kind === "playlist" ? menu.target.target : null;
+    shownMenu?.target.kind === "playlist" ? shownMenu.target.target : null;
   const hasMove = songTarget ? songTarget.move !== null : false;
   const hasFolder = Boolean(songTarget?.openFolder);
   const hasLibrary = Boolean(songTarget?.library);
@@ -384,26 +389,26 @@ export function SongContextMenuProvider({
     <SongContext.Provider value={contextValue}>
       {children}
 
-      {menu
+      {mounted && shownMenu
         ? createPortal(
             <div
               className="song-context-backdrop"
-              onMouseDown={closeMenu}
+              onMouseDown={exiting ? undefined : closeMenu}
               onContextMenu={(event) => {
                 event.preventDefault();
-                closeMenu();
+                if (!exiting) closeMenu();
               }}
             >
               <div
                 ref={menuRef}
-                className="song-context-menu"
+                className={exiting ? "song-context-menu is-exiting" : "song-context-menu"}
                 role="menu"
                 aria-label={
                   songTarget
                     ? `${songTarget.track.title}的操作`
                     : `${playlistTarget?.title ?? "歌单"}的操作`
                 }
-                style={{ left: menu.x, top: menu.y }}
+                style={{ left: shownMenu.x, top: shownMenu.y }}
                 onMouseDown={(event) => event.stopPropagation()}
                 onContextMenu={(event) => event.preventDefault()}
                 onKeyDown={handleMenuKeys}
@@ -591,24 +596,25 @@ export function SongContextMenuProvider({
         onConfirm={confirmDownloadDirectory}
       />
 
-      {picker ? (
+      {shownPicker ? (
         <PlaylistPickerDialog
-          open
-          tracks={[picker.track]}
-          excludedPlaylistId={picker.sourcePlaylistId}
-          sourcePlaylistId={picker.sourcePlaylistId}
-          initialTransferMode={picker.initialTransferMode}
-          dialogLabelOverride={picker.label}
-          pickerNote={picker.note}
-          onTracksAdded={picker.onTracksAdded}
+          open={picker !== null}
+          tracks={[shownPicker.track]}
+          excludedPlaylistId={shownPicker.sourcePlaylistId}
+          sourcePlaylistId={shownPicker.sourcePlaylistId}
+          initialTransferMode={shownPicker.initialTransferMode}
+          dialogLabelOverride={shownPicker.label}
+          pickerNote={shownPicker.note}
+          onTracksAdded={shownPicker.onTracksAdded}
           onClose={() => setPicker(null)}
           onNotify={onNotify}
         />
       ) : null}
 
-      {editingTrack ? (
+      {shownEditingTrack ? (
         <TrackEditDialog
-          track={editingTrack}
+          track={shownEditingTrack}
+          open={editingTrack !== null}
           onClose={() => setEditingTrack(null)}
           onNotify={onNotify}
         />

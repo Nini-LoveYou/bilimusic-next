@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 排队中状态与暂停、取消操作
+// v1.2 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -12,6 +12,7 @@ import {
   type DownloadProgressEvent,
   type DownloadTask,
 } from "../downloadStore";
+import { EXIT_MS, useExitPresence } from "../useExitMotion";
 import { cancelDownload, pauseDownload, retryDownload } from "../downloadActions";
 import { Icon } from "./Icon";
 
@@ -109,13 +110,16 @@ export function DownloadTasksPanel({
   useEffect(() => {
     if (!allCompleted) return;
     const timer = window.setTimeout(() => {
-      clearFinished();
+      // 先关闭让面板淡出，保留任务行，退场结束再清空。
       onClose();
+      window.setTimeout(clearFinished, EXIT_MS);
     }, 5000);
     return () => window.clearTimeout(timer);
   }, [allCompleted, clearFinished, onClose]);
 
-  if (!open || tasks.length === 0) return null;
+  const { mounted, exiting } = useExitPresence(open && tasks.length > 0);
+
+  if (!mounted) return null;
 
   const activeCount = tasks.filter((task) => isActiveDownload(task.stage)).length;
   const interruptedCount = tasks.filter((task) =>
@@ -140,7 +144,9 @@ export function DownloadTasksPanel({
 
   return (
     <section
-      className={`download-task-panel${allCompleted ? " is-complete" : ""}`}
+      className={`download-task-panel${allCompleted ? " is-complete" : ""}${
+        exiting ? " is-exiting" : ""
+      }`}
       aria-label={heading}
       aria-live="polite"
     >

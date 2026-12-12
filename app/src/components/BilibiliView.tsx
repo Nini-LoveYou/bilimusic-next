@@ -1,4 +1,4 @@
-// v1.3 ｜ 2026-12-06 ｜ 搜索分页批量、离线副本回退与下载入队
+// v1.4 ｜ 2026-12-12 ｜ 视频详情面板关闭时先淡出再收起
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -17,6 +17,7 @@ import {
 } from "../playbackPreferences";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
+import { useHoldForExit } from "../useExitMotion";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { useSongContextMenu } from "./SongContextMenu";
@@ -517,6 +518,20 @@ export function BilibiliView({
     }
   }
 
+  // 详情面板要先淡出再消失，这里让渲染比选中状态慢一拍。
+  const { held: shownBvid, exiting: panelExiting } = useHoldForExit(selectedBvid);
+
+  function closeVideoPanel() {
+    detailSequence.current += 1;
+    setSelectedBvid("");
+    setIsLoadingVideo(false);
+    // 面板还在淡出，等退场结束再清空详情，避免淡出过程中内容塌掉。
+    const sequence = detailSequence.current;
+    window.setTimeout(() => {
+      if (detailSequence.current === sequence) setSelectedVideo(null);
+    }, 200);
+  }
+
   useEffect(() => {
     if (!searchRequest.requestId || !searchRequest.query.trim()) return;
     void runSearch(searchRequest.query);
@@ -658,8 +673,12 @@ export function BilibiliView({
         ) : null}
       </div>
 
-      {selectedBvid ? (
-        <section className="bili-video-panel" ref={detailPanel} aria-busy={isLoadingVideo}>
+      {shownBvid ? (
+        <section
+          className={`bili-video-panel${panelExiting ? " is-exiting" : ""}`}
+          ref={detailPanel}
+          aria-busy={isLoadingVideo}
+        >
           {isLoadingVideo ? (
             <div className="bili-video-loading">
               <span className="bili-spinner" aria-hidden="true" />
@@ -732,12 +751,7 @@ export function BilibiliView({
                   className="bili-video-close"
                   type="button"
                   aria-label="关闭视频详情"
-                  onClick={() => {
-                    detailSequence.current += 1;
-                    setSelectedBvid("");
-                    setSelectedVideo(null);
-                    setIsLoadingVideo(false);
-                  }}
+                  onClick={closeVideoPanel}
                 >
                   ×
                 </button>

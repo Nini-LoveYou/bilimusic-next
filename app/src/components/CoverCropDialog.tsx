@@ -12,6 +12,7 @@ const OUTPUT_SIZE = 384;
 
 interface CoverCropDialogProps {
   source: string;
+  open: boolean;
   onCancel: () => void;
   onConfirm: (coverUrl: string) => void;
   onNotify: (message: string) => void;
@@ -47,6 +48,7 @@ function cropMetrics(image: HTMLImageElement, zoom: number): CropMetrics {
 
 export function CoverCropDialog({
   source,
+  open,
   onCancel,
   onConfirm,
   onNotify,
@@ -183,7 +185,11 @@ export function CoverCropDialog({
   };
 
   return (
-    <ModalOverlay className="playlist-modal-backdrop cover-crop-backdrop" onClose={onCancel}>
+    <ModalOverlay
+      open={open}
+      className="playlist-modal-backdrop cover-crop-backdrop"
+      onClose={onCancel}
+    >
       <section
         className="playlist-modal cover-crop-modal"
         role="dialog"

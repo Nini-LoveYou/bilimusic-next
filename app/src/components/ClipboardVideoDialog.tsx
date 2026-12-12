@@ -68,8 +68,6 @@ export function ClipboardVideoDialog({
     setPage(defaultPage);
   }, [defaultPage, video?.bvid]);
 
-  if (!open) return null;
-
   const activePart = video?.parts.find((part) => part.page === page) ?? video?.parts[0] ?? null;
 
   async function play(part: BiliVideoPart) {
@@ -99,7 +97,7 @@ export function ClipboardVideoDialog({
   }
 
   return (
-    <ModalOverlay className="clipboard-video-backdrop" onClose={onClose}>
+    <ModalOverlay open={open} className="clipboard-video-backdrop" onClose={onClose}>
       <section
         className="clipboard-video-dialog"
         role="dialog"
