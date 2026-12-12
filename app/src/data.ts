@@ -22,6 +22,6 @@ export const railItems: Array<{
   { key: "playlists", label: "歌单", icon: "playlist" },
   { key: "favorites", label: "B站收藏夹", icon: "bookmark" },
   { key: "history", label: "播放历史", icon: "clock" },
-  { key: "downloads", label: "下载内容", icon: "download" },
-  { key: "settings", label: "设置", icon: "settings" },
+  { key: "downloads", label: "下载中心", icon: "download" },
+  { key: "settings", label: "偏好与设置", icon: "settings" },
 ];

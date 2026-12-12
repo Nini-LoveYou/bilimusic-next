@@ -210,8 +210,8 @@ function App() {
       playlists: "歌单",
       favorites: "B站收藏夹",
       history: "播放历史",
-      downloads: "下载内容",
-      settings: "设置",
+      downloads: "下载中心",
+      settings: "偏好与设置",
     };
     showToast(`已切换到「${labels[rail]}」`);
   };

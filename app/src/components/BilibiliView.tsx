@@ -394,8 +394,8 @@ export function BilibiliView({
       setSelectedBvids([]);
       onNotify(
         queued === items.length
-          ? `已加入下载队列 ${queued} 首，可在下载内容中查看进度`
-          : `已加入下载队列 ${queued} 首，${items.length - queued} 首读取失败，可在下载内容中查看进度`,
+          ? `已加入下载队列 ${queued} 首，可在下载中心查看进度`
+          : `已加入下载队列 ${queued} 首，${items.length - queued} 首读取失败，可在下载中心查看进度`,
       );
     } finally {
       setBatchAction(null);

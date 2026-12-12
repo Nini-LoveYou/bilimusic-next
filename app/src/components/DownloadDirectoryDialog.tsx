@@ -22,7 +22,7 @@ export function DownloadDirectoryDialog({
   open,
   title = "选择下载目录",
   eyebrow = "下载设置",
-  description = "下载任务会保存到这个文件夹。你可以沿用当前目录，也可以选择其他位置；之后可在「下载内容」中修改。",
+  description = "下载任务会保存到这个文件夹。你可以沿用当前目录，也可以选择其他位置；之后可在「下载中心」中修改。",
   confirmLabel = "开始下载",
   onClose,
   onConfirm,

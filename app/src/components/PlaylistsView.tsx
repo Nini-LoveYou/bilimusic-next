@@ -602,8 +602,8 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
       const skipped = tracks.length - queued;
       onNotify(
         skipped === 0
-          ? `已加入下载队列 ${queued} 首，可在下载内容中查看进度`
-          : `已加入下载队列 ${queued} 首，${skipped} 首读取失败，可在下载内容中查看进度`,
+          ? `已加入下载队列 ${queued} 首，可在下载中心查看进度`
+          : `已加入下载队列 ${queued} 首，${skipped} 首读取失败，可在下载中心查看进度`,
       );
     } finally {
       setDownloadAction(null);

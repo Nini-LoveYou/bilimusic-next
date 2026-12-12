@@ -273,19 +273,6 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     );
   };
 
-  const addAllToLocalLibrary = () => {
-    const added = addTracksToLibrary(
-      DOWNLOADED_LIBRARY_FOLDER_ID,
-      "下载内容",
-      tracks.map(downloadTrackToPlayerTrack),
-    );
-    onNotify(
-      added > 0
-        ? `已将 ${added} 首下载歌曲加入本地曲库「下载内容」`
-        : "下载内容都已在本曲库中",
-    );
-  };
-
   const restoreDefaultDirectory = async () => {
     if (!settings?.isCustom) return;
     try {
@@ -336,8 +323,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           variant="card"
         />
         <div className="collection-detail-copy">
-          <span>离线音乐</span>
-          <h1>下载内容</h1>
+          <h1>下载中心</h1>
           <p>下载歌曲会保存到下方目录，FLAC 保留无损，AAC 转为 MP3 320K。</p>
           <small>{headerSummary}</small>
         </div>
@@ -358,16 +344,6 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
             <Icon name="folder" />
             打开文件夹
           </button>
-          {tracks.length > 0 ? (
-            <button
-              className="collection-secondary"
-              type="button"
-              onClick={addAllToLocalLibrary}
-            >
-              <Icon name="import" />
-              在本地曲库显示
-            </button>
-          ) : null}
           {tracks.length > 0 ? (
             <button
               className="collection-danger"
@@ -540,7 +516,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       <DownloadDirectoryDialog
         open={directoryDialogOpen}
         title="修改下载目录"
-        eyebrow="下载内容"
+        eyebrow="下载设置"
         description="修改后，新下载的任务会保存到新的文件夹。已有下载文件仍保留在原目录。"
         confirmLabel="保存目录"
         onClose={() => setDirectoryDialogOpen(false)}

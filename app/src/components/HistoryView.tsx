@@ -116,7 +116,6 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
           variant="card"
         />
         <div className="collection-detail-copy">
-          <span>播放记录</span>
           <h1>播放历史</h1>
           <p>
             {uniqueEntries.length > 0

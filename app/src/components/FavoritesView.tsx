@@ -780,8 +780,8 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         const skipped = failed + (tracks.length - queued);
         onNotify(
           skipped > 0
-            ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载内容中查看进度`
-            : `已加入下载队列 ${queued} 首，可在下载内容中查看进度`,
+            ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载中心查看进度`
+            : `已加入下载队列 ${queued} 首，可在下载中心查看进度`,
         );
         return;
       } else {
@@ -860,8 +860,8 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       setSelectedBvids([]);
       onNotify(
         skipped > 0
-          ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载内容中查看进度`
-          : `已加入下载队列 ${queued} 首，可在下载内容中查看进度`,
+          ? `已加入下载队列 ${queued} 首，${skipped} 个视频读取失败已跳过，可在下载中心查看进度`
+          : `已加入下载队列 ${queued} 首，可在下载中心查看进度`,
       );
     } finally {
       setIsSelectionDownloading(false);
