@@ -184,7 +184,7 @@ describe("DownloadsView", () => {
     expect(screen.queryByText("这首歌曲会从下载内容中移除。")).toBeNull();
   });
 
-  it("未勾选时删除仍弹窗确认，确认后只清除记录", async () => {
+  it("未勾选设置时删除仍弹窗，勾选框默认为否，确认后只清除记录", async () => {
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "list_downloaded_tracks") {
         return Promise.resolve([downloadedTrack]);
@@ -204,6 +204,10 @@ describe("DownloadsView", () => {
     expect(
       await screen.findByText("这首歌曲会从下载内容中移除。"),
     ).toBeTruthy();
+    const checkbox = screen.getByRole("checkbox", {
+      name: /同时删除本地文件/,
+    }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
 
@@ -211,6 +215,36 @@ describe("DownloadsView", () => {
       expect(mocks.invoke).toHaveBeenCalledWith("remove_downloaded_track", {
         path: downloadedTrack.path,
         deleteFile: false,
+      });
+    });
+  });
+
+  it("弹窗内勾选同时删除本地文件后确认，会删掉本地文件", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "list_downloaded_tracks") {
+        return Promise.resolve([downloadedTrack]);
+      }
+      if (command === "get_download_settings") {
+        return Promise.resolve(downloadSettings);
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<DownloadsView onNotify={() => {}} />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "删除《已下载的歌》" }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /同时删除本地文件/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith("remove_downloaded_track", {
+        path: downloadedTrack.path,
+        deleteFile: true,
       });
     });
   });

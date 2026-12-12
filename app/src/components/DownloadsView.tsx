@@ -110,6 +110,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const [directoryError, setDirectoryError] = useState("");
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
+  const [deleteLocalFile, setDeleteLocalFile] = useState(false);
   const [removing, setRemoving] = useState(false);
   const completionRevision = useDownloadStore((state) => state.completionRevision);
   const completionBadge = useDownloadStore((state) => state.completionBadge);
@@ -251,12 +252,13 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       void performRemoval(target, true);
       return;
     }
+    setDeleteLocalFile(false);
     setRemoval(target);
   };
 
   const confirmRemoval = () => {
     if (!removal) return;
-    void performRemoval(removal, false);
+    void performRemoval(removal, deleteLocalFile);
   };
 
   const addToLocalLibrary = (track: DownloadedTrack) => {
@@ -566,9 +568,18 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
             ? `将从下载内容中移除全部 ${tracks.length} 首歌曲。`
             : "这首歌曲会从下载内容中移除。"}
         </p>
-        <p className="download-remove-note">
-          只清除下载记录，本地音频文件仍保留在下载目录。需要在删除时一并移除文件，可在设置 → 下载中勾选「同时删除本地文件」。
-        </p>
+        <label className="download-remove-option">
+          <input
+            type="checkbox"
+            checked={deleteLocalFile}
+            disabled={removing}
+            onChange={(event) => setDeleteLocalFile(event.target.checked)}
+          />
+          <span>
+            <strong>同时删除本地文件</strong>
+            <small>不勾选时只清除下载记录，本地音频仍保留在下载目录。</small>
+          </span>
+        </label>
       </ConfirmDialog>
     </div>
   );

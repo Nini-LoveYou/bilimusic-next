@@ -514,6 +514,9 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             ))}
           </select>
         </label>
+        <p className="settings-card-note">
+          示例：{ruleOption?.example ?? "周杰伦-夜曲"}
+        </p>
         <label className="settings-field settings-field-toggle">
           <span>
             <strong>同时删除本地文件</strong>
@@ -529,9 +532,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             onChange={(event) => void changeDeleteLocalFile(event.target.checked)}
           />
         </label>
-        <p className="settings-card-note">
-          示例：{ruleOption?.example ?? "周杰伦-夜曲"}
-        </p>
       </section>
 
       <section className="settings-card" aria-label="缓存与数据">
