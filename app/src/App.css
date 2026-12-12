@@ -1024,6 +1024,13 @@
       transition: color .4s ease, border-color .4s ease, background-color .4s ease;
     }
 
+    .quality-pill.is-pending {
+      color: var(--inverse-muted);
+      border-color: var(--inverse-line);
+      background: transparent;
+      font-weight: 560;
+    }
+
     .equalizer {
       display: flex;
       align-items: flex-end;
