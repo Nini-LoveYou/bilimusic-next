@@ -854,7 +854,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
         <header className="view-head">
           <div>
             <h1>B站收藏夹</h1>
-            <p>新建或删除收藏夹，也可以把喜欢的视频逐首整理进来。</p>
+            <p>已与 B 站收藏夹同步，新增或删除都将同步到关联账号。</p>
           </div>
           <div className="collection-head-actions">
             <div className={`source-status ${isLoggedIn ? "is-green" : "is-orange"}`}>
