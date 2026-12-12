@@ -37,13 +37,16 @@ function paint() {
   const rect = host.getBoundingClientRect();
   const viewport = host.clientHeight;
   const travel = host.scrollHeight;
-  const height = Math.max(26, (viewport / travel) * rect.height);
+  // 轨道上下各留 8px，滑块再按内容比例在这段里面走，避免顶到面板圆角或边缘
+  const inset = 8;
+  const track = Math.max(26, rect.height - inset * 2);
+  const height = Math.min(track, Math.max(26, (viewport / travel) * track));
   const offset =
     (host.scrollTop / Math.max(1, travel - viewport)) *
-    Math.max(0, rect.height - height);
+    Math.max(0, track - height);
   node.style.height = `${height}px`;
-  node.style.transform = `translate3d(${Math.round(rect.right - 12)}px, ${Math.round(
-    rect.top + offset,
+  node.style.transform = `translate3d(${Math.round(rect.right - 8)}px, ${Math.round(
+    rect.top + inset + offset,
   )}px, 0)`;
   node.style.opacity = "1";
 }
