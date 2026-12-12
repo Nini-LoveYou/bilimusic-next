@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-06 ｜ 下载状态增加排队、暂停、移除与并发调度配合
+// v1.2 ｜ 2026-12-12 ｜ 删除不再使用的 clearFinished
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
@@ -67,7 +67,6 @@ interface DownloadStore {
   pause: (id: string) => void;
   removeTask: (id: string) => void;
   clearCompletionBadge: () => void;
-  clearFinished: () => void;
 }
 
 interface PersistedDownloadTask {
@@ -372,12 +371,4 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
     });
   },
   clearCompletionBadge: () => set({ completionBadge: false }),
-  clearFinished: () =>
-    set((state) => {
-      const removed = state.tasks.filter((task) => !isActiveDownload(task.stage));
-      cleanupTemporaryFiles(removed);
-      const tasks = state.tasks.filter((task) => isActiveDownload(task.stage));
-      persistTasks(tasks);
-      return { tasks };
-    }),
 }));

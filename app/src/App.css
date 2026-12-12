@@ -5208,16 +5208,6 @@
 
     .player-actions { justify-content: flex-end; gap: 5px; }
 
-    .download-panel-toggle.is-active {
-      color: var(--accent);
-      background: var(--accent-soft);
-    }
-
-    .download-panel-toggle.is-active:hover {
-      color: var(--accent);
-      background: color-mix(in srgb, var(--accent-soft) 76%, var(--panel-soft));
-    }
-
     .volume-wrap { display: flex; align-items: center; gap: 7px; margin-left: 2px; color: var(--muted); }
     .volume-wrap .icon { width: 15px; height: 15px; }
 

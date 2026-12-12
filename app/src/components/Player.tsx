@@ -1,7 +1,6 @@
-// v1.2 ｜ 2026-12-06 ｜ 四态播放模式按钮与歌词入口
+// v1.3 ｜ 2026-12-12 ｜ 移除下载进度按钮
 
 import { useRef } from "react";
-import { isPendingDownload, useDownloadStore } from "../downloadStore";
 import { usePlayerStore, type PlayMode } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -13,8 +12,6 @@ interface PlayerProps {
   onAddToPlaylist: () => void;
   onOpenQueue: () => void;
   onOpenLyrics: () => void;
-  downloadPanelOpen: boolean;
-  onToggleDownloadPanel: () => void;
 }
 
 function formatTime(seconds: number) {
@@ -36,8 +33,6 @@ export function Player({
   onAddToPlaylist,
   onOpenQueue,
   onOpenLyrics,
-  downloadPanelOpen,
-  onToggleDownloadPanel,
 }: PlayerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -53,10 +48,6 @@ export function Player({
   const seek = usePlayerStore((state) => state.seek);
   const setVolume = usePlayerStore((state) => state.setVolume);
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
-  const downloadTaskCount = useDownloadStore((state) => state.tasks.length);
-  const pendingDownloadCount = useDownloadStore(
-    (state) => state.tasks.filter((task) => isPendingDownload(task.stage)).length,
-  );
 
   const hasTrack = Boolean(currentTrack);
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -230,25 +221,6 @@ export function Player({
       </div>
 
       <div className="player-actions">
-        <button
-          className={`icon-button download-panel-toggle${
-            pendingDownloadCount > 0 ? " is-active" : ""
-          }`}
-          type="button"
-          aria-label={downloadPanelOpen ? "关闭下载进度" : "打开下载进度"}
-          aria-pressed={downloadPanelOpen}
-          title={
-            downloadTaskCount === 0
-              ? "暂无下载任务"
-              : pendingDownloadCount > 0
-                ? `${pendingDownloadCount} 个下载任务待处理`
-                : "查看下载任务"
-          }
-          disabled={downloadTaskCount === 0}
-          onClick={onToggleDownloadPanel}
-        >
-          <Icon name="download" />
-        </button>
         <button
           className="icon-button"
           type="button"

@@ -1,4 +1,4 @@
-// v1.5 ｜ 2026-12-12 ｜ 切页时先让旧视图淡出再换内容
+// v1.6 ｜ 2026-12-12 ｜ 移除下载按钮与任务浮层，改为下载完成提示
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -7,7 +7,7 @@ import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
 import { ClipboardVideoDialog } from "./components/ClipboardVideoDialog";
 import { DownloadsView } from "./components/DownloadsView";
-import { DownloadTasksPanel } from "./components/DownloadTasksPanel";
+import { DownloadCompleteToast } from "./components/DownloadCompleteToast";
 import { FavoritesView } from "./components/FavoritesView";
 import { HomeView } from "./components/HomeView";
 import { HistoryView } from "./components/HistoryView";
@@ -24,6 +24,7 @@ import { SongContextMenuProvider } from "./components/SongContextMenu";
 import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
+import { ensureDownloadProgressSync } from "./downloadProgressSync";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
@@ -46,11 +47,6 @@ function App() {
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
-  const [downloadPanelOpen, setDownloadPanelOpen] = useState(() =>
-    useDownloadStore
-      .getState()
-      .tasks.some((task) => task.stage === "failed" || task.stage === "interrupted"),
-  );
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -73,6 +69,10 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    ensureDownloadProgressSync();
+  }, []);
 
   useEffect(() => subscribeThemeChange(setTheme), []);
 
@@ -164,19 +164,11 @@ function App() {
   const closeAccountPanel = useCallback(() => setAccountPanelOpen(false), []);
   const closeQueueDrawer = useCallback(() => setQueueOpen(false), []);
   const openQueueDrawer = useCallback(() => {
-    setDownloadPanelOpen(false);
     setLyricsOpen(false);
     setQueueOpen(true);
   }, []);
-  const closeDownloadPanel = useCallback(() => setDownloadPanelOpen(false), []);
-  const toggleDownloadPanel = useCallback(() => {
-    setQueueOpen(false);
-    setLyricsOpen(false);
-    setDownloadPanelOpen((current) => !current);
-  }, []);
   const openLyrics = useCallback(() => {
     setQueueOpen(false);
-    setDownloadPanelOpen(false);
     setLyricsOpen(true);
   }, []);
 
@@ -197,7 +189,6 @@ function App() {
     }
     if (rail === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
-      setDownloadPanelOpen(false);
     }
     setActiveRail(rail);
     if (
@@ -344,12 +335,8 @@ function App() {
           }}
           onOpenQueue={openQueueDrawer}
           onOpenLyrics={openLyrics}
-          downloadPanelOpen={downloadPanelOpen}
-          onToggleDownloadPanel={toggleDownloadPanel}
         />
-        <DownloadTasksPanel
-          open={downloadPanelOpen}
-          onClose={closeDownloadPanel}
+        <DownloadCompleteToast
           onOpenDownloads={() => changeRail("downloads")}
           onNotify={showToast}
         />
