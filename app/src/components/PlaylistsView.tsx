@@ -975,7 +975,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
               const isCurrent = track.id === currentTrackId;
               return (
                 <article
-                  className={`playlist-track-row${isCurrent ? " is-current" : ""}`}
+                  className="playlist-track-row"
                   key={track.id}
                   onContextMenu={(event) =>
                     openPlaylistTrackMenu(event, selected, track, index)

@@ -3577,32 +3577,20 @@
     .collection-page[data-panel="playlists"] .playlist-track-list {
       gap: 4px;
     }
+    /* 底色仍在播放区上，按钮按原设计留在框外。
+       时间右侧留 4px 呼吸，框右缘到「加入歌单」6px、再到「播放」10px，
+       时间文字到「加入歌单」的视觉距离约 11px，和按钮间距基本一致。 */
     .collection-page[data-panel="playlists"] .playlist-track-row {
-      gap: 20px;
-      border: 1px solid transparent;
-      border-radius: 14px;
-      transition: background .16s ease, border-color .16s ease;
-    }
-    /* hover 与在播的底色抬到整行，按钮也包在框里，不再浮在外面 */
-    .collection-page[data-panel="playlists"] .playlist-track-row:hover,
-    .collection-page[data-panel="playlists"] .playlist-track-row.is-current {
-      border-color: var(--line);
-      background: var(--panel-soft);
-    }
-    .collection-page[data-panel="playlists"] .playlist-track-main,
-    .collection-page[data-panel="playlists"] .playlist-track-main:hover,
-    .collection-page[data-panel="playlists"] .playlist-track-main.is-current {
-      border-width: 0;
-      background: transparent;
+      gap: 6px;
     }
     .collection-page[data-panel="playlists"] .playlist-track-main {
       grid-template-columns: 46px minmax(0, 1fr) auto;
       gap: 12px;
       min-height: 60px;
-      padding: 6px 0;
+      padding: 6px 4px 6px 0;
     }
     .collection-page[data-panel="playlists"] .playlist-track-actions {
-      gap: 20px;
+      gap: 10px;
       padding-right: 0;
     }
     .collection-page[data-panel="playlists"] .playlist-track-duration {
@@ -6389,8 +6377,8 @@
         grid-template-columns: 40px minmax(0, 1fr) auto;
         gap: 9px;
       }
-      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 14px; }
-      .collection-page[data-panel="playlists"] .playlist-track-actions { gap: 14px; }
+      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 6px; }
+      .collection-page[data-panel="playlists"] .playlist-track-actions { gap: 8px; }
       .collection-page[data-panel="playlists"] .playlist-track-cover {
         width: 40px;
         height: 40px;
