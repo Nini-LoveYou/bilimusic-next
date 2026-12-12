@@ -1,3 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { MouseEvent } from "react";
 import { sources } from "../data";
 import type { BiliAccount, SourceKey, Theme } from "../types";
 import { Icon } from "./Icon";
@@ -11,6 +14,46 @@ interface TopbarProps {
   onThemeToggle: () => void;
   account: BiliAccount | null;
   onAccountClick: () => void;
+}
+
+// 标题栏里这些元素保留自己的点击行为，不触发窗口拖动。
+const INTERACTIVE_TAGS = new Set([
+  "A",
+  "BUTTON",
+  "INPUT",
+  "SELECT",
+  "TEXTAREA",
+  "LABEL",
+  "SUMMARY",
+]);
+const INTERACTIVE_ROLES = new Set([
+  "button",
+  "link",
+  "menuitem",
+  "tab",
+  "checkbox",
+  "radio",
+  "switch",
+  "option",
+]);
+
+function isInteractive(element: HTMLElement): boolean {
+  if (INTERACTIVE_TAGS.has(element.tagName)) return true;
+  const contentEditable = element.getAttribute("contenteditable");
+  if (contentEditable !== null && contentEditable !== "false") return true;
+  const tabIndex = element.getAttribute("tabindex");
+  if (tabIndex !== null && tabIndex !== "-1") return true;
+  return INTERACTIVE_ROLES.has(element.getAttribute("role") ?? "");
+}
+
+// 从事件目标往上找到标题栏为止，中途碰到可交互元素就不算拖动区域。
+export function isTopbarDragRegion(target: EventTarget | null, boundary: HTMLElement) {
+  let element = target instanceof HTMLElement ? target : null;
+  while (element && element !== boundary) {
+    if (isInteractive(element)) return false;
+    element = element.parentElement;
+  }
+  return true;
 }
 
 export function Topbar({
@@ -27,8 +70,27 @@ export function Topbar({
     if (query) onSearch(query);
   };
 
+  // 自己接管标题栏拖动：Tauri 内置的 data-tauri-drag-region 走 tao 的单向拖拽门闩，
+  // 最大化/还原几次后可能永久失效，改用 window_shell::start_window_drag。
+  const handleTitlebarMouseDown = (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    if (event.detail > 2) return;
+    if (!isTopbarDragRegion(event.target, event.currentTarget)) return;
+
+    event.preventDefault();
+    const appWindow = getCurrentWindow();
+    if (event.detail === 2) {
+      void appWindow.toggleMaximize().catch(() => {});
+      return;
+    }
+    void invoke("start_window_drag").catch(() => {
+      // 浏览器里预览时没有 Tauri 后端，拖动退化为无效操作。
+      void appWindow.startDragging().catch(() => {});
+    });
+  };
+
   return (
-    <header className="topbar" data-tauri-drag-region="deep">
+    <header className="topbar" onMouseDown={handleTitlebarMouseDown}>
       <nav className="source-nav" aria-label="音乐来源">
         {sources.map((source) => (
           <button

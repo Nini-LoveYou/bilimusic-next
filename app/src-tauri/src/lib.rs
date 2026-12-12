@@ -1,4 +1,4 @@
-// v1.3 ｜ 2026-12-06 ｜ 注册歌词、缓存、下载控制、离线索引与文件名规则命令
+// v1.4 ｜ 2026-12-12 ｜ 注册标题栏拖动命令，窗口在最大化/还原后不再拖不动
 
 mod audio_convert;
 mod bilibili;
@@ -54,6 +54,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_meta,
+            window_shell::start_window_drag,
             diagnostics::log_frontend_error,
             diagnostics::read_frontend_errors,
             diagnostics::get_log_location,
