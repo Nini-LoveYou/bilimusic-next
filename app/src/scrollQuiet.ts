@@ -1,20 +1,69 @@
-// v1.0 ｜ 2026-12-13 ｜ 滚动条默认隐形，滚动时短暂出现
+// v1.1 ｜ 2026-12-13 ｜ 滚动条：滚动时浮出，停手 0.5s 淡出
+//
+// Chromium 的 ::-webkit-scrollbar-thumb 不支持 transition，原生滑块做不到淡出，
+// 所以原生滑块整体透明，这里用一根 fixed 定位的 4px 小条跟随当前滚动的容器。
 
-const visibleMs = 900;
-const timers = new WeakMap<Element, number>();
+const fadeMs = 500;
+let thumb: HTMLSpanElement | null = null;
+let activeHost: HTMLElement | null = null;
+let hideTimer = 0;
+let frame = 0;
 
-function flashScrollbar(target: EventTarget | null) {
+function thumbNode() {
+  if (!thumb) {
+    thumb = document.createElement("span");
+    thumb.className = "scroll-quiet-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    document.body.appendChild(thumb);
+  }
+  return thumb;
+}
+
+function scrollable(element: HTMLElement) {
+  if (element.scrollHeight - element.clientHeight < 2) return false;
+  const { overflowY } = getComputedStyle(element);
+  return overflowY === "auto" || overflowY === "scroll";
+}
+
+function paint() {
+  frame = 0;
+  const host = activeHost;
+  if (!host) return;
+  if (!scrollable(host)) {
+    dim();
+    return;
+  }
+  const node = thumbNode();
+  const rect = host.getBoundingClientRect();
+  const viewport = host.clientHeight;
+  const travel = host.scrollHeight;
+  const height = Math.max(26, (viewport / travel) * rect.height);
+  const offset =
+    (host.scrollTop / Math.max(1, travel - viewport)) *
+    Math.max(0, rect.height - height);
+  node.style.height = `${height}px`;
+  node.style.transform = `translate3d(${Math.round(rect.right - 12)}px, ${Math.round(
+    rect.top + offset,
+  )}px, 0)`;
+  node.style.opacity = "1";
+}
+
+function dim() {
+  activeHost = null;
+  if (thumb) thumb.style.opacity = "0";
+}
+
+function onScroll(event: Event) {
+  const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  target.classList.add("is-scrolling");
-  const pending = timers.get(target);
-  if (pending) window.clearTimeout(pending);
-  timers.set(
-    target,
-    window.setTimeout(() => {
-      target.classList.remove("is-scrolling");
-      timers.delete(target);
-    }, visibleMs),
-  );
+  activeHost = target;
+  if (!frame) frame = window.requestAnimationFrame(paint);
+  window.clearTimeout(hideTimer);
+  hideTimer = window.setTimeout(dim, fadeMs);
+}
+
+function onResize() {
+  if (activeHost && !frame) frame = window.requestAnimationFrame(paint);
 }
 
 /**
@@ -22,9 +71,6 @@ function flashScrollbar(target: EventTarget | null) {
  * 所以在这里统一接住所有滚动容器，不逐个绑定。
  */
 export function installScrollQuiet() {
-  window.addEventListener(
-    "scroll",
-    (event) => flashScrollbar(event.target),
-    { capture: true, passive: true },
-  );
+  window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("resize", onResize, { passive: true });
 }
