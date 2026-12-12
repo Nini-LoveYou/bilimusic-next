@@ -3295,6 +3295,7 @@
       font-size: 0.75rem;
       line-height: 1.35;
     }
+    .collection-card-copy > span:not(.collection-card-state) { opacity: .3; }
 
     .collection-primary,
     .collection-secondary,
