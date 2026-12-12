@@ -766,7 +766,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     const liked = isLikedPlaylist(selected);
     return (
       <div
-        className={`view source-page collection-page is-active${
+        className={`view source-page collection-page has-crumb is-active${
           viewExiting ? " is-exiting" : ""
         }`}
         data-panel="playlists"

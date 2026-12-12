@@ -1036,7 +1036,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
 
   return (
     <div
-      className={`view source-page collection-page is-active${
+      className={`view source-page collection-page has-crumb is-active${
         viewExiting ? " is-exiting" : ""
       }`}
       data-panel="favorites"

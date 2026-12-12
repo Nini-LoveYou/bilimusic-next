@@ -3376,10 +3376,13 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      margin: 0 0 14px;
+      margin: 0 0 20px;
       color: var(--muted);
       font-size: 0.75rem;
     }
+    /* 顶部是面包屑的详情页：页面内边距和面包屑下方留白取同一个值（20px），
+       「‹ 我的歌单」这行字才在上下两条边上看起来一样近。 */
+    .collection-page.has-crumb { padding-top: 20px; }
     .collection-crumb-back {
       display: grid;
       place-items: center;
@@ -6312,6 +6315,7 @@
       .side-rail { display: none; }
       .main-panel { border-radius: 20px; }
       .view { padding: 19px 16px 21px; }
+      .collection-page.has-crumb { padding-top: 18px; }
       .view-head { align-items: flex-start; flex-direction: column; gap: 11px; margin-bottom: 15px; }
       .view-head h1 { font-size: 1.6875rem; }
       .source-status { min-height: 31px; }
