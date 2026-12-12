@@ -771,9 +771,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
         }`}
         data-panel="playlists"
       >
-        <header className="collection-detail-head">
+        <nav className="collection-crumb" aria-label="返回歌单列表">
           <button
-            className="collection-back"
+            className="collection-crumb-back"
             type="button"
             aria-label="返回歌单列表"
             onClick={() => {
@@ -786,6 +786,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           >
             <Icon name="arrow" />
           </button>
+          <span>我的歌单</span>
+        </nav>
+        <header className="collection-detail-head">
           <PlaylistArtwork playlist={selected} className="collection-detail-cover" />
           <div className="collection-detail-copy playlist-detail-copy">
             <h1>{selected.title}</h1>

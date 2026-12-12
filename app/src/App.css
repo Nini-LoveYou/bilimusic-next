@@ -3369,11 +3369,43 @@
       box-shadow: 0 14px 30px rgba(26, 42, 50, .1);
     }
     .collection-detail-cover .icon { width: 30px; height: 30px; }
-    /* 歌单详情：大封面要和歌曲行的封面落在同一条左对齐线上。
-       大封面左缘 = 34px 返回键 + 15px 头部间距 = 49px；
-       行封面左缘 = 1px 行边框 + 10px 行内边距 + 34px 序号列 + 11px 列间距 = 56px，所以补 7px。
-       其他页面沿用原来的位置，只有歌单页需要对齐。 */
-    .collection-page[data-panel="playlists"] .collection-detail-cover { margin-left: 7px; }
+    /* ── 歌单详情：整页主轴统一到内容左缘 0 ──
+       返回键改成头部上方的一行面包屑，大封面和歌曲行封面都直接贴左缘，
+       不再靠 margin 补差，其他详情页（收藏夹、下载、历史、本地导入）不受影响。 */
+    .collection-crumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+    .collection-crumb-back {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: var(--muted);
+      background: var(--panel-soft);
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease;
+    }
+    .collection-crumb-back:hover { color: var(--ink); background: var(--line); }
+    .collection-crumb-back .icon { width: 12px; height: 12px; transform: rotate(180deg); }
+
+    .collection-page[data-panel="playlists"] .collection-detail-head {
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .collection-page[data-panel="playlists"] .collection-detail-cover {
+      width: 144px;
+      border-radius: 28px;
+      box-shadow: 0 18px 38px rgba(26, 42, 50, .12);
+    }
+    .collection-page[data-panel="playlists"] .collection-detail-copy h1 { font-size: 2rem; }
 
     .collection-detail-copy {
       min-width: 230px;
@@ -3510,6 +3542,36 @@
     .playlist-track-main.is-current { border-color: var(--line); background: var(--panel-soft); }
     .playlist-track-cover { width: 44px; height: 44px; border-radius: 10px; }
     .playlist-track-cover .icon { width: 17px; height: 17px; }
+
+    /* ── 歌单详情列表：去掉左侧序号列 ──
+       序号与在播律动条一起挪到时长右边（order 调换，DOM 不动），
+       列表左右各外扩 11px 后，行封面正好落在内容左缘 0，与大封面同一条竖线。 */
+    .collection-page[data-panel="playlists"] .playlist-track-list {
+      margin-left: -11px;
+      padding-right: 11px;
+      gap: 4px;
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-main {
+      grid-template-columns: 46px minmax(0, 1fr) auto 16px;
+      gap: 12px;
+      min-height: 60px;
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-cover {
+      width: 46px;
+      height: 46px;
+      border-radius: 11px;
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-duration { order: 2; }
+    .collection-page[data-panel="playlists"] .playlist-track-index {
+      order: 3;
+      width: 16px;
+      justify-self: end;
+      text-align: right;
+    }
+    /* 在播行：底色之外歌名也走主色，律动条占序号那一格，左侧封面不挪位。 */
+    .collection-page[data-panel="playlists"] .playlist-track-main.is-current .playlist-track-copy strong {
+      color: var(--accent);
+    }
     .playlist-track-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
     .playlist-track-copy strong,
     .playlist-track-copy span {
@@ -3565,8 +3627,7 @@
       gap: 9px;
       min-width: 0;
       min-height: 58px;
-      /* 左内边距 12px = 56px 封面左缘 - 1px 边框 - 34px 勾选列 - 9px 列间距，与普通行封面同一条竖线。 */
-      padding: 6px 8px 6px 12px;
+      padding: 6px 8px;
       border: 1px solid var(--line);
       border-radius: 14px;
       background: var(--panel-raised);
@@ -6244,8 +6305,10 @@
       .collection-card-copy strong { font-size: 0.8125rem; }
       .collection-detail-head { align-items: flex-start; }
       .collection-detail-cover { width: 76px; border-radius: 18px; }
-      /* 窄屏序号列收到 26px，行封面左缘变成 1 + 10 + 26 + 8 = 45px，大封面相应左移 4px。 */
-      .collection-page[data-panel="playlists"] .collection-detail-cover { margin-left: -4px; }
+      .collection-page[data-panel="playlists"] .collection-detail-cover {
+        width: 96px;
+        border-radius: 22px;
+      }
       .collection-detail-copy h1 { font-size: 1.5rem; }
       .collection-detail-action-stack { width: 100%; align-items: flex-start; margin-left: 0; }
       .collection-detail-actions { width: 100%; justify-content: flex-start; margin-left: 0; }
@@ -6268,8 +6331,14 @@
       .playlist-track-manage-row {
         grid-template-columns: 26px 40px minmax(0, 1fr) auto 34px 32px;
         gap: 7px;
-        /* 45px - 1px 边框 - 26px 勾选列 - 7px 列间距，保持与普通行封面同一条竖线。 */
-        padding-left: 11px;
+      }
+      .collection-page[data-panel="playlists"] .playlist-track-main {
+        grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+        gap: 9px;
+      }
+      .collection-page[data-panel="playlists"] .playlist-track-cover {
+        width: 40px;
+        height: 40px;
       }
       .playlist-track-cover { width: 40px; height: 40px; }
       .history-day-head { padding-inline: 6px; }
