@@ -2,7 +2,7 @@
 // v1.0 ｜ 2026-12-12 ｜ 下载内容页：进行中任务与进度
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -21,6 +21,22 @@ const downloadSettings = {
   defaultDirectory: "C:\\Users\\Example\\Downloads\\BiliMusic Next",
   isCustom: false,
   fileNameRule: "artist-title" as const,
+  deleteLocalFileOnRemove: false,
+};
+
+const downloadedTrack = {
+  id: "local:downloaded-1",
+  title: "已下载的歌",
+  artist: "测试歌手",
+  album: null,
+  coverUrl: null,
+  durationSeconds: 200,
+  streamUrl: "http://127.0.0.1:14200/stream/downloaded",
+  path: "D:\\Music\\BiliMusic Next\\测试歌手-已下载的歌.flac",
+  source: "local" as const,
+  fileName: "测试歌手-已下载的歌.flac",
+  sizeBytes: 4_000_000,
+  modifiedAt: 0,
 };
 
 function downloadTask(
@@ -137,5 +153,65 @@ describe("DownloadsView", () => {
 
     expect(await screen.findByText("还没有下载内容")).toBeTruthy();
     expect(screen.queryByText("已完成的歌")).toBeNull();
+  });
+
+  it("勾选同时删除本地文件后，删除下载内容直接删文件且不弹窗", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "list_downloaded_tracks") {
+        return Promise.resolve([downloadedTrack]);
+      }
+      if (command === "get_download_settings") {
+        return Promise.resolve({
+          ...downloadSettings,
+          deleteLocalFileOnRemove: true,
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<DownloadsView onNotify={() => {}} />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "删除《已下载的歌》" }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith("remove_downloaded_track", {
+        path: downloadedTrack.path,
+        deleteFile: true,
+      });
+    });
+    expect(screen.queryByText("这首歌曲会从下载内容中移除。")).toBeNull();
+  });
+
+  it("未勾选时删除仍弹窗确认，确认后只清除记录", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "list_downloaded_tracks") {
+        return Promise.resolve([downloadedTrack]);
+      }
+      if (command === "get_download_settings") {
+        return Promise.resolve(downloadSettings);
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<DownloadsView onNotify={() => {}} />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "删除《已下载的歌》" }),
+    );
+
+    expect(
+      await screen.findByText("这首歌曲会从下载内容中移除。"),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith("remove_downloaded_track", {
+        path: downloadedTrack.path,
+        deleteFile: false,
+      });
+    });
   });
 });

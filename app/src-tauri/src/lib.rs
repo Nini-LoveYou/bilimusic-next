@@ -74,6 +74,7 @@ pub fn run() {
             downloads::get_download_settings,
             downloads::set_download_directory,
             downloads::set_download_file_name_rule,
+            downloads::set_download_delete_local_file,
             downloads::reveal_downloaded_track,
             downloads::remove_downloaded_track,
             downloads::clear_downloaded_tracks,

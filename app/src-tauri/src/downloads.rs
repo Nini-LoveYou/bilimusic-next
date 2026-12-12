@@ -129,6 +129,7 @@ pub struct DownloadSettings {
     pub default_directory: String,
     pub is_custom: bool,
     pub file_name_rule: String,
+    pub delete_local_file_on_remove: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,6 +143,8 @@ pub struct DownloadDisplayName {
 struct DownloadSettingsFile {
     directory: Option<String>,
     file_name_rule: Option<String>,
+    #[serde(default)]
+    delete_local_file_on_remove: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -432,6 +435,7 @@ fn download_settings(app: &tauri::AppHandle) -> Result<DownloadSettings, String>
         default_directory: default_directory.to_string_lossy().into_owned(),
         is_custom: configured.is_some(),
         file_name_rule: file_name_rule.as_str().to_owned(),
+        delete_local_file_on_remove: file.delete_local_file_on_remove.unwrap_or(false),
     })
 }
 
@@ -1280,6 +1284,17 @@ pub fn set_download_file_name_rule(
     };
     let mut settings = read_settings_file(&app);
     settings.file_name_rule = Some(parsed.as_str().to_owned());
+    write_settings_file(&app, &settings)?;
+    download_settings(&app)
+}
+
+#[tauri::command]
+pub fn set_download_delete_local_file(
+    app: tauri::AppHandle,
+    enabled: bool,
+) -> Result<DownloadSettings, String> {
+    let mut settings = read_settings_file(&app);
+    settings.delete_local_file_on_remove = Some(enabled);
     write_settings_file(&app, &settings)?;
     download_settings(&app)
 }

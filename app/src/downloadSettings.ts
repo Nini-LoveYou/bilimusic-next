@@ -9,6 +9,7 @@ export interface DownloadSettings {
   defaultDirectory: string;
   isCustom: boolean;
   fileNameRule: DownloadFileNameRule;
+  deleteLocalFileOnRemove: boolean;
 }
 
 export const DOWNLOAD_FILE_NAME_RULE_OPTIONS: Array<{
@@ -31,4 +32,8 @@ export function setDownloadDirectory(path: string) {
 
 export function setDownloadFileNameRule(rule: DownloadFileNameRule) {
   return invoke<DownloadSettings>("set_download_file_name_rule", { rule });
+}
+
+export function setDownloadDeleteLocalFile(enabled: boolean) {
+  return invoke<DownloadSettings>("set_download_delete_local_file", { enabled });
 }

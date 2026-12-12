@@ -10,6 +10,7 @@ import {
 import {
   DOWNLOAD_FILE_NAME_RULE_OPTIONS,
   getDownloadSettings,
+  setDownloadDeleteLocalFile,
   setDownloadFileNameRule,
   type DownloadFileNameRule,
   type DownloadSettings,
@@ -115,6 +116,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [confirmClearCache, setConfirmClearCache] = useState(false);
   const [savingRule, setSavingRule] = useState(false);
+  const [savingDeleteLocalFile, setSavingDeleteLocalFile] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -272,6 +274,24 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       );
     } finally {
       setSavingRule(false);
+    }
+  };
+
+  const changeDeleteLocalFile = async (enabled: boolean) => {
+    setSavingDeleteLocalFile(true);
+    try {
+      const nextSettings = await setDownloadDeleteLocalFile(enabled);
+      setDownloadSettings(nextSettings);
+      onNotify(
+        enabled
+          ? "删除下载内容时会同时删除本地文件，且不再弹出确认"
+          : "删除下载内容时仅清除记录，本地文件保留",
+      );
+    } catch (error) {
+      reportError("settings-download-delete-local-file", error);
+      onNotify(typeof error === "string" ? error : "保存删除设置失败。");
+    } finally {
+      setSavingDeleteLocalFile(false);
     }
   };
 
@@ -493,6 +513,21 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="settings-field settings-field-toggle">
+          <span>
+            <strong>同时删除本地文件</strong>
+            <small>
+              勾选后，删除下载内容会直接删除本地音频，且不再弹出确认窗口；默认不勾选，只清除下载记录。
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            aria-label="删除时同时删除本地文件"
+            checked={downloadSettings?.deleteLocalFileOnRemove ?? false}
+            disabled={!downloadSettings || savingDeleteLocalFile}
+            onChange={(event) => void changeDeleteLocalFile(event.target.checked)}
+          />
         </label>
         <p className="settings-card-note">
           示例：{ruleOption?.example ?? "周杰伦-夜曲"}

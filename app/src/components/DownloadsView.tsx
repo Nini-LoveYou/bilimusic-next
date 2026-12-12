@@ -110,7 +110,6 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const [directoryError, setDirectoryError] = useState("");
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
-  const [deleteLocalFile, setDeleteLocalFile] = useState(false);
   const [removing, setRemoving] = useState(false);
   const completionRevision = useDownloadStore((state) => state.completionRevision);
   const completionBadge = useDownloadStore((state) => state.completionBadge);
@@ -219,18 +218,16 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     }
   };
 
-  const openRemoval = (target: RemovalTarget) => {
-    setDeleteLocalFile(false);
-    setRemoval(target);
-  };
-
-  const confirmRemoval = async () => {
-    if (!removal || removing) return;
+  const performRemoval = async (
+    target: RemovalTarget,
+    deleteLocalFile: boolean,
+  ) => {
+    if (removing) return;
     setRemoving(true);
     try {
-      if (removal.kind === "single") {
+      if (target.kind === "single") {
         await invoke("remove_downloaded_track", {
-          path: removal.track.path,
+          path: target.track.path,
           deleteFile: deleteLocalFile,
         });
       } else {
@@ -246,6 +243,20 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       setRemoving(false);
       await loadTracks();
     }
+  };
+
+  const openRemoval = (target: RemovalTarget) => {
+    // 设置里勾选「同时删除本地文件」后，删除下载内容直接删文件，不再弹出确认。
+    if (settings?.deleteLocalFileOnRemove) {
+      void performRemoval(target, true);
+      return;
+    }
+    setRemoval(target);
+  };
+
+  const confirmRemoval = () => {
+    if (!removal) return;
+    void performRemoval(removal, false);
   };
 
   const addToLocalLibrary = (track: DownloadedTrack) => {
@@ -548,25 +559,16 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
         onClose={() => {
           if (!removing) setRemoval(null);
         }}
-        onConfirm={() => void confirmRemoval()}
+        onConfirm={confirmRemoval}
       >
         <p>
           {removal?.kind === "all"
             ? `将从下载内容中移除全部 ${tracks.length} 首歌曲。`
             : "这首歌曲会从下载内容中移除。"}
         </p>
-        <label className="download-remove-option">
-          <input
-            type="checkbox"
-            checked={deleteLocalFile}
-            disabled={removing}
-            onChange={(event) => setDeleteLocalFile(event.target.checked)}
-          />
-          <span>
-            <strong>同时删除本地文件</strong>
-            <small>不勾选时只清除下载记录，本地音频仍保留在下载目录。</small>
-          </span>
-        </label>
+        <p className="download-remove-note">
+          只清除下载记录，本地音频文件仍保留在下载目录。需要在删除时一并移除文件，可在设置 → 下载中勾选「同时删除本地文件」。
+        </p>
       </ConfirmDialog>
     </div>
   );

@@ -4472,44 +4472,15 @@
     .playlist-confirm-copy strong { color: var(--ink); font-weight: 650; }
     .playlist-confirm-modal .playlist-create-actions { margin-top: 18px; }
 
-    .download-remove-option {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
-      margin-top: 15px;
+    .playlist-confirm-copy .download-remove-note {
+      margin: 12px 0 0;
       padding: 11px 12px;
       border: 1px solid var(--line);
       border-radius: 13px;
-      background: var(--panel-soft);
-      cursor: pointer;
-    }
-
-    .download-remove-option input {
-      width: 16px;
-      height: 16px;
-      flex: 0 0 16px;
-      margin: 1px 0 0;
-      accent-color: #b44843;
-      cursor: pointer;
-    }
-
-    .download-remove-option > span {
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .download-remove-option strong {
-      color: var(--ink-2);
-      font-size: 0.71875rem;
-      font-weight: 650;
-    }
-
-    .download-remove-option small {
       color: var(--muted);
+      background: var(--panel-soft);
       font-size: 0.625rem;
-      line-height: 1.5;
+      line-height: 1.6;
     }
 
     .download-directory-modal {
@@ -6526,6 +6497,24 @@
     }
 
     .settings-field select:disabled {
+      opacity: .55;
+      cursor: default;
+    }
+
+    .settings-field-toggle {
+      align-items: flex-start;
+    }
+
+    .settings-field-toggle input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      margin: 1px 0 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .settings-field-toggle input[type="checkbox"]:disabled {
       opacity: .55;
       cursor: default;
     }

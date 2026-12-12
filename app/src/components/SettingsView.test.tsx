@@ -37,6 +37,7 @@ const downloadSettings = {
   defaultDirectory: "C:\\Users\\Example\\Downloads\\BiliMusic Next",
   isCustom: true,
   fileNameRule: "artist-title",
+  deleteLocalFileOnRemove: false,
 };
 
 beforeEach(() => {
@@ -45,7 +46,8 @@ beforeEach(() => {
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.font;
   delete document.documentElement.dataset.fontScale;
-  mocks.invoke.mockImplementation((command: string) => {
+  mocks.invoke.mockImplementation(
+    (command: string, args?: Record<string, unknown>) => {
     if (command === "app_meta") {
       return Promise.resolve({ name: "BiliMusic Next", version: "0.1.0" });
     }
@@ -54,6 +56,12 @@ beforeEach(() => {
     }
     if (command === "set_download_file_name_rule") {
       return Promise.resolve(downloadSettings);
+    }
+    if (command === "set_download_delete_local_file") {
+      return Promise.resolve({
+        ...downloadSettings,
+        deleteLocalFileOnRemove: Boolean(args?.enabled),
+      });
     }
     if (command === "set_download_directory") {
       return Promise.resolve(downloadSettings);
@@ -66,7 +74,8 @@ beforeEach(() => {
       });
     }
     return Promise.resolve(null);
-  });
+    },
+  );
   mocks.getErrorLog.mockReturnValue([
     { at: 1_000, kind: "local-storage", message: "本地缓存写入失败" },
   ]);
@@ -209,6 +218,30 @@ describe("SettingsView", () => {
         rule: "title",
       });
       expect(notify).toHaveBeenCalledWith("下载文件名规则已更新");
+    });
+  });
+
+  it("同时删除本地文件默认不勾选，勾选后保存到后端", async () => {
+    render(<SettingsView onNotify={notify} />);
+    await screen.findByText(downloadSettings.directory);
+
+    const toggle = screen.getByLabelText("删除时同时删除本地文件");
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "set_download_delete_local_file",
+        { enabled: true },
+      );
+      expect(
+        (screen.getByLabelText("删除时同时删除本地文件") as HTMLInputElement)
+          .checked,
+      ).toBe(true);
+      expect(notify).toHaveBeenCalledWith(
+        "删除下载内容时会同时删除本地文件，且不再弹出确认",
+      );
     });
   });
 });
