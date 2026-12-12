@@ -6391,6 +6391,7 @@
 
     .settings-card {
       --settings-body: color-mix(in srgb, var(--ink) 78%, transparent);
+      --settings-hint: color-mix(in srgb, var(--muted) 70%, transparent);
       margin-top: 18px;
       padding: 22px 24px;
       border: 1px solid var(--line);
@@ -6495,12 +6496,12 @@
     }
 
     .settings-field strong {
-      color: var(--settings-body);
+      color: var(--ink);
       font-size: 0.8125rem;
     }
 
     .settings-field small {
-      color: var(--muted);
+      color: var(--settings-hint);
       font-size: 0.71875rem;
       line-height: 1.5;
     }
@@ -6518,7 +6519,7 @@
     }
 
     .settings-font-preview span {
-      color: var(--muted);
+      color: var(--settings-hint);
       font-size: 0.71875rem;
     }
 
@@ -6606,7 +6607,7 @@
 
     .settings-card-note {
       margin: 18px 0 0;
-      color: var(--muted);
+      color: var(--settings-hint);
       font-size: 0.75rem;
       line-height: 1.7;
     }
