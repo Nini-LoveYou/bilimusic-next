@@ -5417,7 +5417,7 @@
     }
     .queue-drawer-copy strong { font-size: 0.78125rem; font-weight: 640; }
     .queue-drawer-copy span { color: var(--muted); font-size: 0.65625rem; }
-    /* 歌曲副标题行（歌手 / 来源 / 播放次数）统一降到 60% 透明度 */
+    /* 歌曲副标题行（歌手 / 来源 / 播放次数）统一降到 50% 透明度 */
     .bili-result-copy > span,
     .bili-result-copy small,
     .fav-item-copy > span,
@@ -5427,7 +5427,7 @@
     .queue-meta span,
     .recent-copy span,
     .player-copy span {
-      opacity: .6;
+      opacity: .5;
     }
     .queue-drawer-duration {
       color: var(--muted-2);
