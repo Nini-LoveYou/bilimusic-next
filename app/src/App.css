@@ -3413,6 +3413,9 @@
       flex-direction: column;
     }
     .collection-page[data-panel="playlists"] .collection-detail-copy h1 { font-size: 2rem; }
+    /* 光学对齐：汉字在大字号下自带约 0.06em 的字面左边距，标题盒往左补同样宽度后，
+       墨迹才和下面的描述、计数、播放全部按钮落在同一条竖线上。 */
+    .collection-page[data-panel="playlists"] .playlist-detail-copy h1 { margin-left: -0.06em; }
     /* 播放全部与编辑信息贴在标题区底部，左缘和标题对齐 */
     .collection-page[data-panel="playlists"] .collection-detail-inline-actions {
       display: flex;
@@ -3576,6 +3579,21 @@
     }
     .collection-page[data-panel="playlists"] .playlist-track-row {
       gap: 20px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      transition: background .16s ease, border-color .16s ease;
+    }
+    /* hover 与在播的底色抬到整行，按钮也包在框里，不再浮在外面 */
+    .collection-page[data-panel="playlists"] .playlist-track-row:hover,
+    .collection-page[data-panel="playlists"] .playlist-track-row.is-current {
+      border-color: var(--line);
+      background: var(--panel-soft);
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-main,
+    .collection-page[data-panel="playlists"] .playlist-track-main:hover,
+    .collection-page[data-panel="playlists"] .playlist-track-main.is-current {
+      border-width: 0;
+      background: transparent;
     }
     .collection-page[data-panel="playlists"] .playlist-track-main {
       grid-template-columns: 46px minmax(0, 1fr) auto;
