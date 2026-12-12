@@ -1336,6 +1336,12 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                       move: {
                         label: "加入歌单",
                       },
+                      // 移除会写回 B站账号，统一走本页的确认弹窗，菜单不自己提示。
+                      delete: {
+                        label: "从收藏夹移除",
+                        successMessage: null,
+                        run: () => setRemoveTarget(media),
+                      },
                     })
                   }
                 >
