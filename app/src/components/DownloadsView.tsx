@@ -246,11 +246,10 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     }
   };
 
-  const openRemoval = (target: RemovalTarget) => {
+  const openRemoval = (target: RemovalTarget): void | Promise<void> => {
     // 设置里勾选「同时删除本地文件」后，删除下载内容直接删文件，不再弹出确认。
     if (settings?.deleteLocalFileOnRemove) {
-      void performRemoval(target, true);
-      return;
+      return performRemoval(target, true);
     }
     setDeleteLocalFile(false);
     setRemoval(target);
@@ -314,6 +313,12 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       library: {
         label: "在本地曲库显示",
         run: () => addToLocalLibrary(track),
+      },
+      delete: {
+        label: "删除下载歌曲",
+        // 删除走页面自己的确认弹窗或设置里的直删规则，提示也由页面处理。
+        successMessage: null,
+        run: () => openRemoval({ kind: "single", track }),
       },
     });
   };

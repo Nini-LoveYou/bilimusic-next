@@ -2,15 +2,16 @@
 // v1.0 ｜ 2026-12-12 ｜ 下载内容页：进行中任务与进度
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
+  openSongMenu: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("./SongContextMenu", () => ({
-  useSongContextMenu: () => ({ openSongMenu: vi.fn() }),
+  useSongContextMenu: () => ({ openSongMenu: mocks.openSongMenu }),
 }));
 
 import { useDownloadStore, type DownloadTask } from "../downloadStore";
@@ -247,5 +248,37 @@ describe("DownloadsView", () => {
         deleteFile: true,
       });
     });
+  });
+
+  it("右键菜单包含删除下载歌曲，执行后进入确认流程", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "list_downloaded_tracks") {
+        return Promise.resolve([downloadedTrack]);
+      }
+      if (command === "get_download_settings") {
+        return Promise.resolve(downloadSettings);
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<DownloadsView onNotify={() => {}} />);
+
+    const row = (await screen.findByText("已下载的歌")).closest("button");
+    expect(row).toBeTruthy();
+    fireEvent.contextMenu(row as HTMLButtonElement);
+
+    expect(mocks.openSongMenu).toHaveBeenCalledTimes(1);
+    const target = mocks.openSongMenu.mock.calls[0][1] as {
+      delete?: { label?: string; run: () => void | Promise<void> };
+    };
+    expect(target.delete?.label).toBe("删除下载歌曲");
+
+    await act(async () => {
+      await target.delete?.run();
+    });
+
+    expect(
+      await screen.findByText("这首歌曲会从下载内容中移除。"),
+    ).toBeTruthy();
   });
 });

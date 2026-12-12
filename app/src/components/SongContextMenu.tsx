@@ -33,7 +33,8 @@ interface SongMoveOptions {
 
 interface SongDeleteOptions {
   label?: string;
-  successMessage?: string;
+  /** 传 null 表示由调用方自己提示结果，菜单不再自动弹提示。 */
+  successMessage?: string | null;
   run: () => void | Promise<void>;
 }
 
@@ -350,9 +351,10 @@ export function SongContextMenuProvider({
 
   const deleteTrack = (target: SongMenuTarget) => {
     if (!target.delete) return;
+    const { successMessage } = target.delete;
     void runAction(async () => {
       await target.delete?.run();
-      onNotify(target.delete?.successMessage ?? "已删除");
+      if (successMessage !== null) onNotify(successMessage ?? "已删除");
     }, "删除歌曲失败。");
   };
 
