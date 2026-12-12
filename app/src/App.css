@@ -1609,8 +1609,6 @@
       white-space: nowrap;
     }
 
-    .source-pill.is-bili { color: var(--accent); background: var(--accent-soft); }
-
     .recent-empty {
       display: flex;
       align-items: center;

@@ -381,11 +381,7 @@ export function HomeView({
                   {formatRecentPlayedAt(entry.playedAt)}
                 </span>
               </span>
-              <span
-                className={`source-pill${
-                  entry.track.source === "bilibili" ? " is-bili" : ""
-                }`}
-              >
+              <span className="source-pill">
                 {entry.track.source === "bilibili" ? "B站" : "本地"}
               </span>
             </button>
