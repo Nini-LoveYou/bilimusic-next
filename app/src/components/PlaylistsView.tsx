@@ -273,6 +273,9 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const reorderPlaylists = usePlaylistStore((state) => state.reorderPlaylists);
   const reorderTracks = usePlaylistStore((state) => state.reorderTracks);
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const currentTrackId = usePlayerStore(
+    (state) => state.queue[state.currentIndex]?.id ?? null,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [managingTracks, setManagingTracks] = useState(false);
@@ -959,51 +962,63 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
           </DndContext>
         ) : (
           <div className="playlist-track-list">
-            {selected.tracks.map((track, index) => (
-              <article
-                className="playlist-track-row"
-                key={track.id}
-                onContextMenu={(event) =>
-                  openPlaylistTrackMenu(event, selected, track, index)
-                }
-              >
-                <button
-                  className="playlist-track-main"
-                  type="button"
-                  onClick={() => void playPlaylist(selected, index)}
+            {selected.tracks.map((track, index) => {
+              const isCurrent = track.id === currentTrackId;
+              return (
+                <article
+                  className="playlist-track-row"
+                  key={track.id}
+                  onContextMenu={(event) =>
+                    openPlaylistTrackMenu(event, selected, track, index)
+                  }
                 >
-                  <span className="playlist-track-index">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <RemoteArtwork
-                    className="playlist-track-cover"
-                    src={track.sourceCoverUrl || track.coverUrl}
-                    fallbackIcon={track.source === "local" ? "import" : "search-play"}
-                    variant="thumb"
-                  />
-                  <span className="playlist-track-copy">
-                    <strong>{track.title}</strong>
-                    <span>
-                      {track.artist}
-                      {track.album ? ` · ${track.album}` : ""}
+                  <button
+                    className={`playlist-track-main${isCurrent ? " is-current" : ""}`}
+                    type="button"
+                    onClick={() => void playPlaylist(selected, index)}
+                  >
+                    <span className="playlist-track-index">
+                      {isCurrent ? (
+                        <span className="equalizer history-equalizer" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      ) : (
+                        String(index + 1).padStart(2, "0")
+                      )}
                     </span>
-                  </span>
-                  <span className="playlist-track-duration">
-                    {formatDuration(track.durationSeconds)}
-                  </span>
-                </button>
-                <div className="playlist-track-actions">
-                  <TrackActions
-                    track={playlistTrackToPlayerTrack(track)}
-                    onPlay={() => void playPlaylist(selected, index)}
-                    onNotify={onNotify}
-                    playTitle={`播放 ${track.title}`}
-                    sourcePlaylistId={selected.id}
-                    showLike={false}
-                  />
-                </div>
-              </article>
-            ))}
+                    <RemoteArtwork
+                      className="playlist-track-cover"
+                      src={track.sourceCoverUrl || track.coverUrl}
+                      fallbackIcon={track.source === "local" ? "import" : "search-play"}
+                      variant="thumb"
+                    />
+                    <span className="playlist-track-copy">
+                      <strong>{track.title}</strong>
+                      <span>
+                        {track.artist}
+                        {track.album ? ` · ${track.album}` : ""}
+                      </span>
+                    </span>
+                    <span className="playlist-track-duration">
+                      {formatDuration(track.durationSeconds)}
+                    </span>
+                  </button>
+                  <div className="playlist-track-actions">
+                    <TrackActions
+                      track={playlistTrackToPlayerTrack(track)}
+                      onPlay={() => void playPlaylist(selected, index)}
+                      onNotify={onNotify}
+                      playTitle={`播放 ${track.title}`}
+                      sourcePlaylistId={selected.id}
+                      showLike={false}
+                    />
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
 

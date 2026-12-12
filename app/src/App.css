@@ -1035,6 +1035,7 @@
     }
 
     .equalizer {
+      --equalizer-color: var(--home-accent, var(--accent));
       display: flex;
       align-items: flex-end;
       gap: 2px;
@@ -1045,8 +1046,8 @@
       display: block;
       width: 2px;
       border-radius: 99px;
-      background: var(--home-accent);
-      box-shadow: 0 0 8px color-mix(in srgb, var(--home-accent) 34%, transparent);
+      background: var(--equalizer-color);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--equalizer-color) 34%, transparent);
       animation: equalize 1.05s ease-in-out infinite alternate;
       transition: background-color .4s ease, box-shadow .4s ease;
     }
@@ -3502,6 +3503,7 @@
     }
     .playlist-track-main:hover { border-color: var(--line); background: var(--panel-soft); }
     .playlist-track-index { color: var(--muted-2); font-size: 0.625rem; font-variant-numeric: tabular-nums; }
+    .playlist-track-main.is-current { border-color: var(--line); background: var(--panel-soft); }
     .playlist-track-cover { width: 44px; height: 44px; border-radius: 10px; }
     .playlist-track-cover .icon { width: 17px; height: 17px; }
     .playlist-track-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
