@@ -1,4 +1,4 @@
-// v1.4 ｜ 2026-12-12 ｜ 视频详情面板关闭时先淡出再收起
+// v1.5 ｜ 2026-12-12 ｜ 切走再回来沿用搜索会话，不再重搜顶栏关键词
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -7,6 +7,14 @@ import {
   type BiliVideoDetail as VideoDetail,
   type BiliVideoPart as VideoPart,
 } from "../bilibiliTrack";
+import {
+  consumeSearchRequest,
+  readBiliSearchSession,
+  writeBiliSearchSession,
+  type BiliPlayedVideo,
+  type BiliSearchItem as SearchItem,
+  type BiliSearchMode as SearchMode,
+} from "../bilibiliSearchSession";
 import { startTrackDownload } from "../downloadActions";
 import { reportErrorOnce } from "../errorReporting";
 import {
@@ -28,18 +36,6 @@ interface BilibiliViewProps {
   account: BiliAccount | null;
   onNotify: (message: string) => void;
   onOpenAccount: () => void;
-}
-
-interface SearchItem {
-  bvid: string;
-  title: string;
-  artist: string;
-  coverUrl: string;
-  sourceCoverUrl: string;
-  durationSeconds: number;
-  playCount: number;
-  description: string;
-  category: string;
 }
 
 interface SearchPage {
@@ -81,8 +77,6 @@ interface LocalTrackFallback {
   coverUrl: string | null;
   durationSeconds: number;
 }
-
-type SearchMode = "music" | "all";
 
 const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
 const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
@@ -167,30 +161,38 @@ export function BilibiliView({
   onOpenAccount,
 }: BilibiliViewProps) {
   const { openSongMenu } = useSongContextMenu();
-  const [keyword, setKeyword] = useState("");
-  const [results, setResults] = useState<SearchItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [hasSearched, setHasSearched] = useState(false);
+  // 视图切换会卸载本组件，先从会话缓存复原上一次的搜索现场。
+  const [restoredSession] = useState(readBiliSearchSession);
+  const [keyword, setKeyword] = useState(restoredSession?.keyword ?? "");
+  const [results, setResults] = useState<SearchItem[]>(restoredSession?.results ?? []);
+  const [total, setTotal] = useState(restoredSession?.total ?? 0);
+  const [hasSearched, setHasSearched] = useState(restoredSession?.hasSearched ?? false);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState("");
-  const [searchMode, setSearchMode] = useState<SearchMode>("music");
-  const [selectedBvid, setSelectedBvid] = useState("");
-  const [selectedVideo, setSelectedVideo] = useState<VideoDetail | null>(null);
+  const [searchError, setSearchError] = useState(restoredSession?.searchError ?? "");
+  const [searchMode, setSearchMode] = useState<SearchMode>(
+    restoredSession?.searchMode ?? "music",
+  );
+  const [selectedBvid, setSelectedBvid] = useState(restoredSession?.selectedBvid ?? "");
+  const [selectedVideo, setSelectedVideo] = useState<VideoDetail | null>(
+    restoredSession?.selectedVideo ?? null,
+  );
   const [isLoadingVideo, setIsLoadingVideo] = useState(false);
   const [playingCid, setPlayingCid] = useState<number | null>(null);
   const [preferredQualityId, setPreferredQualityId] = useState(readPreferredQualityId);
   const [recentSearches, setRecentSearches] = useState<string[]>(
     getInitialRecentSearches,
   );
-  const [lastPlayed, setLastPlayed] = useState<{ video: VideoDetail; part: VideoPart } | null>(
-    null,
+  const [lastPlayed, setLastPlayed] = useState<BiliPlayedVideo | null>(
+    restoredSession?.lastPlayed ?? null,
   );
   const [currentPlayback, setCurrentPlayback] = useState<PlaybackContext | null>(null);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const [page, setPage] = useState(restoredSession?.page ?? 0);
+  const [hasMore, setHasMore] = useState(restoredSession?.hasMore ?? false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [selectMode, setSelectMode] = useState(false);
-  const [selectedBvids, setSelectedBvids] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(restoredSession?.selectMode ?? false);
+  const [selectedBvids, setSelectedBvids] = useState<string[]>(
+    restoredSession?.selectedBvids ?? [],
+  );
   const [batchAction, setBatchAction] = useState<"queue" | "download" | null>(null);
   const [batchProgress, setBatchProgress] = useState("");
   const searchSequence = useRef(0);
@@ -532,10 +534,54 @@ export function BilibiliView({
     }, 200);
   }
 
+  // 会话缓存跟着状态走，切走时不需要额外保存。
   useEffect(() => {
-    if (!searchRequest.requestId || !searchRequest.query.trim()) return;
-    void runSearch(searchRequest.query);
-    // The request id is the trigger; query may repeat.
+    writeBiliSearchSession({
+      keyword,
+      results,
+      total,
+      hasSearched,
+      searchMode,
+      searchError,
+      page,
+      hasMore,
+      selectedBvid,
+      selectedVideo,
+      selectMode,
+      selectedBvids,
+      lastPlayed,
+    });
+  }, [
+    keyword,
+    results,
+    total,
+    hasSearched,
+    searchMode,
+    searchError,
+    page,
+    hasMore,
+    selectedBvid,
+    selectedVideo,
+    selectMode,
+    selectedBvids,
+    lastPlayed,
+  ]);
+
+  useEffect(() => {
+    // 只有顶栏新发起的一次搜索才重跑；从别的页面切回来沿用会话缓存。
+    if (consumeSearchRequest(searchRequest.requestId)) {
+      if (searchRequest.query.trim()) void runSearch(searchRequest.query);
+      return;
+    }
+    // 上次搜索还没回来就被切走，回来补跑一次，免得停在空白页。
+    if (
+      restoredSession?.hasSearched &&
+      restoredSession.keyword.trim() &&
+      restoredSession.results.length === 0 &&
+      !restoredSession.searchError
+    ) {
+      void runSearch(restoredSession.keyword, restoredSession.searchMode);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchRequest.requestId]);
 
