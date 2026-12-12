@@ -1398,7 +1398,7 @@
       display: block;
       min-height: 42px;
       border-radius: 11px;
-      color: var(--muted);
+      color: var(--ink);
       transition: background .18s ease;
     }
 
@@ -1422,6 +1422,7 @@
       cursor: pointer;
     }
     .queue-item.is-current .queue-item-main { color: var(--ink); }
+    .queue-item.is-current .queue-meta strong { color: var(--accent); }
     .queue-empty {
       padding: 22px 12px;
       color: var(--muted);
@@ -1580,7 +1581,7 @@
     .recent-copy strong {
       display: block;
       overflow: hidden;
-      color: var(--ink);
+      color: var(--muted);
       font-size: 0.84375rem;
       font-weight: 590;
       text-overflow: ellipsis;
