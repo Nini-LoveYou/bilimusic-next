@@ -1028,7 +1028,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           variant="card"
         />
         <div className="collection-detail-copy">
-          <span>{managingTracks ? "收藏夹管理" : "B站收藏夹"}</span>
           <h1>{viewSelectedFolder?.title || "正在读取..."}</h1>
           <p>
             {managingTracks
@@ -1038,6 +1037,35 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           <small>
             {formatCount(mediaCount)} 首音乐 · {formatCount(viewSelectedFolder?.playCount ?? 0)} 次播放
           </small>
+          {managingTracks ? null : (
+            <div className="collection-detail-inline-actions">
+              <button
+                className="collection-primary collection-play-all"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("play")}
+              >
+                <Icon name="play" />
+                {bulkAction === "play" ? "正在整理..." : "播放全部"}
+              </button>
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("playlist")}
+              >
+                {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
+              </button>
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy || mediaCount === 0}
+                onClick={() => void importFolder("queue")}
+              >
+                {bulkAction === "queue" ? "正在整理..." : "全部加入队列"}
+              </button>
+            </div>
+          )}
         </div>
         <div className="collection-detail-action-stack">
           <div className="collection-detail-actions">
@@ -1085,22 +1113,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 className="collection-secondary"
                 type="button"
                 disabled={isBulkBusy || mediaCount === 0}
-                onClick={() => void importFolder("playlist")}
-              >
-                {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
-              </button>
-              <button
-                className="collection-secondary"
-                type="button"
-                disabled={isBulkBusy || mediaCount === 0}
-                onClick={() => void importFolder("queue")}
-              >
-                {bulkAction === "queue" ? "正在整理..." : "全部加入队列"}
-              </button>
-              <button
-                className="collection-secondary"
-                type="button"
-                disabled={isBulkBusy || mediaCount === 0}
                 onClick={() => void importFolder("download")}
               >
                 {bulkAction === "download"
@@ -1108,15 +1120,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                     ? `准备中 ${bulkProgress}`
                     : "正在整理..."
                   : "全部下载"}
-              </button>
-              <button
-                className="collection-primary"
-                type="button"
-                disabled={isBulkBusy || mediaCount === 0}
-                onClick={() => void importFolder("play")}
-              >
-                <Icon name="play" />
-                {bulkAction === "play" ? "正在整理..." : "播放全部"}
               </button>
             </div>
           ) : null}
