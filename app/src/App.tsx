@@ -365,6 +365,10 @@ function App() {
         defaultPage={clipboardVideo.page}
         onClose={clipboardVideo.close}
         onRetry={clipboardVideo.retry}
+        onAddToPlaylist={(track) => {
+          clipboardVideo.close();
+          setPlaylistPickerTracks([track]);
+        }}
         onNotify={showToast}
       />
 

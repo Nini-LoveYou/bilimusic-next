@@ -8,7 +8,7 @@ import {
   type BiliVideoPart,
 } from "../bilibiliTrack";
 import { readPreferredQualityId } from "../playbackPreferences";
-import { usePlayerStore } from "../playerStore";
+import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
@@ -28,6 +28,7 @@ interface ClipboardVideoDialogProps {
   defaultPage: number;
   onClose: () => void;
   onRetry: () => void;
+  onAddToPlaylist: (track: PlayerTrack) => void;
   onNotify: (message: string) => void;
 }
 
@@ -56,6 +57,7 @@ export function ClipboardVideoDialog({
   defaultPage,
   onClose,
   onRetry,
+  onAddToPlaylist,
   onNotify,
 }: ClipboardVideoDialogProps) {
   const playQueue = usePlayerStore((state) => state.playQueue);
@@ -175,8 +177,14 @@ export function ClipboardVideoDialog({
             ) : null}
 
             <div className="clipboard-video-actions">
-              <button className="collection-secondary" type="button" onClick={onClose}>
-                关闭
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={!activePart}
+                onClick={() => activePart && video && onAddToPlaylist(trackFromVideoPart(video, activePart))}
+              >
+                <Icon name="playlist-plus" />
+                保存到歌单
               </button>
               <button
                 className="collection-primary"

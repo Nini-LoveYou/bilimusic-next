@@ -4079,9 +4079,11 @@
 
     .clipboard-video-actions {
       display: flex;
-      justify-content: flex-end;
+      flex-direction: column;
       gap: 8px;
     }
+
+    .clipboard-video-actions > button { width: 100%; }
 
     .clipboard-video-state {
       display: flex;
