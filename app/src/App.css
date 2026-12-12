@@ -4043,6 +4043,8 @@
       letter-spacing: .1em;
       text-transform: uppercase;
     }
+    /* 没有 eyebrow 的弹窗，标题直接顶到标题区上缘，不留那 5px */
+    .playlist-modal-title-wrap > .playlist-modal-title:first-child { margin-top: 0; }
     .playlist-modal-title {
       overflow: hidden;
       width: 100%;

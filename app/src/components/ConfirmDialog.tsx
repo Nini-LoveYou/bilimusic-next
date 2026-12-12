@@ -4,10 +4,13 @@ import { ModalOverlay } from "./ModalOverlay";
 
 interface ConfirmDialogProps {
   open: boolean;
-  eyebrow: string;
+  /** 省略时标题上方不再显示那行小字。 */
+  eyebrow?: string;
   title: string;
   confirmLabel: string;
   confirmDisabled?: boolean;
+  /** 底部已有「取消」，需要时可以去掉右上角的关闭按钮。 */
+  showClose?: boolean;
   children: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
@@ -19,6 +22,7 @@ export function ConfirmDialog({
   title,
   confirmLabel,
   confirmDisabled = false,
+  showClose = true,
   children,
   onConfirm,
   onClose,
@@ -33,17 +37,19 @@ export function ConfirmDialog({
       >
         <header className="playlist-modal-head">
           <div className="playlist-modal-title-wrap">
-            <span>{eyebrow}</span>
+            {eyebrow ? <span>{eyebrow}</span> : null}
             <h2 className="playlist-modal-title">{title}</h2>
           </div>
-          <button
-            className="playlist-modal-close"
-            type="button"
-            aria-label="关闭"
-            onClick={onClose}
-          >
-            <Icon name="close" />
-          </button>
+          {showClose ? (
+            <button
+              className="playlist-modal-close"
+              type="button"
+              aria-label="关闭"
+              onClick={onClose}
+            >
+              <Icon name="close" />
+            </button>
+          ) : null}
         </header>
         <div className="playlist-confirm-copy">{children}</div>
         <div className="playlist-create-actions">

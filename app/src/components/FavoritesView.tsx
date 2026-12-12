@@ -1494,15 +1494,15 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
 
       <ConfirmDialog
         open={Boolean(removeTarget)}
-        eyebrow="移除收藏"
         title="从这个收藏夹移除？"
+        showClose={false}
         confirmLabel={isRemovingItem ? "正在移除..." : "移除视频"}
         confirmDisabled={isRemovingItem}
         onClose={() => setRemoveTarget(null)}
         onConfirm={() => void confirmRemoveItem()}
       >
         <p>
-          将移除《{removeTarget?.title}》在这一个收藏夹里的收藏记录，不会删除视频本身。
+          将从收藏夹移除《{removeTarget?.title}》，此操作会同步 B站收藏夹。
         </p>
       </ConfirmDialog>
     </div>
