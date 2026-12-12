@@ -800,127 +800,133 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
             <small>
               {selected.tracks.length} 首音乐 · {selected.playCount} 次播放
             </small>
-          </div>
-          <div className="collection-detail-action-stack">
-            <div className="collection-detail-actions">
-              {managingTracks ? (
-                <>
-                  {!liked ? (
-                    <button
-                      className="collection-danger"
-                      type="button"
-                      onClick={() => requestDelete(selected)}
-                    >
-                      删除歌单
-                    </button>
-                  ) : null}
-                  <button
-                    className="collection-primary"
-                    type="button"
-                    onClick={() => setManagingTracks(false)}
-                  >
-                    完成
-                  </button>
-                </>
-              ) : (
-                <>
-                  {liked ? (
-                    <button
-                      className="collection-secondary"
-                      type="button"
-                      onClick={() => toggleHidden(selected)}
-                    >
-                      <Icon name={selected.hidden ? "eye" : "eye-off"} />
-                      {selected.hidden ? "在歌单页显示" : "在歌单页隐藏"}
-                    </button>
-                  ) : (
-                    <button
-                      className="collection-secondary"
-                      type="button"
-                      onClick={() => openRename(selected)}
-                    >
-                      编辑信息
-                    </button>
-                  )}
-                  <button
-                    className="collection-secondary"
-                    type="button"
-                    onClick={() => setManagingTracks(true)}
-                  >
-                    <Icon name="grip" />
-                    歌曲管理
-                  </button>
-                </>
-              )}
-            </div>
-            <div className="collection-play-actions">
-              {undoRemovalForSelected ? (
+            {managingTracks ? null : (
+              <div className="collection-detail-inline-actions">
                 <button
-                  className="collection-secondary"
+                  className="collection-primary collection-play-all"
                   type="button"
-                  title="撤销删除（Ctrl+Z）"
-                  onClick={undoRemoveTracks}
+                  disabled={selected.tracks.length === 0}
+                  onClick={() => void playPlaylist(selected, 0)}
                 >
-                  撤销删除
+                  <Icon name="play" />
+                  播放全部
                 </button>
-              ) : null}
-              {managingTracks ? (
-                <>
+                {liked ? (
                   <button
                     className="collection-secondary"
                     type="button"
-                    disabled={selected.tracks.length === 0 || downloadAction !== null}
-                    onClick={toggleAllTracksSelected}
+                    onClick={() => toggleHidden(selected)}
                   >
-                    {allTracksSelected ? "取消全选" : "全选"}
+                    <Icon name={selected.hidden ? "eye" : "eye-off"} />
+                    {selected.hidden ? "在歌单页显示" : "在歌单页隐藏"}
                   </button>
-                  {selectedTracksForRemoval.length > 0 ? (
-                    <>
-                      <button
-                        className="collection-secondary"
-                        type="button"
-                        disabled={downloadAction !== null}
-                        onClick={() =>
-                          void downloadPlaylistTracks(selectedTracksForRemoval, "selected")
-                        }
-                      >
-                        {downloadAction === "selected"
-                          ? `准备中 ${downloadProgress}`
-                          : `下载选中 (${selectedTracksForRemoval.length})`}
-                      </button>
-                      <button
-                        className="collection-danger"
-                        type="button"
-                        onClick={() => setRemoveSelectedOpen(true)}
-                      >
-                        删除选中 ({selectedTracksForRemoval.length})
-                      </button>
-                    </>
-                  ) : null}
-                </>
-              ) : (
+                ) : (
+                  <button
+                    className="collection-secondary"
+                    type="button"
+                    onClick={() => openRename(selected)}
+                  >
+                    编辑信息
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {managingTracks ? (
+            <div className="collection-detail-action-stack">
+              <div className="collection-detail-actions">
+                {!liked ? (
+                  <button
+                    className="collection-danger"
+                    type="button"
+                    onClick={() => requestDelete(selected)}
+                  >
+                    删除歌单
+                  </button>
+                ) : null}
+                <button
+                  className="collection-primary"
+                  type="button"
+                  onClick={() => setManagingTracks(false)}
+                >
+                  完成
+                </button>
+              </div>
+              <div className="collection-play-actions">
+                {undoRemovalForSelected ? (
+                  <button
+                    className="collection-secondary"
+                    type="button"
+                    title="撤销删除（Ctrl+Z）"
+                    onClick={undoRemoveTracks}
+                  >
+                    撤销删除
+                  </button>
+                ) : null}
                 <button
                   className="collection-secondary"
                   type="button"
                   disabled={selected.tracks.length === 0 || downloadAction !== null}
-                  onClick={() => void downloadPlaylistTracks(selected.tracks, "all")}
+                  onClick={toggleAllTracksSelected}
                 >
-                  {downloadAction === "all"
-                    ? `准备中 ${downloadProgress}`
-                    : "全部下载"}
+                  {allTracksSelected ? "取消全选" : "全选"}
                 </button>
-              )}
+                {selectedTracksForRemoval.length > 0 ? (
+                  <>
+                    <button
+                      className="collection-secondary"
+                      type="button"
+                      disabled={downloadAction !== null}
+                      onClick={() =>
+                        void downloadPlaylistTracks(selectedTracksForRemoval, "selected")
+                      }
+                    >
+                      {downloadAction === "selected"
+                        ? `准备中 ${downloadProgress}`
+                        : `下载选中 (${selectedTracksForRemoval.length})`}
+                    </button>
+                    <button
+                      className="collection-danger"
+                      type="button"
+                      onClick={() => setRemoveSelectedOpen(true)}
+                    >
+                      删除选中 ({selectedTracksForRemoval.length})
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  className="collection-primary collection-play-all"
+                  type="button"
+                  disabled={selected.tracks.length === 0}
+                  onClick={() => void playPlaylist(selected, 0)}
+                >
+                  <Icon name="play" />
+                  播放全部
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="collection-detail-side-actions">
               <button
-                className="collection-primary collection-play-all"
+                className="collection-secondary"
                 type="button"
-                disabled={selected.tracks.length === 0}
-                onClick={() => void playPlaylist(selected, 0)}
+                onClick={() => setManagingTracks(true)}
               >
-                <Icon name="play" />
-                播放全部
+                <Icon name="grip" />
+                歌曲管理
+              </button>
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={selected.tracks.length === 0 || downloadAction !== null}
+                onClick={() => void downloadPlaylistTracks(selected.tracks, "all")}
+              >
+                {downloadAction === "all"
+                  ? `准备中 ${downloadProgress}`
+                  : "全部下载"}
               </button>
             </div>
-          </div>
+          )}
         </header>
 
         {selected.tracks.length === 0 ? (
@@ -980,18 +986,6 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                     type="button"
                     onClick={() => void playPlaylist(selected, index)}
                   >
-                    <span className="playlist-track-index">
-                      {isCurrent ? (
-                        <span className="equalizer history-equalizer" aria-hidden="true">
-                          <i />
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                      ) : (
-                        String(index + 1).padStart(2, "0")
-                      )}
-                    </span>
                     <RemoteArtwork
                       className="playlist-track-cover"
                       src={track.sourceCoverUrl || track.coverUrl}
@@ -1006,6 +1000,14 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                       </span>
                     </span>
                     <span className="playlist-track-duration">
+                      {isCurrent ? (
+                        <span className="equalizer history-equalizer" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      ) : null}
                       {formatDuration(track.durationSeconds)}
                     </span>
                   </button>

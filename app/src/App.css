@@ -3397,15 +3397,40 @@
     .collection-crumb-back .icon { width: 12px; height: 12px; transform: rotate(180deg); }
 
     .collection-page[data-panel="playlists"] .collection-detail-head {
-      gap: 18px;
+      align-items: stretch;
+      gap: 22px;
       margin-bottom: 22px;
     }
     .collection-page[data-panel="playlists"] .collection-detail-cover {
-      width: 144px;
-      border-radius: 28px;
+      width: 160px;
+      height: 160px;
+      border-radius: 30px;
       box-shadow: 0 18px 38px rgba(26, 42, 50, .12);
     }
+    .collection-page[data-panel="playlists"] .collection-detail-copy {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+    }
     .collection-page[data-panel="playlists"] .collection-detail-copy h1 { font-size: 2rem; }
+    /* 播放全部与编辑信息贴在标题区底部，左缘和标题对齐 */
+    .collection-page[data-panel="playlists"] .collection-detail-inline-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 16px;
+    }
+    /* 右侧两行按钮：歌曲管理在上、全部下载在下，与标题行和播放行分别对齐 */
+    .collection-page[data-panel="playlists"] .collection-detail-side-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      margin-left: auto;
+      align-self: stretch;
+    }
 
     .collection-detail-copy {
       min-width: 230px;
@@ -3543,35 +3568,41 @@
     .playlist-track-cover { width: 44px; height: 44px; border-radius: 10px; }
     .playlist-track-cover .icon { width: 17px; height: 17px; }
 
-    /* ── 歌单详情列表：去掉左侧序号列 ──
-       序号与在播律动条一起挪到时长右边（order 调换，DOM 不动）。
-       行封面靠「把行内左边距收到 0」贴到内容左缘，不再整块负向外扩，
-       否则左边距会比右边窄一截，看着不均衡。 */
+    /* ── 歌单详情列表：没有序号列，行尾三距统一 ──
+       行尾依次是「时长 / 加入歌单 / 播放」，三者间距都取 20px；
+       在播律动条浮在时长左侧的空白里（absolute），不占栅格也不参与间距计算。 */
     .collection-page[data-panel="playlists"] .playlist-track-list {
       gap: 4px;
     }
+    .collection-page[data-panel="playlists"] .playlist-track-row {
+      gap: 20px;
+    }
     .collection-page[data-panel="playlists"] .playlist-track-main {
-      grid-template-columns: 46px minmax(0, 1fr) auto 16px;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
       gap: 12px;
       min-height: 60px;
-      padding: 6px 10px 6px 0;
+      padding: 6px 0;
     }
     .collection-page[data-panel="playlists"] .playlist-track-actions {
+      gap: 20px;
       padding-right: 0;
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-duration {
+      position: relative;
+    }
+    .collection-page[data-panel="playlists"] .playlist-track-duration .equalizer {
+      position: absolute;
+      right: calc(100% + 10px);
+      top: 50%;
+      width: 14px;
+      transform: translateY(-50%);
     }
     .collection-page[data-panel="playlists"] .playlist-track-cover {
       width: 46px;
       height: 46px;
       border-radius: 11px;
     }
-    .collection-page[data-panel="playlists"] .playlist-track-duration { order: 2; }
-    .collection-page[data-panel="playlists"] .playlist-track-index {
-      order: 3;
-      width: 16px;
-      justify-self: end;
-      text-align: right;
-    }
-    /* 在播行：底色之外歌名也走主色，律动条占序号那一格，左侧封面不挪位。 */
+    /* 在播行：底色之外歌名也走主色。 */
     .collection-page[data-panel="playlists"] .playlist-track-main.is-current .playlist-track-copy strong {
       color: var(--accent);
     }
@@ -6310,6 +6341,7 @@
       .collection-detail-cover { width: 76px; border-radius: 18px; }
       .collection-page[data-panel="playlists"] .collection-detail-cover {
         width: 96px;
+        height: 96px;
         border-radius: 22px;
       }
       .collection-detail-copy h1 { font-size: 1.5rem; }
@@ -6336,9 +6368,11 @@
         gap: 7px;
       }
       .collection-page[data-panel="playlists"] .playlist-track-main {
-        grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+        grid-template-columns: 40px minmax(0, 1fr) auto;
         gap: 9px;
       }
+      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 14px; }
+      .collection-page[data-panel="playlists"] .playlist-track-actions { gap: 14px; }
       .collection-page[data-panel="playlists"] .playlist-track-cover {
         width: 40px;
         height: 40px;
