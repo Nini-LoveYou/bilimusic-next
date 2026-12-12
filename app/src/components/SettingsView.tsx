@@ -1,7 +1,12 @@
-// v1.2 ｜ 2026-12-08 ｜ 设置页：外观（主题/字体/字号）、默认音质、下载、缓存数据、版本与诊断
+// v1.3 ｜ 2026-12-12 ｜ 设置页：外观（主题/字体/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
 
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  readClipboardWatchEnabled,
+  subscribeClipboardWatchChange,
+  writeClipboardWatchEnabled,
+} from "../clipboardPreferences";
 import {
   DOWNLOAD_FILE_NAME_RULE_OPTIONS,
   getDownloadSettings,
@@ -104,6 +109,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [fontScale, setFontScale] =
     useState<FontScaleId>(readStoredFontScale);
   const [qualityId, setQualityId] = useState(readPreferredQualityId);
+  const [clipboardWatch, setClipboardWatch] = useState(readClipboardWatchEnabled);
   const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
   const [cacheInfo, setCacheInfo] = useState<CoverCacheInfo | null>(null);
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
@@ -153,6 +159,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   useEffect(() => subscribeFontChoiceChange(setFontChoice), []);
   useEffect(() => subscribeFontScaleChange(setFontScale), []);
   useEffect(() => subscribeQualityChange(setQualityId), []);
+  useEffect(() => subscribeClipboardWatchChange(setClipboardWatch), []);
 
   const handleExport = async () => {
     setExporting(true);
@@ -237,6 +244,19 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     setQualityId(nextQualityId);
     const choice = qualityChoices.find((item) => item.id === nextQualityId);
     onNotify(`默认音质已设置为「${choice?.shortLabel ?? "自动"}」`);
+  };
+
+  const changeClipboardWatch = (enabled: boolean) => {
+    if (!writeClipboardWatchEnabled(enabled)) {
+      reportError(
+        "settings-clipboard-watch",
+        new Error("剪贴板识别开关写入本地存储失败"),
+      );
+      onNotify("设置保存失败，请稍后重试。");
+      return;
+    }
+    setClipboardWatch(enabled);
+    onNotify(enabled ? "已开启剪贴板分享识别" : "已关闭剪贴板分享识别");
   };
 
   const changeFileNameRule = async (rule: DownloadFileNameRule) => {
@@ -413,6 +433,20 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
                 {choice.label}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="settings-field">
+          <span>
+            <strong>剪贴板分享识别</strong>
+            <small>复制 B站链接或 BV 号后切回窗口，会弹出对应视频并可直接播放。</small>
+          </span>
+          <select
+            value={clipboardWatch ? "on" : "off"}
+            aria-label="剪贴板分享识别"
+            onChange={(event) => changeClipboardWatch(event.target.value === "on")}
+          >
+            <option value="on">开启</option>
+            <option value="off">关闭</option>
           </select>
         </label>
       </section>

@@ -1,10 +1,11 @@
-// v1.3 ｜ 2026-12-06 ｜ 主题状态集中管理、歌词浮层接入，移除 FLAC 占位页
+// v1.4 ｜ 2026-12-12 ｜ 接入剪贴板分享识别弹窗
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
+import { ClipboardVideoDialog } from "./components/ClipboardVideoDialog";
 import { DownloadsView } from "./components/DownloadsView";
 import { DownloadTasksPanel } from "./components/DownloadTasksPanel";
 import { FavoritesView } from "./components/FavoritesView";
@@ -27,6 +28,7 @@ import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
 import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
+import { useClipboardVideoPrompt } from "./useClipboardVideoPrompt";
 
 function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -63,6 +65,7 @@ function App() {
     currentTrack &&
       likedPlaylist?.tracks.some((track) => track.id === currentTrack.id),
   );
+  const clipboardVideo = useClipboardVideoPrompt();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -353,6 +356,17 @@ function App() {
       />
 
       <LyricsDrawer open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
+
+      <ClipboardVideoDialog
+        open={clipboardVideo.open}
+        loading={clipboardVideo.loading}
+        error={clipboardVideo.error}
+        video={clipboardVideo.video}
+        defaultPage={clipboardVideo.page}
+        onClose={clipboardVideo.close}
+        onRetry={clipboardVideo.retry}
+        onNotify={showToast}
+      />
 
       <div className={`toast${toast ? " is-visible" : ""}`} role="status" aria-live="polite">
         {toast}

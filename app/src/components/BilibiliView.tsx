@@ -2,6 +2,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  trackFromVideoPart,
+  type BiliVideoDetail as VideoDetail,
+  type BiliVideoPart as VideoPart,
+} from "../bilibiliTrack";
 import { startTrackDownload } from "../downloadActions";
 import { reportErrorOnce } from "../errorReporting";
 import {
@@ -40,25 +45,6 @@ interface SearchPage {
   items: SearchItem[];
   page: number;
   total: number;
-}
-
-interface VideoPart {
-  cid: number;
-  page: number;
-  title: string;
-  durationSeconds: number;
-}
-
-interface VideoDetail {
-  bvid: string;
-  aid: number;
-  title: string;
-  artist: string;
-  coverUrl: string;
-  sourceCoverUrl: string;
-  description: string;
-  playCount: number;
-  parts: VideoPart[];
 }
 
 interface Playback {
@@ -156,28 +142,6 @@ function formatCount(value: number) {
 
 function errorMessage(error: unknown, fallback: string) {
   return typeof error === "string" ? error : error instanceof Error ? error.message : fallback;
-}
-
-function trackFromVideoPart(
-  video: VideoDetail,
-  part: VideoPart,
-  streamUrl = "",
-  qualityLabel?: string,
-): PlayerTrack {
-  const isCollection = video.parts.length > 1;
-  return {
-    id: `bilibili:${video.bvid}:${part.cid}`,
-    title: isCollection ? part.title : video.title,
-    artist: video.artist,
-    album: isCollection ? `合集 · ${video.title}` : "B站音乐",
-    coverUrl: video.coverUrl || null,
-    sourceCoverUrl: video.sourceCoverUrl || null,
-    streamUrl,
-    durationSeconds: part.durationSeconds,
-    source: "bilibili",
-    qualityLabel,
-    bilibili: { bvid: video.bvid, cid: part.cid },
-  };
 }
 
 function trackFromSearchItem(item: SearchItem): PlayerTrack {

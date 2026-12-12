@@ -2,6 +2,7 @@
 
 mod audio_convert;
 mod bilibili;
+mod clipboard;
 mod diagnostics;
 mod downloads;
 mod local_media;
@@ -81,6 +82,8 @@ pub fn run() {
             downloads::cancel_download,
             downloads::find_downloaded_bilibili_track,
             bilibili::search::search_bilibili,
+            bilibili::share::resolve_bilibili_share_url,
+            clipboard::read_clipboard_text,
             bilibili::auth::get_bilibili_login_qr,
             bilibili::auth::poll_bilibili_login,
             bilibili::auth::get_bilibili_account,
