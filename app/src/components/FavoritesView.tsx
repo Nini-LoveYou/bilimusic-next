@@ -558,7 +558,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     })();
   };
 
-  const closeFolder = () => {
+  const closeFolder = useCallback(() => {
     folderSequence.current += 1;
     itemSequence.current += 1;
     detailSequence.current += 1;
@@ -576,7 +576,36 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       setSelectedMedia(null);
       setSelectedVideo(null);
     }, 200);
-  };
+  }, []);
+
+  // Esc 从收藏夹详情退回列表，和歌单详情保持一致；弹窗、输入框里按 Esc 仍由它们自己处理。
+  useEffect(() => {
+    if (selectedFolderId === null) return;
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (
+        addVideoOpen ||
+        deleteFolderOpen ||
+        removeTarget !== null ||
+        document.querySelector("[aria-modal='true'], .song-context-backdrop")
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          "textarea, select, input:not([type='checkbox']):not([type='radio']), [contenteditable='true']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      closeFolder();
+    };
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  }, [selectedFolderId, addVideoOpen, deleteFolderOpen, removeTarget, closeFolder]);
 
   const openMedia = async (media: FavoriteMedia) => {
     const sequence = ++detailSequence.current;

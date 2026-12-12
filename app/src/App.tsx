@@ -48,6 +48,7 @@ function App() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
+  const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -187,6 +188,10 @@ function App() {
     if (rail === "playlists") {
       setPlaylistRailRequest((current) => current + 1);
     }
+    // 已经在收藏夹里点时也让视图重挂载，从收藏夹详情退回列表。
+    if (rail === "favorites") {
+      setFavoritesRailRequest((current) => current + 1);
+    }
     if (rail === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
     }
@@ -261,6 +266,7 @@ function App() {
       case "favorites":
         return (
           <FavoritesView
+            key={favoritesRailRequest}
             account={account}
             onOpenAccount={() => setAccountPanelOpen(true)}
             onNotify={showToast}
