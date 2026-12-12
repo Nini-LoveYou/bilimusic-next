@@ -2293,7 +2293,7 @@
 
     .bili-result-card {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 100px;
+      grid-template-columns: minmax(0, 1fr) 108px;
       min-width: 0;
       overflow: hidden;
       border: 1px solid var(--line);
@@ -4909,7 +4909,7 @@
       opacity: .38;
       pointer-events: none;
     }
-    .icon-button .icon { width: 16px; height: 16px; }
+    .icon-button .icon { width: 18px; height: 18px; }
 
     .favorite-button.is-liked { color: var(--coral); }
     .favorite-button.is-liked .icon { fill: currentColor; }
@@ -4924,8 +4924,8 @@
     .track-action-button {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       padding: 0;
       border: 1px solid var(--line);
       border-radius: 50%;
@@ -4953,7 +4953,7 @@
       transform: none;
     }
 
-    .track-action-button .icon { width: 14px; height: 14px; }
+    .track-action-button .icon { width: 16px; height: 16px; }
     .track-action-button .bili-spinner { width: 12px; height: 12px; }
 
     .track-action-button.is-like.is-liked {
@@ -4978,10 +4978,10 @@
       opacity: .86;
     }
 
-    .track-action-button.is-play .icon { width: 11px; height: 11px; fill: currentColor; }
-    .track-actions-inline.is-compact { gap: 4px; }
-    .track-actions-inline.is-compact .track-action-button { width: 28px; height: 28px; }
-    .track-actions-inline.is-compact .track-action-button .icon { width: 13px; height: 13px; }
+    .track-action-button.is-play .icon { width: 13px; height: 13px; fill: currentColor; }
+    .track-actions-inline.is-compact { gap: 5px; }
+    .track-actions-inline.is-compact .track-action-button { width: 30px; height: 30px; }
+    .track-actions-inline.is-compact .track-action-button .icon { width: 16px; height: 16px; }
 
     .song-context-backdrop {
       position: fixed;
@@ -5134,7 +5134,7 @@
 
     .player-transport { justify-content: center; gap: 16px; }
     .player-transport .icon-button { width: 34px; height: 34px; }
-    .player-transport .icon-button .icon { width: 20px; height: 20px; }
+    .player-transport .icon-button .icon { width: 21px; height: 21px; }
     .player-transport .mode-button {
       color: var(--ink);
       background: var(--panel-soft);
@@ -5142,15 +5142,15 @@
     .player-transport .mode-button:hover { background: var(--line); }
 
     .player-transport .play-button {
-      width: 44px;
-      height: 44px;
+      width: 46px;
+      height: 46px;
       color: var(--inverse-ink);
       background: var(--inverse-bg);
       box-shadow: var(--shadow-sm);
     }
 
     .player-transport .play-button:hover { color: var(--inverse-ink); background: var(--inverse-bg); opacity: .9; }
-    .player-transport .play-button .icon { width: 20px; height: 20px; }
+    .player-transport .play-button .icon { width: 22px; height: 22px; }
     .play-button .icon-play, body.is-paused .play-button .icon-pause { display: none; }
     body.is-paused .play-button .icon-play { display: block; }
 
@@ -5209,7 +5209,7 @@
     .player-actions { justify-content: flex-end; gap: 5px; }
 
     .volume-wrap { display: flex; align-items: center; gap: 7px; margin-left: 2px; color: var(--muted); }
-    .volume-wrap .icon { width: 15px; height: 15px; }
+    .volume-wrap .icon { width: 16px; height: 16px; }
 
     .volume {
       width: 76px;
