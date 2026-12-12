@@ -3578,16 +3578,21 @@
       gap: 4px;
     }
     /* 底色仍在播放区上，按钮按原设计留在框外。
-       时间右侧留 4px 呼吸，框右缘到「加入歌单」6px、再到「播放」10px，
-       时间文字到「加入歌单」的视觉距离约 11px，和按钮间距基本一致。 */
+       列表整体左移 10px 再补回行内左边距，框和封面之间重新留出 10px，
+       封面仍然落在内容左缘，与大封面同一条竖线。 */
+    .collection-page[data-panel="playlists"] .playlist-track-list {
+      margin-left: -10px;
+      padding-right: 10px;
+      gap: 4px;
+    }
     .collection-page[data-panel="playlists"] .playlist-track-row {
-      gap: 6px;
+      gap: 10px;
     }
     .collection-page[data-panel="playlists"] .playlist-track-main {
       grid-template-columns: 46px minmax(0, 1fr) auto;
       gap: 12px;
       min-height: 60px;
-      padding: 6px 4px 6px 0;
+      padding: 6px 0 6px 10px;
     }
     .collection-page[data-panel="playlists"] .playlist-track-actions {
       gap: 10px;
@@ -6377,7 +6382,7 @@
         grid-template-columns: 40px minmax(0, 1fr) auto;
         gap: 9px;
       }
-      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 6px; }
+      .collection-page[data-panel="playlists"] .playlist-track-row { gap: 8px; }
       .collection-page[data-panel="playlists"] .playlist-track-actions { gap: 8px; }
       .collection-page[data-panel="playlists"] .playlist-track-cover {
         width: 40px;
