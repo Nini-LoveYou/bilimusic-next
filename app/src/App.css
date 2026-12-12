@@ -3059,7 +3059,7 @@
       background: var(--panel-soft);
     }
     .fav-item-remove:disabled { cursor: not-allowed; opacity: .35; }
-    .fav-item-remove .icon { width: 14px; height: 14px; }
+    .fav-item-remove .icon { width: 17px; height: 17px; }
 
     .fav-load-more {
       display: block;
@@ -3327,9 +3327,9 @@
     .collection-primary:disabled,
     .collection-secondary:disabled,
     .collection-danger:disabled { cursor: wait; opacity: .48; transform: none; }
-    .collection-primary .icon { width: 13px; height: 13px; fill: currentColor; }
+    .collection-primary .icon { width: 15px; height: 15px; fill: currentColor; }
     .collection-secondary .icon,
-    .collection-danger .icon { width: 13px; height: 13px; }
+    .collection-danger .icon { width: 15px; height: 15px; }
     .collection-add-mark {
       font-size: 1rem;
       font-weight: 500;
@@ -3515,13 +3515,13 @@
     .playlist-track-play {
       display: grid;
       place-items: center;
-      width: 28px;
-      height: 28px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       color: var(--inverse-ink);
       background: var(--inverse-bg);
     }
-    .playlist-track-play .icon { width: 11px; height: 11px; fill: currentColor; }
+    .playlist-track-play .icon { width: 16px; height: 16px; fill: currentColor; }
     .playlist-track-actions {
       display: flex;
       align-items: center;
@@ -3546,7 +3546,7 @@
       color: #b44843;
       background: var(--panel-soft);
     }
-    .playlist-track-remove .icon { width: 14px; height: 14px; }
+    .playlist-track-remove .icon { width: 17px; height: 17px; }
 
     .playlist-track-list.is-managing { gap: 6px; }
     .playlist-track-manage-row {
@@ -3646,7 +3646,7 @@
       white-space: nowrap;
     }
     .history-track-main {
-      grid-template-columns: 34px 44px minmax(0, 1fr) auto auto 30px;
+      grid-template-columns: 34px 44px minmax(0, 1fr) auto auto 32px;
       padding-right: 13px;
     }
     .history-track-main.is-current {
@@ -5280,7 +5280,7 @@
     }
     .queue-drawer-tool:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
     .queue-drawer-tool:disabled { opacity: .45; cursor: default; }
-    .queue-drawer-tool .icon { width: 14px; height: 14px; }
+    .queue-drawer-tool .icon { width: 17px; height: 17px; }
     .queue-drawer-head h2 {
       margin: 0;
       font-size: 1.5625rem;
@@ -6213,7 +6213,7 @@
       .collection-play-actions { width: 100%; justify-content: flex-end; }
       .collection-play-all { align-self: flex-end; }
       .playlist-track-main { grid-template-columns: 26px 40px minmax(0, 1fr) auto; gap: 8px; }
-      .history-track-main { grid-template-columns: 26px 40px minmax(0, 1fr) auto auto 27px; }
+      .history-track-main { grid-template-columns: 26px 40px minmax(0, 1fr) auto auto 32px; }
       .download-track-main { grid-template-columns: 26px 40px minmax(0, 1fr) auto; }
       .download-track-size { display: none; }
       .download-directory-bar {
