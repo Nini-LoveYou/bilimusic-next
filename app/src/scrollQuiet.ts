@@ -1,21 +1,25 @@
-// v1.1 ｜ 2026-12-13 ｜ 滚动条：滚动时浮出，停手 0.5s 淡出
+// v1.3 ｜ 2026-12-13 ｜ 滚动条：滚动时浮出，停手 0.5s 淡出
 //
 // Chromium 的 ::-webkit-scrollbar-thumb 不支持 transition，原生滑块做不到淡出，
-// 所以原生滑块整体透明，这里用一根 fixed 定位的 4px 小条跟随当前滚动的容器。
+// 所以原生滑块整体透明，这里用一根 4px 的小条跟随当前滚动的容器。
+// 主内容区的滚动条挂在 .main-panel 里做绝对定位，让面板的圆角把它裁掉，
+// 上下不会顶出圆角；抽屉和弹窗自身就是滚动容器，退回视口定位。
 
 const fadeMs = 500;
+
 let thumb: HTMLSpanElement | null = null;
 let activeHost: HTMLElement | null = null;
 let hideTimer = 0;
 let frame = 0;
 
-function thumbNode() {
+function thumbNode(parent: HTMLElement, fixed: boolean) {
   if (!thumb) {
     thumb = document.createElement("span");
     thumb.className = "scroll-quiet-thumb";
     thumb.setAttribute("aria-hidden", "true");
-    document.body.appendChild(thumb);
   }
+  thumb.classList.toggle("is-viewport", fixed);
+  if (thumb.parentElement !== parent) parent.appendChild(thumb);
   return thumb;
 }
 
@@ -33,20 +37,25 @@ function paint() {
     dim();
     return;
   }
-  const node = thumbNode();
+
+  const panel = host.closest<HTMLElement>(".main-panel");
+  const node = panel ? thumbNode(panel, false) : thumbNode(document.body, true);
   const rect = host.getBoundingClientRect();
+  const base = panel ? panel.getBoundingClientRect() : { left: 0, top: 0 };
+
   const viewport = host.clientHeight;
   const travel = host.scrollHeight;
-  // 轨道上下各留 8px，滑块再按内容比例在这段里面走，避免顶到面板圆角或边缘
+  // 轨道上下各留 8px，滑块再按内容比例在这段里走
   const inset = 8;
   const track = Math.max(26, rect.height - inset * 2);
   const height = Math.min(track, Math.max(26, (viewport / travel) * track));
   const offset =
     (host.scrollTop / Math.max(1, travel - viewport)) *
     Math.max(0, track - height);
+
   node.style.height = `${height}px`;
-  node.style.transform = `translate3d(${Math.round(rect.right - 8)}px, ${Math.round(
-    rect.top + inset + offset,
+  node.style.transform = `translate3d(${Math.round(rect.right - base.left - 8)}px, ${Math.round(
+    rect.top - base.top + inset + offset,
   )}px, 0)`;
   node.style.opacity = "1";
 }

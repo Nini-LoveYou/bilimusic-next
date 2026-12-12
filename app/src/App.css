@@ -6997,7 +6997,7 @@
     }
     [class] { scrollbar-color: transparent transparent; }
     .scroll-quiet-thumb {
-      position: fixed;
+      position: absolute;
       top: 0;
       left: 0;
       width: 4px;
@@ -7009,3 +7009,5 @@
       z-index: 60;
       will-change: transform, opacity;
     }
+    /* 抽屉和弹窗自身是滚动容器，没法当定位外框，退回视口定位 */
+    .scroll-quiet-thumb.is-viewport { position: fixed; }
