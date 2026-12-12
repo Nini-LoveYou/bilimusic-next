@@ -41,12 +41,14 @@ export function Player({
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
   const volume = usePlayerStore((state) => state.volume);
+  const muted = usePlayerStore((state) => state.muted);
   const playMode = usePlayerStore((state) => state.playMode);
   const toggle = usePlayerStore((state) => state.toggle);
   const next = usePlayerStore((state) => state.next);
   const previous = usePlayerStore((state) => state.previous);
   const seek = usePlayerStore((state) => state.seek);
   const setVolume = usePlayerStore((state) => state.setVolume);
+  const toggleMute = usePlayerStore((state) => state.toggleMute);
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
 
   const hasTrack = Boolean(currentTrack);
@@ -62,6 +64,10 @@ export function Player({
         .filter(Boolean)
         .join(" / ")
     : "还没有选择音乐";
+
+  const isMuted = muted || volume <= 0;
+  const volumeIcon = isMuted ? "volume-mute" : volume <= 0.5 ? "volume-low" : "volume";
+  const volumeLabel = isMuted ? "取消静音" : "静音";
 
   const handlePlayToggle = () => {
     if (!hasTrack) {
@@ -230,8 +236,17 @@ export function Player({
         >
           <Icon name="lyrics" />
         </button>
-        <label className="volume-wrap">
-          <Icon name="volume" />
+        <div className="volume-wrap">
+          <button
+            className={`volume-button${isMuted ? " is-muted" : ""}`}
+            type="button"
+            aria-label={volumeLabel}
+            aria-pressed={isMuted}
+            title={volumeLabel}
+            onClick={toggleMute}
+          >
+            <Icon name={volumeIcon} />
+          </button>
           <input
             className="volume"
             type="range"
@@ -241,7 +256,7 @@ export function Player({
             aria-label="音量"
             onChange={(event) => setVolume(Number(event.target.value) / 100)}
           />
-        </label>
+        </div>
       </div>
     </footer>
   );

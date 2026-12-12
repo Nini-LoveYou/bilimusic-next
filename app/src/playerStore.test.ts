@@ -37,6 +37,7 @@ function resetStore() {
     currentTime: 0,
     duration: 0,
     volume: 0.72,
+    muted: false,
     playMode: "repeat",
     error: null,
   });
@@ -145,6 +146,38 @@ describe("playerStore 播放控制", () => {
 
     usePlayerStore.getState().setVolume(-0.2);
     expect(usePlayerStore.getState().volume).toBe(0);
+  });
+
+  it("点音量图标静音，再点恢复原音量", () => {
+    usePlayerStore.getState().setVolume(0.4);
+
+    usePlayerStore.getState().toggleMute();
+    expect(usePlayerStore.getState().muted).toBe(true);
+    expect(usePlayerStore.getState().volume).toBe(0.4);
+
+    usePlayerStore.getState().toggleMute();
+    expect(usePlayerStore.getState().muted).toBe(false);
+    expect(usePlayerStore.getState().volume).toBe(0.4);
+  });
+
+  it("音量拖到 0 后点图标恢复上一次的听声音量", () => {
+    usePlayerStore.getState().setVolume(0.6);
+    usePlayerStore.getState().setVolume(0);
+
+    expect(usePlayerStore.getState().muted).toBe(false);
+    usePlayerStore.getState().toggleMute();
+    expect(usePlayerStore.getState().volume).toBe(0.6);
+    expect(usePlayerStore.getState().muted).toBe(false);
+  });
+
+  it("静音状态下拖动滑块会解除静音", () => {
+    usePlayerStore.getState().setVolume(0.5);
+    usePlayerStore.getState().toggleMute();
+    expect(usePlayerStore.getState().muted).toBe(true);
+
+    usePlayerStore.getState().setVolume(0.8);
+    expect(usePlayerStore.getState().muted).toBe(false);
+    expect(usePlayerStore.getState().volume).toBe(0.8);
   });
 
   it("播放模式按顺序循环切换四种状态", () => {
@@ -309,6 +342,7 @@ describe("playerStore 会话恢复", () => {
         ],
         currentIndex: 1,
         volume: 1.5,
+        muted: false,
         playMode: "shuffle",
         savedAt: 1,
       }),
@@ -334,6 +368,33 @@ describe("playerStore 会话恢复", () => {
     expect(state.currentTime).toBe(30);
     expect(state.duration).toBe(100);
     expect(state.volume).toBe(1);
+    expect(state.muted).toBe(false);
     expect(state.playMode).toBe("shuffle");
+  });
+
+  it("恢复上次的静音状态", async () => {
+    localStorage.setItem(
+      "bilimusic-player-session",
+      JSON.stringify({
+        version: 1,
+        queue: [{ ...makeTrack("a"), streamUrl: "" }],
+        currentIndex: 0,
+        volume: 0.5,
+        muted: true,
+        playMode: "repeat",
+        savedAt: 1,
+      }),
+    );
+
+    vi.resetModules();
+    const restored = await import("./playerStore");
+    const state = restored.usePlayerStore.getState();
+
+    expect(state.muted).toBe(true);
+    expect(state.volume).toBe(0.5);
+
+    state.toggleMute();
+    expect(restored.usePlayerStore.getState().muted).toBe(false);
+    expect(restored.usePlayerStore.getState().volume).toBe(0.5);
   });
 });

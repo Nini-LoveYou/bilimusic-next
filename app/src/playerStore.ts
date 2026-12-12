@@ -49,6 +49,7 @@ interface PlayerStore {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   playMode: PlayMode;
   error: string | null;
   playQueue: (tracks: PlayerTrack[], startIndex?: number) => Promise<void>;
@@ -63,6 +64,7 @@ interface PlayerStore {
   previous: () => Promise<void>;
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
+  toggleMute: () => void;
   cyclePlayMode: () => PlayMode;
   moveTrack: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
@@ -101,6 +103,7 @@ interface PersistedPlayerSession {
   queue: PlayerTrack[];
   currentIndex: number;
   volume: number;
+  muted: boolean;
   playMode: PlayMode;
   savedAt: number;
 }
@@ -119,6 +122,7 @@ interface RestoredPlayerSession {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   playMode: PlayMode;
 }
 
@@ -268,12 +272,16 @@ function loadPlayerSession(): RestoredPlayerSession | null {
       typeof stored.volume === "number" && Number.isFinite(stored.volume)
         ? clamp(stored.volume, 0, 1)
         : 0.72,
+    muted: stored.muted === true,
     playMode: normalizePlayMode(stored.playMode),
   };
 }
 
 const restoredSession = loadPlayerSession();
 audio.volume = restoredSession?.volume ?? 0.72;
+audio.muted = restoredSession?.muted ?? false;
+let lastAudibleVolume =
+  restoredSession && restoredSession.volume > 0 ? restoredSession.volume : 0.72;
 
 interface BilibiliPlaybackResponse {
   streamUrl: string;
@@ -448,12 +456,13 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       window.clearTimeout(sessionSaveTimer);
       sessionSaveTimer = null;
     }
-    const { queue, currentIndex, volume, playMode } = get();
+    const { queue, currentIndex, volume, muted, playMode } = get();
     writeStoredJson(PLAYER_SESSION_KEY, {
       version: PLAYER_SESSION_VERSION,
       queue: queue.map((track) => ({ ...track, streamUrl: "" })),
       currentIndex,
       volume,
+      muted,
       playMode,
       savedAt: Date.now(),
     } satisfies PersistedPlayerSession);
@@ -540,6 +549,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     currentTime: restoredSession?.currentTime ?? 0,
     duration: restoredSession?.duration ?? 0,
     volume: restoredSession?.volume ?? audio.volume,
+    muted: restoredSession?.muted ?? false,
     playMode: restoredSession?.playMode ?? "repeat",
     error: null,
 
@@ -887,8 +897,25 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
     setVolume: (volume) => {
       const nextVolume = clamp(volume, 0, 1);
+      if (nextVolume > 0) lastAudibleVolume = nextVolume;
       audio.volume = nextVolume;
-      set({ volume: nextVolume });
+      audio.muted = false;
+      set({ volume: nextVolume, muted: false });
+      scheduleSessionSave();
+    },
+
+    toggleMute: () => {
+      const { muted, volume } = get();
+      // 静音中、或音量被拖到 0 时，点图标恢复上一次的听声音量。
+      if (muted || volume <= 0) {
+        const restoredVolume = lastAudibleVolume > 0 ? lastAudibleVolume : 0.72;
+        audio.volume = restoredVolume;
+        audio.muted = false;
+        set({ volume: restoredVolume, muted: false });
+      } else {
+        audio.muted = true;
+        set({ muted: true });
+      }
       scheduleSessionSave();
     },
 

@@ -152,6 +152,14 @@ export function IconSprite() {
           <path d="M15.6 9.1a4.2 4.2 0 0 1 0 5.8" />
           <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8" />
         </symbol>
+        <symbol id="i-volume-low" viewBox="0 0 24 24">
+          <path d="M4.2 9.4h3.3l4.5-3.7v12.6l-4.5-3.7H4.2Z" />
+          <path d="M15.6 9.1a4.2 4.2 0 0 1 0 5.8" />
+        </symbol>
+        <symbol id="i-volume-mute" viewBox="0 0 24 24">
+          <path d="M4.2 9.4h3.3l4.5-3.7v12.6l-4.5-3.7H4.2Z" />
+          <path d="M15.4 9.6l4.8 4.8M20.2 9.6l-4.8 4.8" />
+        </symbol>
         <symbol id="i-queue" viewBox="0 0 24 24">
           <path d="M9 6.5h11M9 12h11M9 17.5h11" />
           <circle cx="5" cy="6.5" r="1.1" fill="currentColor" stroke="none" />

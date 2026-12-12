@@ -37,6 +37,7 @@ export class FakeAudio extends EventTarget {
   preload = "";
   paused = true;
   volume = 1;
+  muted = false;
   currentTime = 0;
   duration = Number.NaN;
 

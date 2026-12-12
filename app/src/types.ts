@@ -81,6 +81,8 @@ export type IconName =
   | "repeat"
   | "repeat-one"
   | "volume"
+  | "volume-low"
+  | "volume-mute"
   | "queue"
   | "lyrics"
   | "more"

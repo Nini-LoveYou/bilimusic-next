@@ -5212,8 +5212,25 @@
 
     .player-actions { justify-content: flex-end; gap: 5px; }
 
-    .volume-wrap { display: flex; align-items: center; gap: 7px; margin-left: 2px; color: var(--muted); }
+    .volume-wrap { display: flex; align-items: center; gap: 4px; margin-left: 2px; color: var(--muted); }
     .volume-wrap .icon { width: 16px; height: 16px; }
+
+    .volume-button {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease;
+    }
+
+    .volume-button:hover { color: var(--ink); background: var(--panel-soft); }
+    .volume-button.is-muted { color: var(--ink); }
 
     .volume {
       width: 76px;
