@@ -3346,18 +3346,45 @@
     }
 
     /* ── 播放历史 / 下载中心 / 偏好与设置：抬头只留大标题 ──
-       这三页不再有「播放记录 / 离线音乐 / 应用设置」这行小字，
-       标题盒顶部直接和左侧封面顶对齐，不再垂直居中后悬空一截。 */
+       这三页不再有「播放记录 / 离线音乐 / 应用设置」这行小字；
+       标题区与封面拉成同高：标题盒贴封面顶，统计小字被推到封面底，
+       描述留在中间，不再整块垂直居中后上下都悬空。 */
     .collection-page[data-panel="history"] .collection-detail-head,
     .collection-page[data-panel="downloads"] .collection-detail-head,
     .collection-page[data-panel="settings"] .collection-detail-head {
-      align-items: flex-start;
+      align-items: stretch;
+    }
+    .collection-page[data-panel="history"] .collection-detail-copy,
+    .collection-page[data-panel="downloads"] .collection-detail-copy,
+    .collection-page[data-panel="settings"] .collection-detail-copy {
+      display: flex;
+      flex-direction: column;
+    }
+    /* 封面是正方形，不参与拉伸，否则窄屏会被撑成竖条 */
+    .collection-page[data-panel="history"] .collection-detail-cover,
+    .collection-page[data-panel="downloads"] .collection-detail-cover,
+    .collection-page[data-panel="settings"] .settings-emblem {
+      align-self: flex-start;
     }
     /* 标题原来的 5px 上边距是给那行小字留的，去掉小字后归零才贴得住封面顶 */
     .collection-page[data-panel="history"] .collection-detail-copy h1,
     .collection-page[data-panel="downloads"] .collection-detail-copy h1,
     .collection-page[data-panel="settings"] .collection-detail-copy h1 {
       margin-top: 0;
+    }
+    /* 统计小字吃掉标题区剩余高度，底边跟封面底齐平；padding-top 保住至少 6px 的呼吸 */
+    .collection-page[data-panel="history"] .collection-detail-copy small,
+    .collection-page[data-panel="downloads"] .collection-detail-copy small,
+    .collection-page[data-panel="settings"] .collection-detail-copy small {
+      margin-top: auto;
+      padding-top: 6px;
+    }
+    /* 右侧按钮组也压到封面底，和统计小字落在同一条线上；换行时行内按钮同样底对齐 */
+    .collection-page[data-panel="history"] .collection-detail-actions,
+    .collection-page[data-panel="downloads"] .collection-detail-actions,
+    .collection-page[data-panel="settings"] .collection-detail-actions {
+      align-self: flex-end;
+      align-items: flex-end;
     }
 
     .collection-back {
