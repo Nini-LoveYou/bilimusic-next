@@ -45,8 +45,8 @@ function paint() {
 
   const viewport = host.clientHeight;
   const travel = host.scrollHeight;
-  // 轨道上下各留 8px，滑块再按内容比例在这段里走
-  const inset = 8;
+  // 轨道内缩到圆角以下（面板圆角 26px），滑块滚到两端时不会碰到圆弧
+  const inset = 28;
   const track = Math.max(26, rect.height - inset * 2);
   const height = Math.min(track, Math.max(26, (viewport / travel) * track));
   const offset =
