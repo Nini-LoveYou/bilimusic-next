@@ -6987,3 +6987,17 @@
       from { opacity: 1; transform: translateY(0); }
       to { opacity: 0; transform: translateY(-7px); }
     }
+
+    /* ── 滚动条：默认隐形，滚动时才短暂出现 ──
+       main.tsx 里的 installScrollQuiet 负责给正在滚动的容器加 is-scrolling，停手 0.9s 后移除。
+       [class] 只是为了压过上面各容器自带的高亮色，宽度、圆角和 2px 内缩都沿用原规则。 */
+    [class]::-webkit-scrollbar-thumb {
+      background-color: transparent;
+      background-clip: content-box;
+    }
+    .is-scrolling::-webkit-scrollbar-thumb {
+      background-color: var(--line-strong);
+      background-clip: content-box;
+    }
+    [class] { scrollbar-color: transparent transparent; }
+    .is-scrolling { scrollbar-color: var(--line-strong) transparent; }
