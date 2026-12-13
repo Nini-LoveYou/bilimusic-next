@@ -207,13 +207,13 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
                             {entry.track.artist || "未知艺人"}
                             {entry.track.album ? ` · ${entry.track.album}` : ""}
                             {entry.playCount > 1 ? ` · 播放 ${entry.playCount} 次` : ""}
-                            <span className="history-track-clock">
-                              {` · ${formatHistoryClock(entry.playedAt)}`}
+                            <span className="history-track-duration">
+                              {` · ${formatDuration(entry.track.durationSeconds)}`}
                             </span>
                           </span>
                         </span>
-                        <span className="playlist-track-duration">
-                          {formatDuration(entry.track.durationSeconds)}
+                        <span className="history-track-clock">
+                          {formatHistoryClock(entry.playedAt)}
                         </span>
                       </button>
                       <button

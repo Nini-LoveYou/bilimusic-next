@@ -3885,12 +3885,18 @@
       border-color: var(--line);
       background: var(--panel-soft);
     }
-    /* 播放时间并进副标题：整页已经按「今天 / 昨天」分组，
-       行尾只需要跟其他列表一样留一列时长。 */
+    /* 行尾放「播放时间」：这一列在历史页是唯一会随行变化的维度，
+       顺着往下读就是播放顺序。时长是和艺人、专辑一样的歌曲静态属性，
+       并进副标题；字号与 `.playlist-track-duration` 一致，列宽不跳。 */
     .history-track-clock {
-      color: var(--muted-2);
+      color: var(--muted);
+      font-size: 0.625rem;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
+    }
+    .history-track-duration {
+      color: var(--muted-2);
+      font-variant-numeric: tabular-nums;
     }
     .history-equalizer {
       height: 11px;
