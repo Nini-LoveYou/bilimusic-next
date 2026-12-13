@@ -191,6 +191,7 @@ export function HomeView({
             <h2
               id="continue-title"
               ref={titleViewportRef}
+              className={titleOverflowing ? "is-marquee" : undefined}
               style={{ "--continue-title-shift": `${-titleScrollDistance}px` } as CSSProperties}
             >
               <span

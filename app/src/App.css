@@ -1102,6 +1102,13 @@
       white-space: nowrap;
     }
 
+    /* 标题溢出时才挂：跑马灯两端硬切看着像渲染坏了。
+       短标题不溢出、不挂这个类，边缘保持干净。 */
+    .continue-copy h2.is-marquee {
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    }
+
     .continue-title-track {
       display: flex;
       width: max-content;
