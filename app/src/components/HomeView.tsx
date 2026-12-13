@@ -274,12 +274,16 @@ export function HomeView({
             {queue.length > 0 ? (
               queuePreview.map((track, offset) => {
                 const index = queuePreviewStart + offset;
+                const isCurrent = index === currentIndex;
                 return (
-                  <li className="queue-item" key={track.id}>
+                  <li className={isCurrent ? "queue-item is-current" : "queue-item"} key={track.id}>
                     <button
-                      className={`queue-item-main${index === currentIndex ? " is-current" : ""}`}
+                      className="queue-item-main"
                       type="button"
-                      aria-label={`播放 ${track.title}`}
+                      aria-current={isCurrent ? "true" : undefined}
+                      aria-label={`${
+                        isCurrent ? (isPlaying ? "正在播放" : "继续播放") : "播放"
+                      } ${track.title}`}
                       onClick={() => void playTrackAt(index)}
                       onContextMenu={(event) =>
                         openSongMenu(event, {
@@ -296,6 +300,16 @@ export function HomeView({
                         })
                       }
                     >
+                      <span className="queue-item-flag" aria-hidden="true">
+                        {isCurrent ? (
+                          <span className="equalizer queue-item-equalizer">
+                            <i />
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        ) : null}
+                      </span>
                       <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
                         <CoverImage
                           src={track.sourceCoverUrl || track.coverUrl}

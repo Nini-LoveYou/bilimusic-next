@@ -1407,12 +1407,12 @@
     }
 
     .queue-item:hover { background: var(--panel-soft); }
-    .queue-item.is-current { color: var(--ink); background: var(--panel-soft); }
+    .queue-item.is-current { color: var(--ink); }
     .queue-item-main {
       display: grid;
-      grid-template-columns: 32px minmax(0, 1fr) auto;
+      grid-template-columns: 12px 32px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       width: 100%;
       min-width: 0;
       min-height: 42px;
@@ -1427,6 +1427,21 @@
     }
     .queue-item.is-current .queue-item-main { color: var(--ink); }
     .queue-item.is-current .queue-meta strong { color: var(--accent); }
+    .queue-item-flag {
+      display: grid;
+      place-items: center;
+      align-self: stretch;
+      min-height: 0;
+    }
+    .queue-item-equalizer {
+      --equalizer-color: var(--accent);
+      gap: 1px;
+      height: 10px;
+    }
+    .queue-item-equalizer i:nth-child(1) { height: 4px; }
+    .queue-item-equalizer i:nth-child(2) { height: 8px; }
+    .queue-item-equalizer i:nth-child(3) { height: 6px; }
+    .queue-item-equalizer i:nth-child(4) { height: 3px; }
     .queue-empty {
       padding: 22px 12px;
       color: var(--muted);
