@@ -135,14 +135,24 @@ export function accentSwatchColor(hue: number, theme: "light" | "dark"): string 
   return `hsl(${safeHue} ${saturation}% ${lightness}%)`;
 }
 
-/** 滑块轨道的色相渐变，每一段都用实际会应用的明度。 */
+/**
+ * 滑块轨道只表示色相，明度恒定。
+ * 亮色轨道若按可读明度求解，暖色相会被压到 26.5%，整条带子左深右浅；
+ * 恒定明度后与暗色轨道同一套观感，实际取值仍由 accentLightForHue 决定。
+ */
+const TRACK_LIGHT_SATURATION = 86;
+const TRACK_LIGHT_LIGHTNESS = 62;
+const TRACK_DARK_SATURATION = 100;
+const TRACK_DARK_LIGHTNESS = ACCENT_DARK_LIGHTNESS;
+
+/** 滑块轨道的色相渐变，每一段明度相同。 */
 export function accentHueGradient(theme: "light" | "dark" = "light"): string {
+  const saturation =
+    theme === "dark" ? TRACK_DARK_SATURATION : TRACK_LIGHT_SATURATION;
+  const lightness =
+    theme === "dark" ? TRACK_DARK_LIGHTNESS : TRACK_LIGHT_LIGHTNESS;
   const stops: string[] = [];
   for (let hue = 0; hue <= 360; hue += 30) {
-    const safeHue = hue === 360 ? ACCENT_MAX_HUE : hue;
-    const lightness =
-      theme === "dark" ? ACCENT_DARK_LIGHTNESS : accentLightForHue(safeHue);
-    const saturation = theme === "dark" ? 100 : ACCENT_LIGHT_SATURATION;
     stops.push(`hsl(${hue} ${saturation}% ${lightness}%)`);
   }
   return `linear-gradient(to right, ${stops.join(", ")})`;

@@ -169,4 +169,24 @@ describe("预设", () => {
     expect(gradient).toContain("hsl(0 ");
     expect(gradient).toContain("hsl(360 ");
   });
+
+  it("滑块轨道明度恒定，不随色相深浅波动", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const stops = accentHueGradient(theme).match(/hsl\([^)]+\)/g) ?? [];
+      expect(stops).toHaveLength(13);
+      const lightnesses = new Set(stops.map((stop) => stop.split(/\s+/).pop()));
+      expect(lightnesses.size).toBe(1);
+    }
+    expect(accentHueGradient("light")).toContain("62%)");
+    expect(accentHueGradient("dark")).toContain("78.4%)");
+  });
+
+  it("轨道明度与真实取值解耦，暖色相仍压深", () => {
+    // 轨道只表示色相；实际应用值仍要满足对比度，不能跟着轨道一起变浅。
+    expect(accentHueGradient("light")).toContain("62%");
+    expect(accentLightForHue(60)).toBeLessThan(62);
+    expect(accentSwatchColor(60, "light")).toContain(
+      `${accentLightForHue(60)}%`,
+    );
+  });
 });
