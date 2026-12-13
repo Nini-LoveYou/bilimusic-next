@@ -671,6 +671,7 @@ export function BilibiliView({
         <label className="bili-search-field">
           <Icon name="search" />
           <input
+            id="bili-search"
             type="text"
             inputMode="search"
             enterKeyHint="search"

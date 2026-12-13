@@ -11,6 +11,8 @@ interface TopbarProps {
   theme: Theme;
   onSourceChange: (source: SourceKey) => void;
   onSearch: (query: string) => void;
+  // B站页自己带搜索框，顶栏这个收成一个图标，避免一屏两个搜索。
+  searchCollapsed?: boolean;
   onThemeToggle: () => void;
   account: BiliAccount | null;
   onAccountClick: () => void;
@@ -66,6 +68,7 @@ export function Topbar({
   theme,
   onSourceChange,
   onSearch,
+  searchCollapsed = false,
   onThemeToggle,
   account,
   onAccountClick,
@@ -73,6 +76,15 @@ export function Topbar({
   const submitSearch = (value: string) => {
     const query = value.trim();
     if (query) onSearch(query);
+  };
+
+  // 收起后那个图标回到页面里的搜索框：滚到它跟前并聚焦，
+  // 这样它就不是「第二个搜索入口」，而是「回到搜索框」。
+  const focusPageSearch = () => {
+    const input = document.querySelector<HTMLInputElement>("#bili-search");
+    if (!input) return;
+    input.scrollIntoView({ block: "center", behavior: "smooth" });
+    input.focus({ preventScroll: true });
   };
 
   // 自己接管标题栏拖动：Tauri 内置的 data-tauri-drag-region 走 tao 的单向拖拽门闩，
@@ -113,24 +125,36 @@ export function Topbar({
       </nav>
 
       <div className="top-tools">
-        <label className="search-box" aria-label="全站搜索">
-          <Icon name="search" />
-          <input
-            id="global-search"
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="搜索歌曲、UP 主或专辑"
-            onKeyDown={(event) => {
-              if (event.key === "Enter") submitSearch(event.currentTarget.value);
-            }}
-          />
-          <span className="search-key">/</span>
-        </label>
+        {searchCollapsed ? (
+          <button
+            className="search-collapsed"
+            type="button"
+            aria-label="回到搜索框"
+            title="回到搜索框"
+            onClick={focusPageSearch}
+          >
+            <Icon name="search" />
+          </button>
+        ) : (
+          <label className="search-box" aria-label="全站搜索">
+            <Icon name="search" />
+            <input
+              id="global-search"
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="搜索歌曲、UP 主或专辑"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") submitSearch(event.currentTarget.value);
+              }}
+            />
+            <span className="search-key">/</span>
+          </label>
+        )}
         <button
           className="theme-switch"
           id="theme-switch"

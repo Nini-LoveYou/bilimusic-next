@@ -36,6 +36,9 @@ function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [activeSource, setActiveSource] = useState<SourceKey>("home");
   const [activeRail, setActiveRail] = useState<RailKey>("now-playing");
+  // 当前真正显示的是 B站页：来源是 B站，且侧栏没选具体页面。
+  // 这一页自带搜索框，顶栏那个要收起来，别一屏两个。
+  const bilibiliPageActive = activeSource === "bilibili" && activeRail === "now-playing";
   const [bilibiliSearch, setBilibiliSearch] = useState<GlobalSearchRequest>({
     query: "",
     requestId: 0,
@@ -104,20 +107,22 @@ function App() {
 
   useEffect(() => {
     const handleKeydown = (event: KeyboardEvent) => {
-      const searchInput = document.querySelector<HTMLInputElement>("#global-search");
-      if (
-        event.key === "/" &&
-        searchInput &&
-        document.activeElement !== searchInput &&
-        !["INPUT", "TEXTAREA"].includes((document.activeElement as HTMLElement | null)?.tagName ?? "")
-      ) {
-        event.preventDefault();
-        searchInput.focus();
+      if (event.key !== "/") return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && (active.isContentEditable || ["INPUT", "TEXTAREA"].includes(active.tagName))) {
+        return;
       }
+      // B站页收起了顶栏搜索，这里要跟着当前页面找对那个输入框。
+      const searchInput = document.querySelector<HTMLInputElement>(
+        bilibiliPageActive ? "#bili-search" : "#global-search",
+      );
+      if (!searchInput) return;
+      event.preventDefault();
+      searchInput.focus();
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, []);
+  }, [bilibiliPageActive]);
 
   useEffect(() => {
     const isTextEntry = (target: EventTarget | null) => {
@@ -317,6 +322,7 @@ function App() {
           theme={theme}
           onSourceChange={changeSource}
           onSearch={searchBilibili}
+          searchCollapsed={bilibiliPageActive}
           onThemeToggle={toggleTheme}
           account={account}
           onAccountClick={() => setAccountPanelOpen(true)}

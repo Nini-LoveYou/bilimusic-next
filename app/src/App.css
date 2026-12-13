@@ -270,6 +270,29 @@
 
     .top-tools { gap: 11px; flex: 0 0 auto; }
 
+    /* B站页收起顶栏搜索后的替代品：一个圆图标。它不是第二个搜索入口，
+       点了滚回页面里的搜索框并聚焦。 */
+    .search-collapsed {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease, border-color .18s ease;
+    }
+    .search-collapsed:hover {
+      color: var(--ink);
+      border-color: var(--line-strong);
+      background: var(--panel-soft);
+    }
+    .search-collapsed:active { transform: scale(.97); }
+    .search-collapsed .icon { width: 17px; height: 17px; }
+
     .search-box {
       width: 304px;
       height: 42px;
