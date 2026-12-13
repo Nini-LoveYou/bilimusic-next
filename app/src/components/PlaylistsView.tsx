@@ -637,8 +637,6 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
     openSongMenu(event, {
       track: playlistTrackToPlayerTrack(track),
       onPlay: () => playPlaylist(playlist, index),
-      // 行本身点一下就播这一首，菜单里的「播放」是重复入口。
-      hidePlay: true,
       move: {
         label: "移动到其他歌单",
         sourcePlaylistId: playlist.id,

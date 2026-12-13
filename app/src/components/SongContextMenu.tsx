@@ -46,8 +46,6 @@ interface SongFolderOptions {
 export interface SongMenuTarget {
   track: PlayerTrack;
   onPlay: () => void | Promise<void>;
-  // 行本身点一下就播放的地方（歌单详情），菜单里再放一条「播放」是重复入口。
-  hidePlay?: boolean;
   resolveTrack?: () => Promise<PlayerTrack>;
   move?: SongMoveOptions | null;
   openFolder?: SongFolderOptions;
@@ -248,10 +246,6 @@ export function SongContextMenuProvider({
     }
   };
 
-  const playTrack = (target: SongMenuTarget) => {
-    void runAction(target.onPlay, "无法播放这首歌曲。");
-  };
-
   const resolveTargetTrack = async (target: SongMenuTarget) =>
     target.resolveTrack ? target.resolveTrack() : target.track;
 
@@ -441,16 +435,6 @@ export function SongContextMenuProvider({
                     </header>
 
                     <div className="song-context-group">
-                      {songTarget.hidePlay ? null : (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => playTrack(songTarget)}
-                        >
-                          <Icon name="play" />
-                          <span>播放</span>
-                        </button>
-                      )}
                       <button
                         type="button"
                         role="menuitem"
