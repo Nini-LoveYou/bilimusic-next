@@ -44,7 +44,6 @@ import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
-import { TrackActions } from "./TrackActions";
 
 interface PlaylistsViewProps {
   onNotify: (message: string) => void;
@@ -1011,16 +1010,19 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                       {formatDuration(track.durationSeconds)}
                     </span>
                   </button>
-                  <div className="playlist-track-actions">
-                    <TrackActions
-                      track={playlistTrackToPlayerTrack(track)}
-                      onPlay={() => void playPlaylist(selected, index)}
-                      onNotify={onNotify}
-                      playTitle={`播放 ${track.title}`}
-                      sourcePlaylistId={selected.id}
-                      showLike={false}
-                    />
-                  </div>
+                  {/* 行尾只留一个「更多」：整行点击已经能播放，
+                      「加入歌单」在右键菜单里也有，两个按钮常驻只是噪音。 */}
+                  <button
+                    className="playlist-track-menu"
+                    type="button"
+                    aria-label={`${track.title} 的更多操作`}
+                    title="更多操作"
+                    onClick={(event) =>
+                      openPlaylistTrackMenu(event, selected, track, index)
+                    }
+                  >
+                    <Icon name="more-vertical" />
+                  </button>
                 </article>
               );
             })}

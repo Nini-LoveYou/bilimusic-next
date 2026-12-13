@@ -175,6 +175,11 @@ export function IconSprite() {
           <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
           <circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" />
         </symbol>
+        <symbol id="i-more-vertical" viewBox="0 0 24 24">
+          <circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none" />
+        </symbol>
         <symbol id="i-trash" viewBox="0 0 24 24">
           <path d="M4.5 7h15M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v5.5M14 10.5v5.5" />
         </symbol>

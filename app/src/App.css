@@ -3752,6 +3752,24 @@
       gap: 5px;
       padding-right: 4px;
     }
+    /* 行尾「更多」：无底色无描边，只留一层浅灰点阵，
+       鼠标划上来才显出可点的底。和右键菜单是同一个入口。 */
+    .playlist-track-menu {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease;
+    }
+    .playlist-track-menu:hover { color: var(--ink); background: var(--panel-soft); }
+    .playlist-track-menu:active { transform: scale(.96); }
+    .playlist-track-menu .icon { width: 18px; height: 18px; }
     .playlist-track-remove {
       display: grid;
       place-items: center;

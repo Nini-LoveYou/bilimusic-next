@@ -86,6 +86,7 @@ export type IconName =
   | "queue"
   | "lyrics"
   | "more"
+  | "more-vertical"
   | "trash"
   | "folder"
   | "link"
