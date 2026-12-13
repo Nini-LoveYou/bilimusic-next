@@ -3736,16 +3736,6 @@
     .playlist-track-copy strong { font-size: 0.78125rem; font-weight: 640; }
     .playlist-track-copy span { color: var(--muted); font-size: 0.65625rem; }
     .playlist-track-duration { color: var(--muted); font-size: 0.625rem; font-variant-numeric: tabular-nums; }
-    .playlist-track-play {
-      display: grid;
-      place-items: center;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-    }
-    .playlist-track-play .icon { width: 16px; height: 16px; fill: currentColor; }
     .playlist-track-actions {
       display: flex;
       align-items: center;
@@ -3888,16 +3878,17 @@
       white-space: nowrap;
     }
     .history-track-main {
-      grid-template-columns: 34px 44px minmax(0, 1fr) auto auto 32px;
+      grid-template-columns: 34px 44px minmax(0, 1fr) auto;
       padding-right: 13px;
     }
     .history-track-main.is-current {
       border-color: var(--line);
       background: var(--panel-soft);
     }
-    .history-track-time {
+    /* 播放时间并进副标题：整页已经按「今天 / 昨天」分组，
+       行尾只需要跟其他列表一样留一列时长。 */
+    .history-track-clock {
       color: var(--muted-2);
-      font-size: 0.625rem;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }

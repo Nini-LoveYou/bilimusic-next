@@ -54,7 +54,6 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
-  const isPlaying = usePlayerStore((state) => state.isPlaying);
   const [clearOpen, setClearOpen] = useState(false);
 
   const uniqueEntries = useMemo(() => selectUniqueHistory(entries), [entries]);
@@ -170,53 +169,65 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
                 {group.items.map(({ entry, index }) => {
                   const isCurrent = entry.track.id === currentTrackId;
                   return (
-                    <button
-                      className={`playlist-track-main history-track-main${
-                        isCurrent ? " is-current" : ""
-                      }`}
-                      type="button"
+                    <article
+                      className="playlist-track-row"
                       key={entry.track.id}
-                      onClick={() => void playHistoryAt(index)}
                       onContextMenu={(event) =>
                         openHistoryTrackMenu(event, entry, index)
                       }
                     >
-                      <span className="playlist-track-index">
-                        {isCurrent ? (
-                          <span className="equalizer history-equalizer" aria-hidden="true">
-                            <i />
-                            <i />
-                            <i />
-                            <i />
-                          </span>
-                        ) : (
-                          String(index + 1).padStart(2, "0")
-                        )}
-                      </span>
-                      <RemoteArtwork
-                        className="playlist-track-cover"
-                        src={trackArtwork(entry)}
-                        fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
-                        variant="thumb"
-                      />
-                      <span className="playlist-track-copy">
-                        <strong>{entry.track.title}</strong>
-                        <span>
-                          {entry.track.artist || "未知艺人"}
-                          {entry.track.album ? ` · ${entry.track.album}` : ""}
-                          {entry.playCount > 1 ? ` · 播放 ${entry.playCount} 次` : ""}
+                      <button
+                        className={`playlist-track-main history-track-main${
+                          isCurrent ? " is-current" : ""
+                        }`}
+                        type="button"
+                        onClick={() => void playHistoryAt(index)}
+                      >
+                        <span className="playlist-track-index">
+                          {isCurrent ? (
+                            <span className="equalizer history-equalizer" aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                          ) : (
+                            String(index + 1).padStart(2, "0")
+                          )}
                         </span>
-                      </span>
-                      <span className="history-track-time">
-                        {formatHistoryClock(entry.playedAt)}
-                      </span>
-                      <span className="playlist-track-duration">
-                        {formatDuration(entry.track.durationSeconds)}
-                      </span>
-                      <span className="playlist-track-play" aria-hidden="true">
-                        <Icon name={isCurrent && isPlaying ? "volume" : "play"} />
-                      </span>
-                    </button>
+                        <RemoteArtwork
+                          className="playlist-track-cover"
+                          src={trackArtwork(entry)}
+                          fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
+                          variant="thumb"
+                        />
+                        <span className="playlist-track-copy">
+                          <strong>{entry.track.title}</strong>
+                          <span>
+                            {entry.track.artist || "未知艺人"}
+                            {entry.track.album ? ` · ${entry.track.album}` : ""}
+                            {entry.playCount > 1 ? ` · 播放 ${entry.playCount} 次` : ""}
+                            <span className="history-track-clock">
+                              {` · ${formatHistoryClock(entry.playedAt)}`}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="playlist-track-duration">
+                          {formatDuration(entry.track.durationSeconds)}
+                        </span>
+                      </button>
+                      <button
+                        className="playlist-track-menu"
+                        type="button"
+                        aria-label={`${entry.track.title} 的更多操作`}
+                        title="更多操作"
+                        onClick={(event) =>
+                          openHistoryTrackMenu(event, entry, index)
+                        }
+                      >
+                        <Icon name="more-vertical" />
+                      </button>
+                    </article>
                   );
                 })}
               </div>
