@@ -46,6 +46,8 @@ beforeEach(() => {
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.font;
   delete document.documentElement.dataset.fontScale;
+  document.documentElement.style.removeProperty("--accent-hue");
+  document.documentElement.style.removeProperty("--accent-light");
   mocks.invoke.mockImplementation(
     (command: string, args?: Record<string, unknown>) => {
     if (command === "app_meta") {
@@ -184,6 +186,30 @@ describe("SettingsView", () => {
     expect(document.documentElement.dataset.fontScale).toBe("large");
     expect(localStorage.getItem("bilimusic-font-scale")).toBe("large");
     expect(notify).toHaveBeenCalledWith("界面字号已调整为「大」");
+  });
+
+  it("切换主题色预设会立即应用并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "紫罗兰" }));
+
+    expect(localStorage.getItem("bilimusic-accent-hue")).toBe("282");
+    expect(document.documentElement.style.getPropertyValue("--accent-hue")).toBe(
+      "282",
+    );
+    expect(notify).toHaveBeenCalledWith("主题色已调整为「紫罗兰」");
+  });
+
+  it("拖动色相滑块会写入自定义色相", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.change(screen.getByLabelText("主题色色相"), {
+      target: { value: "313" },
+    });
+
+    expect(localStorage.getItem("bilimusic-accent-hue")).toBe("313");
+    expect(screen.getByRole("button", { name: "经典蓝" })).toBeTruthy();
+    expect(notify).toHaveBeenCalledWith("主题色已调整为「自定义」");
   });
 
   it("修改默认音质会写入偏好并提示", () => {

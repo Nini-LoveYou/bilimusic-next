@@ -1,7 +1,18 @@
-// v1.3 ｜ 2026-12-12 ｜ 设置页：外观（主题/字体/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
+// v1.4 ｜ 2026-12-13 ｜ 设置页：外观（主题/主题色/字体/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  ACCENT_MAX_HUE,
+  ACCENT_MIN_HUE,
+  accentHueGradient,
+  accentPresets,
+  accentSwatchColor,
+  accentToneLabel,
+  applyAccentHue,
+  readStoredAccentHue,
+  subscribeAccentChange,
+} from "../accentTheme";
 import {
   readClipboardWatchEnabled,
   subscribeClipboardWatchChange,
@@ -109,6 +120,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     useState<FontChoiceId>(readStoredFontChoice);
   const [fontScale, setFontScale] =
     useState<FontScaleId>(readStoredFontScale);
+  const [accentHue, setAccentHue] = useState(readStoredAccentHue);
   const [qualityId, setQualityId] = useState(readPreferredQualityId);
   const [clipboardWatch, setClipboardWatch] = useState(readClipboardWatchEnabled);
   const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
@@ -118,6 +130,8 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [savingRule, setSavingRule] = useState(false);
   const [savingDeleteLocalFile, setSavingDeleteLocalFile] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
+
+  const accentTrack = useMemo(() => accentHueGradient(theme), [theme]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -160,6 +174,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   useEffect(() => subscribeThemeChange(setTheme), []);
   useEffect(() => subscribeFontChoiceChange(setFontChoice), []);
   useEffect(() => subscribeFontScaleChange(setFontScale), []);
+  useEffect(() => subscribeAccentChange(setAccentHue), []);
   useEffect(() => subscribeQualityChange(setQualityId), []);
   useEffect(() => subscribeClipboardWatchChange(setClipboardWatch), []);
 
@@ -232,6 +247,15 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       return;
     }
     onNotify(`界面字号已调整为「${choice?.label ?? "标准"}」`);
+  };
+
+  const changeAccentHue = (nextHue: number) => {
+    if (nextHue === accentHue) return;
+    if (!applyAccentHue(nextHue)) {
+      onNotify("主题色保存失败，本次启动内仍会生效。");
+      return;
+    }
+    onNotify(`主题色已调整为「${accentToneLabel(nextHue)}」`);
   };
 
   const changeQuality = (nextQualityId: number) => {
@@ -427,9 +451,71 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             ))}
           </div>
         </div>
+        <div className="settings-field">
+          <span>
+            <strong>主题色</strong>
+            <small>
+              只调整强调色的色相，黑白层级、中性灰与状态色保持不变。
+            </small>
+          </span>
+          <div className="settings-accent-value">
+            <i
+              aria-hidden="true"
+              style={{ background: accentSwatchColor(accentHue, theme) }}
+            />
+            {accentToneLabel(accentHue)}
+          </div>
+        </div>
+        <div
+          className="settings-accent-presets"
+          role="group"
+          aria-label="主题色预设"
+        >
+          {accentPresets.map((preset) => (
+            <button
+              key={preset.id}
+              className={
+                preset.hue === accentHue
+                  ? "settings-accent-preset is-active"
+                  : "settings-accent-preset"
+              }
+              type="button"
+              aria-pressed={preset.hue === accentHue}
+              title={preset.note}
+              style={
+                {
+                  "--accent-swatch": accentSwatchColor(preset.hue, theme),
+                } as CSSProperties
+              }
+              onClick={() => changeAccentHue(preset.hue)}
+            >
+              <i aria-hidden="true" />
+              <span>{preset.label}</span>
+            </button>
+          ))}
+        </div>
+        <label className="settings-accent-slider">
+          <span>色相</span>
+          <input
+            type="range"
+            min={ACCENT_MIN_HUE}
+            max={ACCENT_MAX_HUE}
+            step={1}
+            value={accentHue}
+            aria-label="主题色色相"
+            style={
+              {
+                "--accent-track": accentTrack,
+                "--accent-swatch": accentSwatchColor(accentHue, theme),
+              } as CSSProperties
+            }
+            onChange={(event) => changeAccentHue(Number(event.target.value))}
+          />
+          <output>{accentHue}°</output>
+        </label>
         <p className="settings-card-note">
           字体与字号设置会立即应用；界面字号以 100% 为基准，可在 90%–120%
-          之间调整。
+          之间调整。主题色同样立即生效并保留到下次启动。
         </p>
       </section>
 
