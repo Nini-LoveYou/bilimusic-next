@@ -1,4 +1,4 @@
-// v1.4 ｜ 2026-12-13 ｜ 设置页：外观（主题/主题色/字体/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
+// v1.5 ｜ 2026-12-13 ｜ 设置页：外观（主题/主题色/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -45,16 +45,10 @@ import {
 } from "../playbackPreferences";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "../theme";
 import {
-  applyFontChoice,
   applyFontScale,
-  fontChoices,
   fontScaleChoices,
-  fontStackFor,
-  readStoredFontChoice,
   readStoredFontScale,
-  subscribeFontChoiceChange,
   subscribeFontScaleChange,
-  type FontChoiceId,
   type FontScaleId,
 } from "../typography";
 import type { Theme } from "../types";
@@ -116,8 +110,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
-  const [fontChoice, setFontChoice] =
-    useState<FontChoiceId>(readStoredFontChoice);
   const [fontScale, setFontScale] =
     useState<FontScaleId>(readStoredFontScale);
   const [accentHue, setAccentHue] = useState(readStoredAccentHue);
@@ -172,7 +164,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   }, [refresh]);
 
   useEffect(() => subscribeThemeChange(setTheme), []);
-  useEffect(() => subscribeFontChoiceChange(setFontChoice), []);
   useEffect(() => subscribeFontScaleChange(setFontScale), []);
   useEffect(() => subscribeAccentChange(setAccentHue), []);
   useEffect(() => subscribeQualityChange(setQualityId), []);
@@ -227,16 +218,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     if (nextTheme === theme) return;
     applyTheme(nextTheme);
     onNotify(nextTheme === "dark" ? "已切换到黑色主题" : "已切换到白色主题");
-  };
-
-  const changeFontChoice = (nextChoice: FontChoiceId) => {
-    if (nextChoice === fontChoice) return;
-    const choice = fontChoices.find((item) => item.id === nextChoice);
-    if (!applyFontChoice(nextChoice)) {
-      onNotify("字体偏好保存失败，本次启动内仍会生效。");
-      return;
-    }
-    onNotify(`界面字体已切换为「${choice?.label ?? "系统默认"}」`);
   };
 
   const changeFontScale = (nextScale: FontScaleId) => {
@@ -339,8 +320,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const ruleOption = DOWNLOAD_FILE_NAME_RULE_OPTIONS.find(
     (option) => option.value === (downloadSettings?.fileNameRule ?? "artist-title"),
   );
-  const activeFont =
-    fontChoices.find((choice) => choice.id === fontChoice) ?? fontChoices[0];
 
   return (
     <div
@@ -406,32 +385,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           </button>
         </div>
         <p className="settings-card-note">主题会立即应用，并在下次启动时保留。</p>
-        <div className="settings-field">
-          <span>
-            <strong>界面字体</strong>
-            <small>切换后立即应用到界面与歌词，并保留到下次启动。</small>
-          </span>
-          <select
-            value={fontChoice}
-            aria-label="界面字体"
-            onChange={(event) =>
-              changeFontChoice(event.target.value as FontChoiceId)
-            }
-          >
-            {fontChoices.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div
-          className="settings-font-preview"
-          style={{ fontFamily: fontStackFor(fontChoice) }}
-        >
-          <span>{activeFont.note}</span>
-          <strong>夜曲 · Nocturne 123</strong>
-        </div>
         <div className="settings-field">
           <span>
             <strong>界面字号</strong>
@@ -514,8 +467,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           <output>{accentHue}°</output>
         </label>
         <p className="settings-card-note">
-          字体与字号设置会立即应用；界面字号以 100% 为基准，可在 90%–120%
-          之间调整。主题色同样立即生效并保留到下次启动。
+          字号设置会立即应用，以 100% 为基准，可在 90%–120% 之间调整；主题色同样立即生效并保留到下次启动。
         </p>
       </section>
 

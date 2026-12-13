@@ -1,48 +1,8 @@
 /* v1.9 ｜ 2026-12-13 ｜ 强调色改为色相派生，新增设置页主题色控件样式 */
 
-@font-face {
-      font-family: "Inter Local";
-      src: url("/fonts/InterVariable.ttf") format("truetype");
-      font-style: normal;
-      font-weight: 100 900;
-      font-display: swap;
-    }
-
-    @font-face {
-      font-family: "MiSans Local";
-      src: url("/fonts/MiSans-VF.woff2") format("woff2");
-      font-style: normal;
-      font-weight: 150 700;
-      font-display: swap;
-    }
-
-    @font-face {
-      font-family: "HarmonyOS Sans Local";
-      src: url("/fonts/HarmonyOS-Sans-SC-VF.woff2") format("woff2");
-      font-style: normal;
-      font-weight: 40 900;
-      font-display: swap;
-    }
-
-    @font-face {
-      font-family: "OPPO Sans Local";
-      src: url("/fonts/OPPO-Sans-4.0-VF.woff2") format("woff2");
-      font-style: normal;
-      font-weight: 100 700;
-      font-display: swap;
-    }
-
-    @font-face {
-      font-family: "vivo Sans Local";
-      src: url("/fonts/vivo-Sans-SC-VF.woff2") format("woff2");
-      font-style: normal;
-      font-weight: 100 850;
-      font-display: swap;
-    }
-
     :root {
       color-scheme: light;
-      --app-font: "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      --app-font: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
       --font-scale: 1;
       --canvas: #ffffff;
       --page-a: #dff1f5;
@@ -77,26 +37,6 @@
       --shadow-md: 0 16px 42px rgba(28, 48, 55, .08);
       --shadow-sm: 0 8px 20px rgba(30, 49, 56, .06);
     }
-
-    [data-font="mi-sans"] {
-      --app-font: "MiSans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    }
-
-    [data-font="harmonyos"] {
-      --app-font: "HarmonyOS Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    }
-
-    [data-font="oppo-sans"] {
-      --app-font: "OPPO Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    }
-
-    [data-font="vivo-sans"] {
-      --app-font: "vivo Sans Local", "Inter Local", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    }
-
-    /* vivo Sans 笔画比默认字体细约 15%，小字号下适度提高字重下限，保证清晰度。 */
-    [data-font="vivo-sans"] body { font-weight: 480; }
-    [data-font="vivo-sans"] small { font-weight: 560; }
 
     [data-font-scale="small"] { --font-scale: .9; }
     [data-font-scale="large"] { --font-scale: 1.1; }
@@ -6823,30 +6763,6 @@
       line-height: 1.5;
     }
 
-    .settings-font-preview {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 18px;
-      margin-top: 16px;
-      padding: 16px 18px;
-      border: 1px dashed var(--line-strong);
-      border-radius: 16px;
-      background: var(--panel-soft);
-    }
-
-    .settings-font-preview span {
-      color: var(--settings-hint);
-      font-size: 0.71875rem;
-    }
-
-    .settings-font-preview strong {
-      font-size: 1.125rem;
-      font-weight: 620;
-      letter-spacing: -.01em;
-      text-align: right;
-    }
-
     .settings-accent-value {
       display: inline-flex;
       align-items: center;
@@ -7177,16 +7093,6 @@
       .settings-field select {
         width: 100%;
         max-width: none;
-      }
-
-      .settings-font-preview {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .settings-font-preview strong {
-        text-align: left;
       }
 
       .settings-segmented {

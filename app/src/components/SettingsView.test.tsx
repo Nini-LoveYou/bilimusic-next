@@ -166,18 +166,6 @@ describe("SettingsView", () => {
     expect(notify).toHaveBeenCalledWith("已切换到黑色主题");
   });
 
-  it("切换界面字体会立即应用并提示", () => {
-    render(<SettingsView onNotify={notify} />);
-
-    fireEvent.change(screen.getByLabelText("界面字体"), {
-      target: { value: "harmonyos" },
-    });
-
-    expect(document.documentElement.dataset.font).toBe("harmonyos");
-    expect(localStorage.getItem("bilimusic-font-choice")).toBe("harmonyos");
-    expect(notify).toHaveBeenCalledWith("界面字体已切换为「鸿蒙 Sans」");
-  });
-
   it("调整界面字号会立即应用并提示", () => {
     render(<SettingsView onNotify={notify} />);
 
