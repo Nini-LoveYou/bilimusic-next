@@ -3440,25 +3440,26 @@
       margin-bottom: 20px;
     }
 
-    /* ── 播放历史 / 下载中心 / 偏好与设置：抬头收成一行小图标 + 标题 ──
-       这三页是功能页，识别靠图标而不是歌曲封面，同一份 36px 图标块也
-       保证三页看起来是同一套骨架；标题从 1.8125rem 收到 1.5rem，
-       与图标同处一行，右侧按钮组跟着居中对齐，抬头不再占两行高度。 */
+    /* ── 播放历史 / 下载中心 / 偏好与设置：抬头是「图标块 + 主副标题」两行 ──
+       这三页是功能页，识别靠图标而不是歌曲封面。
+       图标块 46px 与右边「标题 24px + 3px 间隙 + 小字 11px」两行的实际高度
+       对齐（27.84 + 3 + ≈15），所以它读起来是和文字块等高的一整块，
+       而不是飘在旁边的装饰方块；三页共用一份样式，窄屏也不缩小。 */
     .page-emblem {
       display: grid;
       place-items: center;
       flex: 0 0 auto;
-      width: 36px;
-      height: 36px;
+      width: 46px;
+      height: 46px;
       border: 1px solid var(--line);
-      border-radius: 11px;
+      border-radius: 14px;
       background:
         radial-gradient(circle at 32% 28%, var(--accent-soft), transparent 56%),
         var(--panel-soft);
       color: var(--ink-2);
-      box-shadow: 0 6px 16px rgba(26, 42, 50, .07);
+      box-shadow: 0 8px 20px rgba(26, 42, 50, .08);
     }
-    .page-emblem .icon { width: 17px; height: 17px; }
+    .page-emblem .icon { width: 21px; height: 21px; }
 
     .collection-page[data-panel="history"] .collection-detail-head,
     .collection-page[data-panel="downloads"] .collection-detail-head,
@@ -3484,7 +3485,9 @@
     .collection-page[data-panel="history"] .collection-detail-copy small,
     .collection-page[data-panel="downloads"] .collection-detail-copy small,
     .collection-page[data-panel="settings"] .collection-detail-copy small {
+      /* 固定行高，两行合计 27.84 + 3 + 15.4 ≈ 46px，正好等于图标块 */
       margin-top: 0;
+      line-height: 1.4;
     }
     .collection-page[data-panel="history"] .collection-detail-actions,
     .collection-page[data-panel="downloads"] .collection-detail-actions,

@@ -55,6 +55,9 @@ type RemovalTarget =
   | { kind: "single"; track: DownloadedTrack }
   | { kind: "all" };
 
+// 没有下载内容时抬头仍有这一行副标题，三页的标题区才都是「主标题 + 副标题」两行。
+const DOWNLOAD_SUBTITLE = "FLAC 保留无损，AAC 转为 MP3 320K";
+
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(safe / 3600);
@@ -321,7 +324,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
         </span>
         <div className="collection-detail-copy">
           <h1>下载中心</h1>
-          {headerSummary ? <small>{headerSummary}</small> : null}
+          <small>{headerSummary || DOWNLOAD_SUBTITLE}</small>
         </div>
         <div className="collection-detail-actions">
           <button
