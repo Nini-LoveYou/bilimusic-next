@@ -1364,7 +1364,7 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
-      padding: 20px 18px 14px;
+      padding: 16px 18px 10px;
       border: 1px solid var(--line);
       border-radius: 24px;
       background: var(--panel-raised);
@@ -1376,7 +1376,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 0 3px 11px;
+      padding: 0 3px 7px;
     }
 
     .queue-head h2 {
@@ -1534,9 +1534,9 @@
       justify-content: center;
       gap: 6px;
       width: 100%;
-      min-height: 32px;
+      min-height: 30px;
       margin-top: auto;
-      padding: 6px 0 0;
+      padding: 4px 0 0;
       border: 0;
       color: var(--muted);
       background: transparent;
@@ -1549,14 +1549,14 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 24px;
+      margin-top: 20px;
     }
 
     .home-section-head {
       display: flex;
       align-items: baseline;
       gap: 10px;
-      padding: 0 4px 10px;
+      padding: 0 4px 8px;
     }
 
     .home-section-head h2 {
