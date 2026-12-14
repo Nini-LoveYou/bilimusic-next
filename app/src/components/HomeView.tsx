@@ -78,15 +78,24 @@ export function HomeView({
     [historyEntries],
   );
 
-  const queuePreviewCount = Math.min(4, queue.length);
-  const queuePreviewStart = Math.min(
-    Math.max(0, currentIndex - 1),
-    Math.max(0, queue.length - queuePreviewCount),
-  );
-  const queuePreview = queue.slice(
-    queuePreviewStart,
-    queuePreviewStart + queuePreviewCount,
-  );
+  const queueListRef = useRef<HTMLOListElement | null>(null);
+  // 第一次定位直接落位，之后才用平滑滚动，免得进页面时列表自己滑一下。
+  const queueScrollReady = useRef(false);
+
+  // 队列卡只露 4 行，但整条队列都渲染在里面。切歌时把当前曲目平滑滚到
+  // 第二个位置——原来是把 4 行切片整体挪一格，所以看着像整块跳了一下。
+  useLayoutEffect(() => {
+    const list = queueListRef.current;
+    if (!list || list.children.length === 0) return;
+    const first = list.children[0] as HTMLElement;
+    const second = list.children[1] as HTMLElement | undefined;
+    // 行高从实际布局量，避免以后改了间距这里算错。
+    const step = second ? second.offsetTop - first.offsetTop : 47;
+    const maxTop = Math.max(0, (queue.length - 4) * step);
+    const top = Math.min(Math.max(0, (currentIndex - 1) * step), maxTop);
+    list.scrollTo({ top, behavior: queueScrollReady.current ? "smooth" : "auto" });
+    queueScrollReady.current = true;
+  }, [currentIndex, queue.length]);
 
   const totalDuration = duration || currentTrack?.durationSeconds || 0;
   const progress = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
@@ -271,10 +280,9 @@ export function HomeView({
             <h2 id="queue-title">播放队列</h2>
             <span>{queue.length > 0 ? `${queue.length} 首音乐` : "还没有导入"}</span>
           </div>
-          <ol className="queue-list">
+          <ol className="queue-list" ref={queueListRef}>
             {queue.length > 0 ? (
-              queuePreview.map((track, offset) => {
-                const index = queuePreviewStart + offset;
+              queue.map((track, index) => {
                 const isCurrent = index === currentIndex;
                 // 标记只跟着「正在响」走：暂停时 equalizer 和缩进一起收回去，
                 // 只有歌名保留主色，表示这是当前这首。

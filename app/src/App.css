@@ -1393,7 +1393,13 @@
       margin: 0;
       padding: 0;
       list-style: none;
+      /* 只露 4 行，整条队列都在里面滚。切歌时由 JS 平滑滚到当前曲目，
+         不再整块换一批 DOM——那样每切一首都要跳一下。 */
+      height: calc(4 * 42px + 3 * 5px);
+      overflow: hidden;
+      scrollbar-width: none;
     }
+    .queue-list::-webkit-scrollbar { display: none; }
 
     .queue-item {
       display: block;
