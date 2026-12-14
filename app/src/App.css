@@ -3223,7 +3223,7 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
-      gap: 10px;
+      gap: 8px;
     }
 
     .collection-count {
@@ -3231,6 +3231,7 @@
       flex: 0 0 auto;
       align-items: center;
       gap: 7px;
+      min-height: 34px;
       color: var(--muted);
       font-size: 0.78125rem;
       font-weight: 520;
@@ -3434,41 +3435,19 @@
       box-shadow: var(--shadow-sm);
     }
     .collection-secondary { color: var(--ink); background: var(--panel); }
-    /* 歌单页「管理歌单 + 新建歌单」共享一个胶囊底座：管理是内嵌无底文字，新建是内嵌实心主按钮。 */
-    .collection-head-group {
-      display: inline-flex;
-      flex: 0 0 auto;
-      align-items: center;
-      gap: 2px;
-      padding: 2px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--panel);
-    }
-    .collection-head-group .collection-secondary.collection-ghost {
-      min-height: 28px;
-      padding: 0 10px;
-      border-color: transparent;
-      border-radius: 999px;
-      color: var(--muted);
-      background: transparent;
-      font-weight: 600;
-      box-shadow: none;
-      transition: color .18s ease, background-color .18s ease;
-    }
-    .collection-head-group .collection-secondary.collection-ghost:hover {
+    /* 歌单页「管理歌单」独立于新建按钮，只把描边框换成更轻的浅底；悬停加深底色。 */
+    .collection-head-actions .collection-secondary.collection-ghost {
       border-color: transparent;
       color: var(--ink);
       background: var(--panel-soft);
-      opacity: 1;
-      transform: none;
-    }
-    .collection-head-group .collection-primary {
-      min-height: 28px;
+      font-weight: 620;
       box-shadow: none;
+      transition: transform .18s ease, opacity .18s ease, background-color .18s ease;
     }
-    .collection-head-group .collection-primary:hover {
-      opacity: .88;
+    .collection-head-actions .collection-secondary.collection-ghost:hover {
+      color: var(--ink);
+      background: var(--line);
+      opacity: 1;
       transform: none;
     }
     .collection-danger { color: #b44843; background: transparent; }

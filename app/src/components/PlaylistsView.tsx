@@ -1090,7 +1090,7 @@ export function PlaylistsView({
               完成
             </button>
           ) : (
-            <div className="collection-head-group">
+            <>
               <button
                 className="collection-secondary collection-ghost"
                 type="button"
@@ -1102,7 +1102,7 @@ export function PlaylistsView({
                 <span>+</span>
                 新建歌单
               </button>
-            </div>
+            </>
           )}
         </div>
       </header>
