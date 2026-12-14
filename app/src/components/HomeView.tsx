@@ -1,23 +1,15 @@
 import {
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
-import {
-  historyTrackToPlayerTrack,
-  selectUniqueHistory,
-  useHistoryStore,
-} from "../historyStore";
-import { formatRecentPlayedAt } from "../historyTime";
 import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
 import { useCoverAccent } from "../coverAccent";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
-import { RemoteArtwork } from "./RemoteArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
@@ -25,10 +17,8 @@ interface HomeViewProps {
   liked: boolean;
   runtimeLabel: string;
   onLikeToggle: () => void;
-  onNotify: (message: string) => void;
   onAddToPlaylist: () => void;
   onOpenLocal: () => void;
-  onOpenHistory: () => void;
   onOpenQueue: () => void;
 }
 
@@ -44,10 +34,8 @@ export function HomeView({
   liked,
   runtimeLabel,
   onLikeToggle,
-  onNotify,
   onAddToPlaylist,
   onOpenLocal,
-  onOpenHistory,
   onOpenQueue,
 }: HomeViewProps) {
   const { openSongMenu } = useSongContextMenu();
@@ -62,9 +50,6 @@ export function HomeView({
   const toggle = usePlayerStore((state) => state.toggle);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const removeTrackAt = usePlayerStore((state) => state.removeTrackAt);
-  const playQueue = usePlayerStore((state) => state.playQueue);
-  const historyEntries = useHistoryStore((state) => state.entries);
-  const removeHistoryTrack = useHistoryStore((state) => state.removeTrack);
   const currentCover = currentTrack?.sourceCoverUrl || currentTrack?.coverUrl;
   const cardCover = useCoverImage(currentCover, "card");
   const coverAccent = useCoverAccent(cardCover.src);
@@ -73,10 +58,6 @@ export function HomeView({
   const titleTrackRef = useRef<HTMLSpanElement>(null);
   const heroTitle = currentTrack?.title ?? "让播放器开始工作";
   const titleOverflowing = titleScrollDistance > 0;
-  const recentHistory = useMemo(
-    () => selectUniqueHistory(historyEntries, 4),
-    [historyEntries],
-  );
 
   const queueListRef = useRef<HTMLOListElement | null>(null);
   // 第一次定位直接落位，之后才用平滑滚动，免得进页面时列表自己滑一下。
@@ -125,16 +106,6 @@ export function HomeView({
       return;
     }
     void toggle();
-  };
-
-  const playRecent = async (index: number) => {
-    const target = recentHistory[index];
-    if (!target) return;
-    await playQueue(
-      recentHistory.map((entry) => historyTrackToPlayerTrack(entry.track)),
-      index,
-    );
-    onNotify(`正在播放《${target.track.title}》`);
   };
 
   useLayoutEffect(() => {
@@ -357,68 +328,6 @@ export function HomeView({
           </button>
         </section>
       </div>
-
-      <div className="section-head">
-        <h2>最近播放</h2>
-        <button type="button" onClick={onOpenHistory}>
-          查看全部
-          <Icon name="arrow" />
-        </button>
-      </div>
-
-      {recentHistory.length === 0 ? (
-        <div className="recent-empty">
-          <span>
-            <Icon name="clock" />
-          </span>
-          <div>
-            <strong>还没有最近播放</strong>
-            <p>开始播放一首歌，这里会自动留下最近的足迹。</p>
-          </div>
-        </div>
-      ) : (
-        <div className="recent-grid">
-          {recentHistory.map((entry, index) => (
-            <button
-              className="recent-track"
-              type="button"
-              key={entry.track.id}
-              onClick={() => void playRecent(index)}
-              onContextMenu={(event) =>
-                openSongMenu(event, {
-                  track: historyTrackToPlayerTrack(entry.track),
-                  onPlay: () => playRecent(index),
-                  move: {
-                    label: "加入歌单",
-                  },
-                  delete: {
-                    label: "从播放历史移除",
-                    successMessage: `已从播放历史移除《${entry.track.title}》`,
-                    run: () => removeHistoryTrack(entry.track.id),
-                  },
-                })
-              }
-            >
-              <RemoteArtwork
-                className="recent-cover"
-                src={entry.track.sourceCoverUrl || entry.track.coverUrl}
-                fallbackIcon={entry.track.source === "local" ? "import" : "search-play"}
-                variant="thumb"
-              />
-              <span className="recent-copy">
-                <strong>{entry.track.title}</strong>
-                <span>
-                  {entry.track.artist || "未知艺人"} /{" "}
-                  {formatRecentPlayedAt(entry.playedAt)}
-                </span>
-              </span>
-              <span className="source-pill">
-                {entry.track.source === "bilibili" ? "B站" : "本地"}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

@@ -301,12 +301,10 @@ function App() {
             liked={liked}
             runtimeLabel={runtimeLabel}
             onLikeToggle={toggleLike}
-            onNotify={showToast}
             onAddToPlaylist={() => {
               if (currentTrack) setPlaylistPickerTracks([currentTrack]);
             }}
             onOpenLocal={() => setActiveSource("local")}
-            onOpenHistory={() => setActiveRail("history")}
             onOpenQueue={openQueueDrawer}
           />
         );
