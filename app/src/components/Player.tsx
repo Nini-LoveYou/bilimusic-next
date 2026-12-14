@@ -285,36 +285,38 @@ export function Player({
           >
             <Icon name={volumeIcon} />
           </button>
-          <input
-            className="volume"
-            ref={volumeInputRef}
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            value={volumePercent}
-            aria-label="音量"
-            aria-valuetext={isMuted ? "已静音" : `${volumePercent}%`}
-            style={{ "--volume-fill": `${volumePercent}%` } as CSSProperties}
-            onChange={(event) => {
-              setVolume(Number(event.target.value) / 100);
-              revealVolumeHud();
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key.startsWith("Arrow") ||
-                event.key === "Home" ||
-                event.key === "End" ||
-                event.key === "PageUp" ||
-                event.key === "PageDown"
-              ) {
+          <div className="volume-slider">
+            <input
+              className="volume"
+              ref={volumeInputRef}
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={volumePercent}
+              aria-label="音量"
+              aria-valuetext={isMuted ? "已静音" : `${volumePercent}%`}
+              style={{ "--volume-fill": `${volumePercent}%` } as CSSProperties}
+              onChange={(event) => {
+                setVolume(Number(event.target.value) / 100);
                 revealVolumeHud();
-              }
-            }}
-          />
-          <span className={`volume-value${volumeHudVisible ? " is-visible" : ""}`} aria-hidden="true">
-            {isMuted ? "MUTE" : `${volumePercent}%`}
-          </span>
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key.startsWith("Arrow") ||
+                  event.key === "Home" ||
+                  event.key === "End" ||
+                  event.key === "PageUp" ||
+                  event.key === "PageDown"
+                ) {
+                  revealVolumeHud();
+                }
+              }}
+            />
+            <span className={`volume-value${volumeHudVisible ? " is-visible" : ""}`} aria-hidden="true">
+              {isMuted ? "MUTE" : `${volumePercent}%`}
+            </span>
+          </div>
         </div>
       </div>
     </footer>

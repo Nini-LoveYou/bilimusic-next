@@ -5508,16 +5508,18 @@
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
     }
 
-    .player-actions { justify-content: flex-end; gap: 5px; }
+    .player-actions { justify-content: flex-end; gap: 6px; }
+    .player-actions .icon-button { width: 40px; height: 40px; }
+    .player-actions .icon-button .icon { width: 22px; height: 22px; }
 
-    .volume-wrap { position: relative; display: flex; align-items: center; gap: 4px; margin-left: 2px; color: var(--muted); }
-    .volume-wrap .icon { width: 16px; height: 16px; }
+    .volume-wrap { display: flex; align-items: center; gap: 6px; margin-left: 2px; color: var(--muted); }
+    .volume-wrap .icon { width: 22px; height: 22px; }
 
     .volume-button {
       display: grid;
       place-items: center;
-      width: 24px;
-      height: 24px;
+      width: 40px;
+      height: 40px;
       padding: 0;
       border: 0;
       border-radius: 50%;
@@ -5530,9 +5532,12 @@
     .volume-button:hover { color: var(--ink); background: var(--panel-soft); }
     .volume-button.is-muted { color: var(--ink); }
 
-    /* 行程放长到 150px、thumb 统一自绘，避免不同 WebView2 版本的原生尺寸差异把灵敏度放大 */
+    /* 滑轨定位容器：音量数字以它为参照水平居中 */
+    .volume-slider { position: relative; display: flex; align-items: center; }
+
+    /* 行程 110px、thumb 统一自绘，比原来的 76px 细一档，又不至于把播放栏拉宽 */
     .volume {
-      width: 150px;
+      width: 110px;
       height: 18px;
       margin: 0;
       padding: 0;
@@ -5573,8 +5578,8 @@
 
     .volume-value {
       position: absolute;
-      right: 0;
-      bottom: calc(100% + 5px);
+      left: 50%;
+      bottom: calc(100% + 3px);
       padding: 2px 7px;
       border-radius: 999px;
       background: var(--ink);
@@ -5587,11 +5592,11 @@
       white-space: nowrap;
       opacity: 0;
       pointer-events: none;
-      transform: translateY(3px);
+      transform: translateX(-50%) translateY(3px);
       transition: opacity .14s ease, transform .14s ease;
     }
 
-    .volume-value.is-visible { opacity: 1; transform: translateY(0); }
+    .volume-value.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     .queue-drawer-backdrop {
       position: fixed;
