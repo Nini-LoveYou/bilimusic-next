@@ -347,6 +347,7 @@ function App() {
           <SideRail activeRail={activeRail} onRailChange={changeRail} />
           <section
             className={`main-panel${viewExiting ? " is-view-exiting" : ""}`}
+            data-active-panel={shownViewKey}
             aria-live="polite"
           >
             {renderView(shownViewKey)}

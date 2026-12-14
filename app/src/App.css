@@ -795,6 +795,10 @@
       background: linear-gradient(to top, var(--panel) 0, transparent 100%);
     }
 
+    /* 首页在默认窗口下不滚动，这条底部渐隐没有用武之地，只会把歌单封面和文案压淡；
+       列表页（歌单/历史/下载）滚到底时仍然需要它，所以只对首页关掉。 */
+    .main-panel[data-active-panel="home"]::after { display: none; }
+
     .view {
       display: none;
       height: 100%;
@@ -1549,14 +1553,14 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 20px;
+      margin-top: 18px;
     }
 
     .home-section-head {
       display: flex;
       align-items: baseline;
       gap: 10px;
-      padding: 0 4px 8px;
+      padding: 0 4px 7px;
     }
 
     .home-section-head h2 {
@@ -1592,14 +1596,14 @@
     .home-playlist-row {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 18px;
+      gap: 24px;
     }
 
     .home-playlist-card {
       display: flex;
       min-width: 0;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
       padding: 0;
       border: 0;
       border-radius: 16px;
@@ -1622,6 +1626,28 @@
     .home-playlist-card:hover .home-playlist-cover {
       transform: translateY(-4px);
       box-shadow: 0 20px 38px rgba(26, 42, 50, .15);
+    }
+
+    /* 一行六格：歌单不足六格时，最后一格放「全部歌单」，行尾不留一块空白。
+       做成虚线方框，跟真封面区分开。 */
+    .home-playlist-more-tile {
+      display: grid;
+      place-items: center;
+      width: 100%;
+      aspect-ratio: 1;
+      border: 1px dashed color-mix(in srgb, var(--line-strong) 90%, transparent);
+      border-radius: 16px;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--panel-soft) 46%, transparent);
+      transition: border-color .2s ease, color .2s ease, background .2s ease;
+    }
+
+    .home-playlist-more-tile .icon { width: 22px; height: 22px; }
+
+    .home-playlist-card:hover .home-playlist-more-tile {
+      border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent-soft) 46%, transparent);
     }
 
     .home-playlist-copy {
