@@ -51,6 +51,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
   const removeTrack = useHistoryStore((state) => state.removeTrack);
   const clearHistory = useHistoryStore((state) => state.clearHistory);
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
@@ -182,7 +183,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
                         onClick={() => void playHistoryAt(index)}
                       >
                         <span className="playlist-track-index">
-                          {isCurrent ? (
+                          {isCurrent && isPlaying ? (
                             <span className="equalizer history-equalizer" aria-hidden="true">
                               <i />
                               <i />

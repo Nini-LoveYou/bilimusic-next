@@ -96,7 +96,7 @@ function SortableQueueRow({
           }
         >
           <span className="queue-drawer-position">
-            {isCurrent ? (
+            {isCurrent && isPlaying ? (
               <span className="equalizer queue-drawer-equalizer" aria-hidden="true">
                 <i />
                 <i />

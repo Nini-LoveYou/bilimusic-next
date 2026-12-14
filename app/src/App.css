@@ -1424,11 +1424,11 @@
       text-align: left;
       cursor: pointer;
     }
-    .queue-item.is-current .queue-item-main {
-      color: var(--ink);
+    .queue-item.is-current .queue-item-main { color: var(--ink); }
+    /* 缩进只跟「正在响」走；暂停后 equalizer 收回去，整行也回到原位。 */
+    .queue-item.is-playing .queue-item-main {
       grid-template-columns: 12px 32px minmax(0, 1fr) auto;
     }
-    .queue-item:not(.is-current) .queue-item-flag { display: none; }
     .queue-item.is-current .queue-meta strong { color: var(--accent); }
     .queue-item-flag {
       display: grid;

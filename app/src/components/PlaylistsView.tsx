@@ -272,6 +272,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const reorderPlaylists = usePlaylistStore((state) => state.reorderPlaylists);
   const reorderTracks = usePlaylistStore((state) => state.reorderTracks);
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
@@ -999,7 +1000,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
                       </span>
                     </span>
                     <span className="playlist-track-duration">
-                      {isCurrent ? (
+                      {isCurrent && isPlaying ? (
                         <span className="equalizer history-equalizer" aria-hidden="true">
                           <i />
                           <i />

@@ -98,6 +98,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function DownloadsView({ onNotify }: DownloadsViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const isPlaying = usePlayerStore((state) => state.isPlaying);
   const addTracksToLibrary = useLocalMusicStore((state) => state.addTracksToLibrary);
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
@@ -468,7 +469,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
                   onContextMenu={(event) => openTrackMenu(event, track, index)}
                 >
                   <span className="playlist-track-index">
-                    {isCurrent ? (
+                    {isCurrent && isPlaying ? (
                       <span className="equalizer history-equalizer" aria-hidden="true">
                         <i />
                         <i />

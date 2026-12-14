@@ -276,8 +276,16 @@ export function HomeView({
               queuePreview.map((track, offset) => {
                 const index = queuePreviewStart + offset;
                 const isCurrent = index === currentIndex;
+                // 标记只跟着「正在响」走：暂停时 equalizer 和缩进一起收回去，
+                // 只有歌名保留主色，表示这是当前这首。
+                const isNowPlaying = isCurrent && isPlaying;
                 return (
-                  <li className={isCurrent ? "queue-item is-current" : "queue-item"} key={track.id}>
+                  <li
+                    className={`queue-item${isCurrent ? " is-current" : ""}${
+                      isNowPlaying ? " is-playing" : ""
+                    }`}
+                    key={track.id}
+                  >
                     <button
                       className="queue-item-main"
                       type="button"
@@ -301,16 +309,16 @@ export function HomeView({
                         })
                       }
                     >
-                      <span className="queue-item-flag" aria-hidden="true">
-                        {isCurrent ? (
+                      {isNowPlaying ? (
+                        <span className="queue-item-flag" aria-hidden="true">
                           <span className="equalizer queue-item-equalizer">
                             <i />
                             <i />
                             <i />
                             <i />
                           </span>
-                        ) : null}
-                      </span>
+                        </span>
+                      ) : null}
                       <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
                         <CoverImage
                           src={track.sourceCoverUrl || track.coverUrl}
