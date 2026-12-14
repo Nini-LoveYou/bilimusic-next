@@ -1077,11 +1077,9 @@ export function PlaylistsView({
         <div className="collection-head-actions">
           <span className="collection-count">
             <span className="dot" aria-hidden="true" />
-            <strong>{managing ? playlists.length : visiblePlaylists.length}</strong>
-            {" 个歌单"}
-            {managing && hiddenCount ? (
-              <span className="collection-count-extra">{" · "}{hiddenCount} 个已隐藏</span>
-            ) : null}
+            {managing
+              ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`
+              : `${visiblePlaylists.length} 个歌单`}
           </span>
           {managing ? (
             <button
@@ -1092,7 +1090,7 @@ export function PlaylistsView({
               完成
             </button>
           ) : (
-            <>
+            <div className="collection-head-group">
               <button
                 className="collection-secondary collection-ghost"
                 type="button"
@@ -1104,7 +1102,7 @@ export function PlaylistsView({
                 <span>+</span>
                 新建歌单
               </button>
-            </>
+            </div>
           )}
         </div>
       </header>
