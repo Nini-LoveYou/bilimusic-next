@@ -1406,9 +1406,8 @@
     .queue-item:hover { background: var(--panel-soft); }
     .queue-item.is-current { color: var(--ink); }
     .queue-item-main {
+      position: relative;
       display: grid;
-      /* 标记列只留给正在播放的那一行：其余行回到原来的位置，
-         只有播放中的那首被推出去一格。 */
       grid-template-columns: 32px minmax(0, 1fr) auto;
       align-items: center;
       gap: 8px;
@@ -1423,18 +1422,30 @@
       font: inherit;
       text-align: left;
       cursor: pointer;
+      /* 缩进用内边距做过渡。改栅格列宽是不行的——Chromium 不插值
+         grid-template-columns，每次切换都是硬跳。 */
+      transition: padding-left .24s cubic-bezier(.4, 0, .2, 1);
     }
     .queue-item.is-current .queue-item-main { color: var(--ink); }
     /* 缩进只跟「正在响」走；暂停后 equalizer 收回去，整行也回到原位。 */
-    .queue-item.is-playing .queue-item-main {
-      grid-template-columns: 12px 32px minmax(0, 1fr) auto;
-    }
+    .queue-item.is-playing .queue-item-main { padding-left: 27px; }
     .queue-item.is-current .queue-meta strong { color: var(--accent); }
     .queue-item-flag {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 7px;
       display: grid;
       place-items: center;
-      align-self: stretch;
-      min-height: 0;
+      width: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateX(-3px);
+      transition: opacity .2s ease, transform .24s cubic-bezier(.4, 0, .2, 1);
+    }
+    .queue-item.is-playing .queue-item-flag {
+      opacity: 1;
+      transform: translateX(0);
     }
     .queue-item-equalizer {
       --equalizer-color: var(--accent);

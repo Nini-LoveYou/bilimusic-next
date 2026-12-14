@@ -309,16 +309,16 @@ export function HomeView({
                         })
                       }
                     >
-                      {isNowPlaying ? (
-                        <span className="queue-item-flag" aria-hidden="true">
+                      <span className="queue-item-flag" aria-hidden="true">
+                        {isCurrent ? (
                           <span className="equalizer queue-item-equalizer">
                             <i />
                             <i />
                             <i />
                             <i />
                           </span>
-                        </span>
-                      ) : null}
+                        ) : null}
+                      </span>
                       <span className={`mini-art ${artClasses[index % artClasses.length]}`}>
                         <CoverImage
                           src={track.sourceCoverUrl || track.coverUrl}
