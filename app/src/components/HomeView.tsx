@@ -371,7 +371,7 @@ export function HomeView({
                 <PlaylistArtwork playlist={playlist} className="home-playlist-cover" />
                 <span className="home-playlist-copy">
                   <strong>{playlist.title}</strong>
-                  <span>{playlist.description.trim() || `${playlist.tracks.length} 首音乐`}</span>
+                  <span>{playlist.tracks.length} 首音乐</span>
                 </span>
               </button>
             ))}
