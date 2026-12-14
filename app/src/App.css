@@ -202,13 +202,21 @@
       min-width: 0;
     }
 
-    /* 品牌标：几何照搬应用图标，底色和线条跟着主题反转，那个青绿点两种主题同一个色。 */
+    /* 品牌标兼作返回首页的入口，整块可点，不是装饰。 */
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
       min-width: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      transition: opacity .2s ease;
     }
+
+    .brand:hover { opacity: .74; }
+    .brand:active { opacity: .6; }
 
     .brand::after {
       content: "";

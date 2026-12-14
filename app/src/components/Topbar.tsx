@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MouseEvent } from "react";
 import { sources } from "../data";
-import type { BiliAccount, SourceKey, Theme, ViewKey } from "../types";
+import type { BiliAccount, Theme, ViewKey } from "../types";
 import { AppLogo } from "./AppLogo";
 import { Icon } from "./Icon";
 import { WindowControls } from "./WindowControls";
@@ -10,7 +10,7 @@ import { WindowControls } from "./WindowControls";
 interface TopbarProps {
   activeView: ViewKey;
   theme: Theme;
-  onViewChange: (view: SourceKey) => void;
+  onViewChange: (view: ViewKey) => void;
   onSearch: (query: string) => void;
   // B站页自己带搜索框，顶栏这个收成一个图标，避免一屏两个搜索。
   searchCollapsed?: boolean;
@@ -110,10 +110,15 @@ export function Topbar({
   return (
     <header className="topbar" onMouseDown={handleTitlebarMouseDown}>
       <div className="topbar-lead">
-        <div className="brand">
+        <button
+          className="brand"
+          type="button"
+          title="返回首页"
+          onClick={() => onViewChange("home")}
+        >
           <AppLogo />
           <span className="brand-name">BiliMusic Next</span>
-        </div>
+        </button>
         <nav className="source-nav" aria-label="导入来源">
           {sources.map((source) => (
             <button

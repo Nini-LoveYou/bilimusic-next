@@ -117,3 +117,26 @@ describe("Topbar 标题栏拖动", () => {
     expect(mocks.toggleMaximize).not.toHaveBeenCalled();
   });
 });
+
+describe("Topbar 品牌标", () => {
+  it("点品牌标返回首页", () => {
+    const onViewChange = vi.fn();
+    const view = render(
+      <Topbar
+        activeView="bilibili"
+        theme="dark"
+        onViewChange={onViewChange}
+        onSearch={noop}
+        onThemeToggle={noop}
+        account={null}
+        onAccountClick={noop}
+      />,
+    );
+    const brand = view.container.querySelector(".brand");
+    if (!(brand instanceof HTMLElement)) throw new Error("没有渲染出品牌标");
+
+    fireEvent.click(brand);
+
+    expect(onViewChange).toHaveBeenCalledWith("home");
+  });
+});
