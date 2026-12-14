@@ -1657,9 +1657,14 @@
     }
 
     .home-playlist-copy span {
+      overflow: hidden;
       color: var(--muted);
       font-size: 0.71875rem;
       line-height: 1.4;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      /* 跟歌单详情里那行副标题一样淡到 50%，让描述退到标题后面。 */
+      opacity: .5;
     }
 
     .source-pill {
