@@ -1407,7 +1407,9 @@
     .queue-item.is-current { color: var(--ink); }
     .queue-item-main {
       display: grid;
-      grid-template-columns: 12px 32px minmax(0, 1fr) auto;
+      /* 标记列只留给正在播放的那一行：其余行回到原来的位置，
+         只有播放中的那首被推出去一格。 */
+      grid-template-columns: 32px minmax(0, 1fr) auto;
       align-items: center;
       gap: 8px;
       width: 100%;
@@ -1422,7 +1424,11 @@
       text-align: left;
       cursor: pointer;
     }
-    .queue-item.is-current .queue-item-main { color: var(--ink); }
+    .queue-item.is-current .queue-item-main {
+      color: var(--ink);
+      grid-template-columns: 12px 32px minmax(0, 1fr) auto;
+    }
+    .queue-item:not(.is-current) .queue-item-flag { display: none; }
     .queue-item.is-current .queue-meta strong { color: var(--accent); }
     .queue-item-flag {
       display: grid;
