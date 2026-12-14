@@ -1,6 +1,15 @@
 // v1.5 ｜ 2026-12-13 ｜ 设置页：外观（主题/主题色/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ACCENT_MAX_HUE,
@@ -113,6 +122,9 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [fontScale, setFontScale] =
     useState<FontScaleId>(readStoredFontScale);
   const [accentHue, setAccentHue] = useState(readStoredAccentHue);
+  // 标签由交互来源决定：点预设显示预设名，拖滑杆固定显示「自定义」。
+  // 只用色相反查预设名的话，拖动经过某个预设的色相时文字会突然跳成「琥珀」「松石」。
+  const [accentLabel, setAccentLabel] = useState<string | null>(null);
   const [qualityId, setQualityId] = useState(readPreferredQualityId);
   const [clipboardWatch, setClipboardWatch] = useState(readClipboardWatchEnabled);
   const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
@@ -124,6 +136,81 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [clearingCache, setClearingCache] = useState(false);
 
   const accentTrack = useMemo(() => accentHueGradient(theme), [theme]);
+  const [accentPickerOpen, setAccentPickerOpen] = useState(false);
+  const [accentPickerPosition, setAccentPickerPosition] = useState({
+    left: 0,
+    top: 0,
+  });
+  const accentTriggerRef = useRef<HTMLButtonElement>(null);
+  const accentPopoverRef = useRef<HTMLDivElement>(null);
+
+  // 浮层锚定在入口按钮上：默认贴右侧向下展开，空间不够时向上翻，左右贴边时夹回窗口内。
+  const placeAccentPicker = useCallback(() => {
+    const trigger = accentTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const popover = accentPopoverRef.current;
+    const width = popover?.offsetWidth ?? 356;
+    const height = popover?.offsetHeight ?? 330;
+    const margin = 12;
+    const left = Math.min(
+      Math.max(margin, rect.right - width),
+      Math.max(margin, window.innerWidth - width - margin),
+    );
+    const below = rect.bottom + 8;
+    const above = rect.top - height - 8;
+    const top =
+      below + height > window.innerHeight - margin && above >= margin
+        ? above
+        : below;
+    setAccentPickerPosition((current) =>
+      Math.abs(current.left - left) < 0.5 && Math.abs(current.top - top) < 0.5
+        ? current
+        : { left, top },
+    );
+  }, []);
+
+  const closeAccentPicker = useCallback((restoreFocus = false) => {
+    setAccentPickerOpen(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => accentTriggerRef.current?.focus());
+    }
+  }, []);
+
+  // 浮层是固定定位，滚动/改窗口尺寸时跟随入口重新定位，而不是像右键菜单那样直接关闭。
+  useLayoutEffect(() => {
+    if (!accentPickerOpen) return;
+    placeAccentPicker();
+    const handleReposition = () => placeAccentPicker();
+    window.addEventListener("scroll", handleReposition, true);
+    window.addEventListener("resize", handleReposition);
+    return () => {
+      window.removeEventListener("scroll", handleReposition, true);
+      window.removeEventListener("resize", handleReposition);
+    };
+  }, [accentPickerOpen, placeAccentPicker]);
+
+  useEffect(() => {
+    if (!accentPickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (accentPopoverRef.current?.contains(target)) return;
+      if (accentTriggerRef.current?.contains(target)) return;
+      closeAccentPicker();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      closeAccentPicker(true);
+    };
+    document.addEventListener("mousedown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [accentPickerOpen, closeAccentPicker]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -230,13 +317,17 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     onNotify(`界面字号已调整为「${choice?.label ?? "标准"}」`);
   };
 
-  const changeAccentHue = (nextHue: number) => {
-    if (nextHue === accentHue) return;
+  const changeAccentHue = (nextHue: number, label: string) => {
+    if (nextHue === accentHue) {
+      setAccentLabel(label);
+      return;
+    }
     if (!applyAccentHue(nextHue)) {
       onNotify("主题色保存失败，本次启动内仍会生效。");
       return;
     }
-    onNotify(`主题色已调整为「${accentToneLabel(nextHue)}」`);
+    setAccentLabel(label);
+    onNotify(`主题色已调整为「${label}」`);
   };
 
   const changeQuality = (nextQualityId: number) => {
@@ -411,61 +502,29 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
               只调整强调色的色相，黑白层级、中性灰与状态色保持不变。
             </small>
           </span>
-          <div className="settings-accent-value">
+          <button
+            ref={accentTriggerRef}
+            className={
+              accentPickerOpen
+                ? "settings-accent-trigger is-open"
+                : "settings-accent-trigger"
+            }
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={accentPickerOpen}
+            aria-label={`主题色：${accentLabel ?? accentToneLabel(accentHue)}`}
+            onClick={() =>
+              accentPickerOpen ? closeAccentPicker() : setAccentPickerOpen(true)
+            }
+          >
             <i
               aria-hidden="true"
               style={{ background: accentSwatchColor(accentHue, theme) }}
             />
-            {accentToneLabel(accentHue)}
-          </div>
+            <span>{accentLabel ?? accentToneLabel(accentHue)}</span>
+            <Icon name="arrow" />
+          </button>
         </div>
-        <div
-          className="settings-accent-presets"
-          role="group"
-          aria-label="主题色预设"
-        >
-          {accentPresets.map((preset) => (
-            <button
-              key={preset.id}
-              className={
-                preset.hue === accentHue
-                  ? "settings-accent-preset is-active"
-                  : "settings-accent-preset"
-              }
-              type="button"
-              aria-pressed={preset.hue === accentHue}
-              title={preset.note}
-              style={
-                {
-                  "--accent-swatch": accentSwatchColor(preset.hue, theme),
-                } as CSSProperties
-              }
-              onClick={() => changeAccentHue(preset.hue)}
-            >
-              <i aria-hidden="true" />
-              <span>{preset.label}</span>
-            </button>
-          ))}
-        </div>
-        <label className="settings-accent-slider">
-          <span>色相</span>
-          <input
-            type="range"
-            min={ACCENT_MIN_HUE}
-            max={ACCENT_MAX_HUE}
-            step={1}
-            value={accentHue}
-            aria-label="主题色色相"
-            style={
-              {
-                "--accent-track": accentTrack,
-                "--accent-swatch": accentSwatchColor(accentHue, theme),
-              } as CSSProperties
-            }
-            onChange={(event) => changeAccentHue(Number(event.target.value))}
-          />
-          <output>{accentHue}°</output>
-        </label>
         <p className="settings-card-note">
           字号设置会立即应用，以 100% 为基准，可在 90%–120% 之间调整；主题色同样立即生效并保留到下次启动。
         </p>
@@ -738,6 +797,86 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           本机音乐文件、歌单和下载内容不受影响。
         </p>
       </ConfirmDialog>
+
+      {accentPickerOpen
+        ? createPortal(
+            <div
+              ref={accentPopoverRef}
+              className="settings-accent-popover"
+              role="dialog"
+              aria-label="主题色"
+              style={{
+                left: accentPickerPosition.left,
+                top: accentPickerPosition.top,
+              }}
+            >
+              <header className="settings-accent-popover-head">
+                <span>
+                  <strong>主题色</strong>
+                  <small>只调强调色色相，中性灰与状态色不变</small>
+                </span>
+                <button
+                  className="settings-accent-popover-close"
+                  type="button"
+                  aria-label="关闭主题色选择"
+                  onClick={() => closeAccentPicker(true)}
+                >
+                  <Icon name="close" />
+                </button>
+              </header>
+              <div
+                className="settings-accent-presets"
+                role="group"
+                aria-label="主题色预设"
+              >
+                {accentPresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    className={
+                      preset.hue === accentHue
+                        ? "settings-accent-preset is-active"
+                        : "settings-accent-preset"
+                    }
+                    type="button"
+                    aria-pressed={preset.hue === accentHue}
+                    title={preset.note}
+                    style={
+                      {
+                        "--accent-swatch": accentSwatchColor(preset.hue, theme),
+                      } as CSSProperties
+                    }
+                    onClick={() => changeAccentHue(preset.hue, preset.label)}
+                  >
+                    <i aria-hidden="true" />
+                    <span>{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="settings-accent-slider">
+                <span>色相</span>
+                <input
+                  type="range"
+                  min={ACCENT_MIN_HUE}
+                  max={ACCENT_MAX_HUE}
+                  step={1}
+                  value={accentHue}
+                  aria-label="主题色色相"
+                  style={
+                    {
+                      "--accent-track": accentTrack,
+                      "--accent-swatch": accentSwatchColor(accentHue, theme),
+                    } as CSSProperties
+                  }
+                  onChange={(event) =>
+                    changeAccentHue(Number(event.target.value), "自定义")
+                  }
+                />
+                <output>{accentHue}°</output>
+              </label>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

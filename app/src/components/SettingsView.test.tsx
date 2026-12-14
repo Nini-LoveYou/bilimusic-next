@@ -179,6 +179,7 @@ describe("SettingsView", () => {
   it("切换主题色预设会立即应用并提示", () => {
     render(<SettingsView onNotify={notify} />);
 
+    fireEvent.click(screen.getByRole("button", { name: /^主题色：/ }));
     fireEvent.click(screen.getByRole("button", { name: "紫罗兰" }));
 
     expect(localStorage.getItem("bilimusic-accent-hue")).toBe("282");
@@ -191,6 +192,7 @@ describe("SettingsView", () => {
   it("拖动色相滑块会写入自定义色相", () => {
     render(<SettingsView onNotify={notify} />);
 
+    fireEvent.click(screen.getByRole("button", { name: /^主题色：/ }));
     fireEvent.change(screen.getByLabelText("主题色色相"), {
       target: { value: "313" },
     });
@@ -198,6 +200,31 @@ describe("SettingsView", () => {
     expect(localStorage.getItem("bilimusic-accent-hue")).toBe("313");
     expect(screen.getByRole("button", { name: "经典蓝" })).toBeTruthy();
     expect(notify).toHaveBeenCalledWith("主题色已调整为「自定义」");
+  });
+
+  it("拖动滑杆经过预设色相时不会跳成预设名", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^主题色：/ }));
+    // 282 正好是「紫罗兰」的预设色相，滑杆路径仍应显示自定义
+    fireEvent.change(screen.getByLabelText("主题色色相"), {
+      target: { value: "282" },
+    });
+
+    expect(notify).toHaveBeenLastCalledWith("主题色已调整为「自定义」");
+    expect(screen.getByRole("button", { name: "主题色：自定义" })).toBeTruthy();
+  });
+
+  it("主题色收在浮层里，点开才出现色相滑块，Esc 收起", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    expect(screen.queryByLabelText("主题色色相")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^主题色：/ }));
+    expect(screen.getByLabelText("主题色色相")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByLabelText("主题色色相")).toBeNull();
   });
 
   it("修改默认音质会写入偏好并提示", () => {
