@@ -27,8 +27,8 @@ interface HomeViewProps {
   onOpenPlaylist: (playlistId: string) => void;
 }
 
-// 首页只放几个入口，剩下的交给「全部歌单」。
-const HOME_PLAYLIST_LIMIT = 5;
+// 首页只放几个入口，剩下的交给「全部歌单」。6 个刚好铺满一行的 6 列。
+const HOME_PLAYLIST_LIMIT = 6;
 
 const artClasses = ["art-a", "art-b", "art-c", "art-d", "art-e"];
 

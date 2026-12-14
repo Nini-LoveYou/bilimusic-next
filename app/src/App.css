@@ -1549,14 +1549,14 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 32px;
+      margin-top: 24px;
     }
 
     .home-section-head {
       display: flex;
       align-items: baseline;
       gap: 10px;
-      padding: 0 4px 14px;
+      padding: 0 4px 10px;
     }
 
     .home-section-head h2 {
@@ -1591,15 +1591,15 @@
 
     .home-playlist-row {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 18px;
     }
 
     .home-playlist-card {
       display: flex;
       min-width: 0;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
       padding: 0;
       border: 0;
       border-radius: 16px;
@@ -1636,6 +1636,7 @@
       overflow: hidden;
       font-size: 0.875rem;
       font-weight: 620;
+      line-height: 1.35;
       letter-spacing: -.015em;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1644,6 +1645,7 @@
     .home-playlist-copy span {
       color: var(--muted);
       font-size: 0.71875rem;
+      line-height: 1.4;
     }
 
     .source-pill {
@@ -6319,7 +6321,6 @@
       .vinyl-record { top: 11px; left: 64px; width: 172px; height: 172px; }
       .vinyl-label { width: 52px; height: 52px; }
       .continue-cover { top: 8px; width: 164px; height: 164px; border-radius: 6px; }
-      .home-playlist-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
     }
 
     @media (max-width: 960px) {
@@ -6339,7 +6340,7 @@
       .hero-grid { height: auto; grid-template-columns: 1fr; }
       .continue-card { min-height: 235px; }
       .queue-card { min-height: 228px; }
-      .home-playlist-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .home-playlist-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .player { grid-template-columns: minmax(0, 1fr) auto; margin-inline: 14px; padding-inline: 16px; }
       .player-center { display: none; }
       .volume-wrap { display: none; }
