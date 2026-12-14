@@ -3226,22 +3226,19 @@
       gap: 8px;
     }
 
-    .collection-count {
-      display: inline-flex;
-      flex: 0 0 auto;
-      align-items: center;
-      gap: 7px;
+    .view-head h1 .collection-count {
+      margin-left: 11px;
       color: var(--muted);
-      font-size: 0.78125rem;
+      font-size: 0.8125rem;
       font-weight: 520;
+      letter-spacing: 0;
+      white-space: nowrap;
+      opacity: .62;
     }
 
-    .collection-count .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #2e7def;
-      box-shadow: 0 0 0 4px rgba(46, 125, 239, .11);
+    /* 歌单总览：标题行（含计数）与右侧按钮同处一条水平带，说明单独占第二行。 */
+    .collection-page .view-head {
+      align-items: flex-start;
     }
 
     .collection-grid {

@@ -1067,7 +1067,14 @@ export function PlaylistsView({
     >
       <header className="view-head">
         <div>
-          <h1>{managing ? "管理歌单" : "我的歌单"}</h1>
+          <h1>
+            {managing ? "管理歌单" : "我的歌单"}
+            <span className="collection-count">
+              {managing
+                ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`
+                : `${visiblePlaylists.length} 个歌单`}
+            </span>
+          </h1>
           <p>
             {managing
               ? "拖动卡片调整顺序；隐藏的歌单会变暗，但会保留原来的位置。"
@@ -1075,12 +1082,6 @@ export function PlaylistsView({
           </p>
         </div>
         <div className="collection-head-actions">
-          <span className="collection-count">
-            <span className="dot" aria-hidden="true" />
-            {managing
-              ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`
-              : `${visiblePlaylists.length} 个歌单`}
-          </span>
           {managing ? (
             <button
               className="collection-primary"
