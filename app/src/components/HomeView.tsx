@@ -8,12 +8,14 @@ import {
 } from "react";
 import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
-import { usePlaylistStore, isLikedPlaylist } from "../playlistStore";
+import { usePlaylistStore, isLikedPlaylist, type MusicPlaylist } from "../playlistStore";
 import { useCoverAccent } from "../coverAccent";
+import { useHeldValue } from "../useExitMotion";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { PlaylistArtwork } from "./PlaylistArtwork";
+import { PlaylistHideConfirmDialog } from "./PlaylistHideConfirmDialog";
 import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
@@ -66,18 +68,22 @@ export function HomeView({
     [visiblePlaylists],
   );
   const setPlaylistHidden = usePlaylistStore((state) => state.setPlaylistHidden);
+  const [hideTarget, setHideTarget] = useState<MusicPlaylist | null>(null);
+  const shownHideTarget = useHeldValue(hideTarget);
   // 首页歌单卡右键：只给系统歌单「我喜欢的音乐」多一项隐藏/显示。
   const openHomePlaylistMenu = (
     event: ReactMouseEvent<HTMLElement>,
-    playlist: (typeof playlists)[number],
+    playlist: MusicPlaylist,
   ) => {
     const likedPlaylist = isLikedPlaylist(playlist);
     const toggleHidden = () => {
-      const nextHidden = !playlist.hidden;
-      setPlaylistHidden(playlist.id, nextHidden);
-      onNotify(
-        nextHidden ? `已隐藏「${playlist.title}」` : `已显示「${playlist.title}」`,
-      );
+      // 显示不用确认；隐藏先弹二次确认，避免误点把卡片收走。
+      if (!playlist.hidden) {
+        setHideTarget(playlist);
+        return;
+      }
+      setPlaylistHidden(playlist.id, false);
+      onNotify(`已显示「${playlist.title}」`);
     };
     openPlaylistMenu(event, {
       title: playlist.title,
@@ -87,6 +93,12 @@ export function HomeView({
       onOpen: () => onOpenPlaylist(playlist.id),
       onToggleHidden: likedPlaylist ? toggleHidden : undefined,
     });
+  };
+  const confirmHidePlaylist = () => {
+    if (!hideTarget) return;
+    setPlaylistHidden(hideTarget.id, true);
+    onNotify(`已隐藏「${hideTarget.title}」`);
+    setHideTarget(null);
   };
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
@@ -405,6 +417,15 @@ export function HomeView({
             ))}
           </div>
         </section>
+      ) : null}
+
+      {shownHideTarget ? (
+        <PlaylistHideConfirmDialog
+          open={hideTarget !== null}
+          playlistTitle={shownHideTarget.title}
+          onConfirm={confirmHidePlaylist}
+          onClose={() => setHideTarget(null)}
+        />
       ) : null}
     </div>
   );

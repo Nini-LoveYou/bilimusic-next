@@ -42,6 +42,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistArtwork } from "./PlaylistArtwork";
+import { PlaylistHideConfirmDialog } from "./PlaylistHideConfirmDialog";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
@@ -271,6 +272,7 @@ export function PlaylistsView({
   const [downloadAction, setDownloadAction] = useState<"all" | "selected" | null>(null);
   const [downloadProgress, setDownloadProgress] = useState("");
   const [undoRemoval, setUndoRemoval] = useState<PlaylistRemovalUndo | null>(null);
+  const [hideTarget, setHideTarget] = useState<MusicPlaylist | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -486,9 +488,20 @@ export function PlaylistsView({
   };
 
   const toggleHidden = (playlist: MusicPlaylist) => {
-    const nextHidden = !playlist.hidden;
-    setPlaylistHidden(playlist.id, nextHidden);
-    onNotify(nextHidden ? `已隐藏「${playlist.title}」` : `已显示「${playlist.title}」`);
+    // 显示不用确认；隐藏先弹二次确认，避免误点把卡片收走。
+    if (!playlist.hidden) {
+      setHideTarget(playlist);
+      return;
+    }
+    setPlaylistHidden(playlist.id, false);
+    onNotify(`已显示「${playlist.title}」`);
+  };
+
+  const confirmHidePlaylist = () => {
+    if (!hideTarget) return;
+    setPlaylistHidden(hideTarget.id, true);
+    onNotify(`已隐藏「${hideTarget.title}」`);
+    setHideTarget(null);
   };
 
   const removeTracksFromPlaylist = (
@@ -671,9 +684,20 @@ export function PlaylistsView({
   // 弹窗关闭时状态会立刻清空，退场期间要靠这里留住最后一首歌单。
   const renameOpen = renameTarget !== null && !isLikedPlaylist(renameTarget);
   const shownRenameTarget = useHeldValue(renameTarget);
+  // 同上：隐藏确认弹窗退场时也要留住标题。
+  const shownHideTarget = useHeldValue(hideTarget);
 
   const playlistDialogs = (
     <>
+      {shownHideTarget ? (
+        <PlaylistHideConfirmDialog
+          open={hideTarget !== null}
+          playlistTitle={shownHideTarget.title}
+          onConfirm={confirmHidePlaylist}
+          onClose={() => setHideTarget(null)}
+        />
+      ) : null}
+
       {shownRenameTarget ? (
         <ModalOverlay
           open={renameOpen}
