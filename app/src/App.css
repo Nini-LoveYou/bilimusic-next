@@ -5202,21 +5202,6 @@
 
     .track-action-button.is-like.is-liked .icon { fill: currentColor; }
 
-    .track-action-button.is-play {
-      border-color: var(--inverse-bg);
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .track-action-button.is-play:hover {
-      border-color: var(--inverse-bg);
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-      opacity: .86;
-    }
-
-    .track-action-button.is-play .icon { width: 13px; height: 13px; fill: currentColor; }
     .track-actions-inline.is-compact { gap: 5px; }
     .track-actions-inline.is-compact .track-action-button { width: 30px; height: 30px; }
     .track-actions-inline.is-compact .track-action-button .icon { width: 16px; height: 16px; }

@@ -193,7 +193,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const [selectedMedia, setSelectedMedia] = useState<FavoriteMedia | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<VideoDetail | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
-  const [busyBvid, setBusyBvid] = useState("");
   const [busyPartCid, setBusyPartCid] = useState<number | null>(null);
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
   const [bulkProgress, setBulkProgress] = useState("");
@@ -634,19 +633,15 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
       onNotify(`这个视频有 ${media.partCount} 个分 P，请选择要播放的一段`);
       return;
     }
-    setBusyBvid(media.bvid);
     try {
       await playFolderFrom(media.bvid);
     } catch (playError) {
       onNotify(errorMessage(playError, "无法播放这个收藏视频。"));
-    } finally {
-      setBusyBvid("");
     }
   };
 
   const playPart = async (part: VideoPart) => {
     if (!selectedVideo) return;
-    setBusyBvid(selectedVideo.bvid);
     setBusyPartCid(part.cid);
     try {
       const track = trackFromPart(selectedVideo, part);
@@ -654,7 +649,6 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
     } catch (playError) {
       onNotify(errorMessage(playError, "无法播放这个分 P。"));
     } finally {
-      setBusyBvid("");
       setBusyPartCid(null);
     }
   };
@@ -1271,11 +1265,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                       <TrackActions
                         className="is-compact"
                         track={partTrack}
-                        onPlay={() => void playPart(part)}
                         onNotify={onNotify}
-                        playTitle={`播放 ${part.title}`}
-                        playDisabled={busyPartCid !== null}
-                        playBusy={busyPartCid === part.cid}
                       />
                     </article>
                   );
@@ -1405,11 +1395,7 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                         className="is-compact"
                         track={immediateTrack}
                         resolveTrack={() => firstPartTrack(media)}
-                        onPlay={() => void playMedia(media)}
                         onNotify={onNotify}
-                        playTitle={`播放 ${media.title}`}
-                        playDisabled={busyBvid === media.bvid}
-                        playBusy={busyBvid === media.bvid}
                       />
                     )}
                   </div>

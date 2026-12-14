@@ -8,11 +8,7 @@ import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 interface TrackActionsProps {
   track?: PlayerTrack | null;
   resolveTrack?: () => Promise<PlayerTrack>;
-  onPlay: () => void;
   onNotify: (message: string) => void;
-  playTitle?: string;
-  playDisabled?: boolean;
-  playBusy?: boolean;
   className?: string;
   bilibiliVideo?: { bvid: string; title: string } | null;
   account?: BiliAccount | null;
@@ -28,11 +24,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function TrackActions({
   track = null,
   resolveTrack,
-  onPlay,
   onNotify,
-  playTitle = "播放",
-  playDisabled = false,
-  playBusy = false,
   className = "",
   bilibiliVideo = null,
   account = null,
@@ -144,19 +136,6 @@ export function TrackActions({
             <Icon name="heart" />
           </button>
         ) : null}
-        <button
-          className="track-action-button is-play"
-          type="button"
-          title={playTitle}
-          aria-label={playTitle}
-          disabled={playDisabled || playBusy}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPlay();
-          }}
-        >
-          {playBusy ? <span className="bili-spinner" /> : <Icon name="play" />}
-        </button>
       </div>
 
       {pickerTrack ? (

@@ -315,9 +315,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
                 <div className="playlist-track-actions">
                   <TrackActions
                     track={playlistTrackToPlayerTrack(track)}
-                    onPlay={() => void playFolder(selected, index)}
                     onNotify={onNotify}
-                    playTitle={`播放 ${track.title}`}
                   />
                   <button
                     className="playlist-track-remove"

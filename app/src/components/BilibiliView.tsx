@@ -805,7 +805,6 @@ export function BilibiliView({
               </div>
               <div className="bili-parts" aria-label="视频分 P">
                 {selectedVideo.parts.map((part) => {
-                  const isPlaying = playingCid === part.cid;
                   const track = trackFromVideoPart(selectedVideo, part);
                   return (
                     <article
@@ -836,11 +835,7 @@ export function BilibiliView({
                       <TrackActions
                         className="is-compact"
                         track={track}
-                        onPlay={() => void playPart(selectedVideo, part)}
                         onNotify={onNotify}
-                        playTitle={`播放 ${part.title}`}
-                        playDisabled={playingCid !== null}
-                        playBusy={isPlaying}
                         bilibiliVideo={{
                           bvid: selectedVideo.bvid,
                           title: selectedVideo.title,
@@ -1073,11 +1068,7 @@ export function BilibiliView({
                           className="is-compact"
                           track={immediateTrack}
                           resolveTrack={() => resolveTrackForItem(item)}
-                          onPlay={() => void openVideo(item)}
                           onNotify={onNotify}
-                          playTitle={`播放 ${item.title}`}
-                          playDisabled={isLoadingVideo && selectedBvid === item.bvid}
-                          playBusy={isLoadingVideo && selectedBvid === item.bvid}
                           bilibiliVideo={{ bvid: item.bvid, title: item.title }}
                           account={account}
                           onOpenAccount={onOpenAccount}
