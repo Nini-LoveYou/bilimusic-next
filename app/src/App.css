@@ -5569,21 +5569,7 @@
       font-size: 0.6875rem;
       line-height: 1.5;
     }
-    .queue-drawer-close {
-      display: grid;
-      place-items: center;
-      flex: 0 0 auto;
-      width: 34px;
-      height: 34px;
-      padding: 0;
-      border: 1px solid var(--line);
-      border-radius: 50%;
-      color: var(--muted);
-      background: var(--panel);
-      cursor: pointer;
-    }
-    .queue-drawer-close:hover { color: var(--ink); border-color: var(--line-strong); }
-    .queue-drawer-close .icon { width: 14px; height: 14px; }
+    .queue-drawer:focus { outline: none; }
 
     .queue-drawer-list {
       min-height: 0;

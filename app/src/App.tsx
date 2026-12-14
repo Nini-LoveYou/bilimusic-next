@@ -370,11 +370,7 @@ function App() {
         onNotify={showToast}
       />
 
-      <QueueDrawer
-        open={queueOpen}
-        onClose={closeQueueDrawer}
-        onNotify={showToast}
-      />
+      <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} />
 
       <LyricsDrawer open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
 

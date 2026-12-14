@@ -1,3 +1,4 @@
+// v1.4 ｜ 2026-12-14 ｜ 打开即定位当前曲目；去掉关闭与清空按钮，只留「回到当前播放」
 // v1.3 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
 // v1.1 ｜ 2026-12-06 ｜ 队列拖动排序、清空队列与回到当前播放
 
@@ -27,7 +28,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
@@ -35,7 +35,6 @@ import { useSongContextMenu } from "./SongContextMenu";
 interface QueueDrawerProps {
   open: boolean;
   onClose: () => void;
-  onNotify: (message: string) => void;
 }
 
 function formatTime(seconds: number) {
@@ -141,18 +140,16 @@ function SortableQueueRow({
   );
 }
 
-export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
+export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const toggle = usePlayerStore((state) => state.toggle);
   const moveTrack = usePlayerStore((state) => state.moveTrack);
-  const clearQueue = usePlayerStore((state) => state.clearQueue);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const currentRowRef = useRef<HTMLButtonElement>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [currentAway, setCurrentAway] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -160,7 +157,6 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -169,6 +165,12 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
   }, [open, onClose]);
 
   const { mounted, exiting } = useExitPresence(open);
+
+  useEffect(() => {
+    // 没有关闭按钮了，焦点交给抽屉本身：Tab 从第一行开始，不会跑到背后的页面里。
+    // 必须等 mounted：open 变 true 那次 render 抽屉还返回 null，focus 会落空。
+    if (mounted) drawerRef.current?.focus();
+  }, [mounted]);
 
   // 当前曲目是否已滚出可视区；只有滚出去了才需要「回到当前播放」。
   const measureCurrentVisibility = useCallback(() => {
@@ -222,126 +224,90 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
     moveTrack(Number(active.id), Number(over.id));
   };
 
-  const handleClear = () => {
-    clearQueue();
-    setConfirmClear(false);
-    onNotify("已清空播放队列");
-  };
-
   return (
-    <>
-      <div
-        className={exiting ? "queue-drawer-backdrop is-exiting" : "queue-drawer-backdrop"}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) onClose();
-        }}
+    <div
+      className={exiting ? "queue-drawer-backdrop is-exiting" : "queue-drawer-backdrop"}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside
+        className="queue-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="queue-drawer-title"
+        ref={drawerRef}
+        tabIndex={-1}
       >
-        <aside
-          className="queue-drawer"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="queue-drawer-title"
-        >
-          <header className="queue-drawer-head">
-            <div>
-              <h2 id="queue-drawer-title">当前播放队列</h2>
-              <p>
-                {queue.length > 0
-                  ? `${queue.length} 首音乐 · 当前第 ${currentIndex + 1} 首`
-                  : "队列还是空的"}
-              </p>
-            </div>
-            <div className="queue-drawer-head-actions">
-              <button
-                className={
-                  currentAway
-                    ? "queue-drawer-tool queue-drawer-locate"
-                    : "queue-drawer-tool queue-drawer-locate is-hidden"
-                }
-                type="button"
-                aria-label="回到当前播放位置"
-                title="回到当前播放位置"
-                aria-hidden={!currentAway}
-                tabIndex={currentAway ? 0 : -1}
-                disabled={queue.length === 0}
-                onClick={() => scrollToCurrent()}
-              >
-                <Icon name="disc" />
-              </button>
-              <button
-                className="queue-drawer-tool"
-                type="button"
-                aria-label="清空播放队列"
-                title="清空播放队列"
-                disabled={queue.length === 0}
-                onClick={() => setConfirmClear(true)}
-              >
-                <Icon name="trash" />
-              </button>
-              <button
-                className="queue-drawer-close"
-                type="button"
-                aria-label="关闭播放队列"
-                ref={closeRef}
-                onClick={onClose}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          </header>
-
-          {queue.length === 0 ? (
-            <div className="queue-drawer-empty">
-              <span>
-                <Icon name="queue" />
-              </span>
-              <strong>还没有可播放的音乐</strong>
-              <p>从 B站搜索或本地导入添加歌曲后，播放队列会出现在这里。</p>
-            </div>
-          ) : (
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              modifiers={[restrictToVerticalAxis]}
-              onDragEnd={handleDragEnd}
+        <header className="queue-drawer-head">
+          <div>
+            <h2 id="queue-drawer-title">当前播放队列</h2>
+            <p>
+              {queue.length > 0
+                ? `${queue.length} 首音乐 · 当前第 ${currentIndex + 1} 首`
+                : "队列还是空的"}
+            </p>
+          </div>
+          <div className="queue-drawer-head-actions">
+            <button
+              className={
+                currentAway
+                  ? "queue-drawer-tool queue-drawer-locate"
+                  : "queue-drawer-tool queue-drawer-locate is-hidden"
+              }
+              type="button"
+              aria-label="回到当前播放位置"
+              title="回到当前播放位置"
+              aria-hidden={!currentAway}
+              tabIndex={currentAway ? 0 : -1}
+              disabled={queue.length === 0}
+              onClick={() => scrollToCurrent()}
             >
-              <SortableContext
-                items={queue.map((_, index) => index)}
-                strategy={verticalListSortingStrategy}
-              >
-                <ol
-                  className="queue-drawer-list"
-                  ref={listRef}
-                  onScroll={measureCurrentVisibility}
-                >
-                  {queue.map((track, index) => (
-                    <SortableQueueRow
-                      key={`${track.id}:${index}`}
-                      track={track}
-                      index={index}
-                      isCurrent={index === currentIndex}
-                      isPlaying={isPlaying}
-                      rowRef={currentRowRef}
-                      onActivate={activateTrack}
-                    />
-                  ))}
-                </ol>
-              </SortableContext>
-            </DndContext>
-          )}
-        </aside>
-      </div>
+              <Icon name="disc" />
+            </button>
+          </div>
+        </header>
 
-      <ConfirmDialog
-        open={confirmClear}
-        eyebrow="播放队列"
-        title="清空播放队列"
-        confirmLabel="清空"
-        onConfirm={handleClear}
-        onClose={() => setConfirmClear(false)}
-      >
-        <p>将移除队列中的全部 {queue.length} 首音乐，并停止当前播放。</p>
-      </ConfirmDialog>
-    </>
+        {queue.length === 0 ? (
+          <div className="queue-drawer-empty">
+            <span>
+              <Icon name="queue" />
+            </span>
+            <strong>还没有可播放的音乐</strong>
+            <p>从 B站搜索或本地导入添加歌曲后，播放队列会出现在这里。</p>
+          </div>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={queue.map((_, index) => index)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ol
+                className="queue-drawer-list"
+                ref={listRef}
+                onScroll={measureCurrentVisibility}
+              >
+                {queue.map((track, index) => (
+                  <SortableQueueRow
+                    key={`${track.id}:${index}`}
+                    track={track}
+                    index={index}
+                    isCurrent={index === currentIndex}
+                    isPlaying={isPlaying}
+                    rowRef={currentRowRef}
+                    onActivate={activateTrack}
+                  />
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
+        )}
+      </aside>
+    </div>
   );
 }
