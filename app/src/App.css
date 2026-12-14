@@ -3231,9 +3231,19 @@
       flex: 0 0 auto;
       align-items: center;
       gap: 7px;
+      margin-right: 4px;
       color: var(--muted);
       font-size: 0.78125rem;
       font-weight: 520;
+    }
+
+    /* 计数只强化数字，单位与隐藏说明保持灰字，和右侧按钮形成视觉梯度。 */
+    .collection-count strong {
+      color: var(--ink);
+      font-size: 0.875rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
     }
 
     .collection-count .dot {
@@ -3434,6 +3444,24 @@
       box-shadow: var(--shadow-sm);
     }
     .collection-secondary { color: var(--ink); background: var(--panel); }
+    /* 歌单页「管理歌单」是模式切换，不与「新建歌单」争主按钮：无底无框，悬停才浮现浅底。 */
+    .collection-head-actions .collection-secondary.collection-ghost {
+      padding: 0 10px;
+      border-color: transparent;
+      border-radius: 10px;
+      color: var(--muted);
+      background: transparent;
+      font-weight: 620;
+      box-shadow: none;
+      transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+    }
+    .collection-head-actions .collection-secondary.collection-ghost:hover {
+      border-color: transparent;
+      color: var(--ink);
+      background: var(--panel-soft);
+      opacity: 1;
+      transform: none;
+    }
     .collection-danger { color: #b44843; background: transparent; }
     .collection-primary:hover,
     .collection-secondary:hover,
