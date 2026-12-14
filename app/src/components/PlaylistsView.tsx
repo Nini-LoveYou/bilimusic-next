@@ -1090,21 +1090,14 @@ export function PlaylistsView({
               完成
             </button>
           ) : (
-            <>
-              <button
-                className="collection-secondary collection-icon-button"
-                type="button"
-                onClick={() => setManaging(true)}
-                title="管理歌单"
-                aria-label="管理歌单"
-              >
-                <Icon name="edit" />
-              </button>
-              <button className="collection-primary" type="button" onClick={openCreate}>
-                <span>+</span>
-                新建歌单
-              </button>
-            </>
+            <button
+              className="collection-manage-link"
+              type="button"
+              onClick={() => setManaging(true)}
+            >
+              <Icon name="edit" />
+              管理歌单
+            </button>
           )}
         </div>
       </header>
@@ -1150,6 +1143,19 @@ export function PlaylistsView({
         </div>
       ) : (
         <div className="collection-grid">
+          <button
+            className="collection-card collection-create-card"
+            type="button"
+            onClick={openCreate}
+          >
+            <span className="collection-card-cover collection-create-cover">
+              <Icon name="playlist-plus" />
+            </span>
+            <span className="collection-card-copy">
+              <strong>新建歌单</strong>
+              <span>从空白开始整理</span>
+            </span>
+          </button>
           {visiblePlaylists.map((playlist) => (
             <button
               className="collection-card"

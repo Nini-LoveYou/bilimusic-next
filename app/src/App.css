@@ -3287,6 +3287,18 @@
       display: block;
     }
 
+    /* 歌单页「新建歌单」是网格第一张创建卡，复用歌单封面的尺寸与悬停抬升。 */
+    .collection-create-cover {
+      display: grid;
+      place-items: center;
+      border: 1.5px dashed var(--line-strong);
+      color: var(--accent);
+      background: linear-gradient(150deg, var(--accent-soft), var(--panel-soft));
+      box-shadow: none;
+    }
+    .collection-create-card:hover .collection-create-cover { border-color: var(--accent); }
+    .collection-card-cover.collection-create-cover .icon { width: 32px; height: 32px; }
+
     .liked-playlist-cover {
       display: grid;
       place-items: center;
@@ -3435,21 +3447,25 @@
       box-shadow: var(--shadow-sm);
     }
     .collection-secondary { color: var(--ink); background: var(--panel); }
-    /* 歌单页「管理歌单」是独立的小工具按钮，用圆形图标和新建主胶囊拉开形状层次。 */
-    .collection-head-actions .collection-secondary.collection-icon-button {
-      width: 34px;
-      padding: 0;
-      border-color: var(--line);
+    /* 歌单页「管理歌单」是页头唯一的文字操作，不再做成胶囊。 */
+    .collection-manage-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 4px;
+      border: 0;
+      border-radius: 8px;
       color: var(--muted);
-      background: var(--panel);
+      background: transparent;
+      font-size: 0.71875rem;
+      font-weight: 620;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .18s ease;
     }
-    .collection-head-actions .collection-secondary.collection-icon-button:hover {
-      border-color: transparent;
-      color: var(--ink);
-      background: var(--panel-soft);
-      opacity: 1;
-      transform: none;
-    }
+    .collection-manage-link:hover { color: var(--ink); }
+    .collection-manage-link .icon { width: 15px; height: 15px; }
     .collection-danger { color: #b44843; background: transparent; }
     .collection-primary:hover,
     .collection-secondary:hover,
