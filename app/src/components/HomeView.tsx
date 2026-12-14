@@ -27,8 +27,8 @@ interface HomeViewProps {
   onOpenPlaylist: (playlistId: string) => void;
 }
 
-// 首页只放几个入口，剩下的交给「全部歌单」。6 个刚好铺满一行的 6 列。
-const HOME_PLAYLIST_LIMIT = 6;
+// 一行不铺满：最多排 5 个歌单，右边留出「全部歌单」那一格，放不下就被面板右缘裁掉。
+const HOME_PLAYLIST_LIMIT = 5;
 
 const artClasses = ["art-a", "art-b", "art-c", "art-d", "art-e"];
 
@@ -61,8 +61,7 @@ export function HomeView({
     () => visiblePlaylists.slice(0, HOME_PLAYLIST_LIMIT),
     [visiblePlaylists],
   );
-  // 一行六格：歌单不够六格时，最后一格放「全部歌单」，行尾不会空一块。
-  const showMoreTile = homePlaylists.length < HOME_PLAYLIST_LIMIT;
+  // 一行最多 5 张歌单卡，后面永远跟一格「全部歌单」，宽度不够时由行的裁切收尾。
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -356,12 +355,6 @@ export function HomeView({
           <div className="home-section-head">
             <h2 id="home-playlists-title">我的歌单</h2>
             <span className="home-section-count">{visiblePlaylists.length} 个歌单</span>
-            {showMoreTile ? null : (
-              <button className="home-section-link" type="button" onClick={onOpenPlaylists}>
-                全部歌单
-                <Icon name="arrow" />
-              </button>
-            )}
           </div>
           <div className="home-playlist-row">
             {homePlaylists.map((playlist) => (
@@ -379,22 +372,20 @@ export function HomeView({
                 </span>
               </button>
             ))}
-            {showMoreTile ? (
-              <button
-                className="home-playlist-card"
-                type="button"
-                aria-label="查看全部歌单"
-                onClick={onOpenPlaylists}
-              >
-                <span className="home-playlist-more-tile" aria-hidden="true">
-                  <Icon name="arrow" />
-                </span>
-                <span className="home-playlist-copy">
-                  <strong>全部歌单</strong>
-                  <span>共 {visiblePlaylists.length} 个</span>
-                </span>
-              </button>
-            ) : null}
+            <button
+              className="home-playlist-card home-playlist-more"
+              type="button"
+              aria-label={`查看全部 ${visiblePlaylists.length} 个歌单`}
+              onClick={onOpenPlaylists}
+            >
+              <span className="home-playlist-more-tile" aria-hidden="true">
+                <Icon name="arrow" />
+              </span>
+              <span className="home-playlist-copy">
+                <strong>全部歌单</strong>
+                <span>共 {visiblePlaylists.length} 个</span>
+              </span>
+            </button>
           </div>
         </section>
       ) : null}

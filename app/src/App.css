@@ -1368,7 +1368,7 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
-      padding: 20px 18px 14px;
+      padding: 18px 18px 12px;
       border: 1px solid var(--line);
       border-radius: 24px;
       background: var(--panel-raised);
@@ -1380,7 +1380,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 0 3px 11px;
+      padding: 0 3px 9px;
     }
 
     .queue-head h2 {
@@ -1398,13 +1398,13 @@
     .queue-list {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
       margin: 0;
       padding: 0;
       list-style: none;
       /* 只露 4 行，整条队列都在里面滚。切歌时由 JS 平滑滚到当前曲目，
          不再整块换一批 DOM——那样每切一首都要跳一下。 */
-      height: calc(4 * 42px + 3 * 5px);
+      height: calc(4 * 40px + 3 * 4px);
       overflow: hidden;
       scrollbar-width: none;
     }
@@ -1412,7 +1412,7 @@
 
     .queue-item {
       display: block;
-      min-height: 42px;
+      min-height: 40px;
       border-radius: 11px;
       color: var(--ink);
       transition: background .18s ease;
@@ -1428,7 +1428,7 @@
       gap: 8px;
       width: 100%;
       min-width: 0;
-      min-height: 42px;
+      min-height: 40px;
       padding: 4px 7px;
       border: 0;
       border-radius: inherit;
@@ -1538,9 +1538,9 @@
       justify-content: center;
       gap: 6px;
       width: 100%;
-      min-height: 32px;
+      min-height: 30px;
       margin-top: auto;
-      padding: 6px 0 0;
+      padding: 4px 0 0;
       border: 0;
       color: var(--muted);
       background: transparent;
@@ -1553,7 +1553,7 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 18px;
+      margin-top: 16px;
     }
 
     .home-section-head {
@@ -1575,32 +1575,20 @@
       font-size: 0.75rem;
     }
 
-    .home-section-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: auto;
-      padding: 0;
-      border: 0;
-      color: var(--muted);
-      background: transparent;
-      font-size: 0.71875rem;
-      font-weight: 650;
-      cursor: pointer;
-      transition: color .18s ease;
-    }
-
-    .home-section-link:hover { color: var(--ink); }
-    .home-section-link .icon { width: 13px; height: 13px; }
-
     .home-playlist-row {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 24px;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 20px;
+      /* 行尾不铺满：最后一格「全部歌单」固定卡宽，超出部分让它在面板右缘被裁掉，
+         充当「还有更多」的提示。向右多伸 24px 是为了裁切线贴着面板边，
+         而不是停在内容区里凭空切一刀；clip-path 只裁右，卡片的投影和 hover 抬升照旧。 */
+      margin-right: -24px;
+      clip-path: inset(-56px 0 -56px -56px);
     }
 
     .home-playlist-card {
       display: flex;
+      flex: 0 0 168px;
       min-width: 0;
       flex-direction: column;
       gap: 7px;
@@ -6366,7 +6354,6 @@
       .hero-grid { height: auto; grid-template-columns: 1fr; }
       .continue-card { min-height: 235px; }
       .queue-card { min-height: 228px; }
-      .home-playlist-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .player { grid-template-columns: minmax(0, 1fr) auto; margin-inline: 14px; padding-inline: 16px; }
       .player-center { display: none; }
       .volume-wrap { display: none; }
@@ -6437,7 +6424,8 @@
       .queue-card { padding-inline: 13px; }
       .home-playlists { margin-top: 18px; }
       .home-section-head { padding-bottom: 11px; }
-      .home-playlist-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .home-playlist-row { gap: 16px; margin-right: -19px; }
+      .home-playlist-card { flex-basis: 140px; }
       .home-playlist-cover { border-radius: 14px; }
       .home-playlist-copy strong { font-size: 0.8125rem; }
       .source-page .view-head { margin-bottom: 15px; }
