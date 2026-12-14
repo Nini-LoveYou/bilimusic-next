@@ -19,7 +19,6 @@ export function PlaylistHideConfirmDialog({
   return (
     <ConfirmDialog
       open={open}
-      eyebrow="隐藏歌单"
       title="隐藏这个歌单？"
       confirmLabel="隐藏歌单"
       showClose={false}
