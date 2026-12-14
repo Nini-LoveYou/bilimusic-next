@@ -1553,14 +1553,14 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 16px;
+      margin-top: auto;
     }
 
     .home-section-head {
       display: flex;
       align-items: baseline;
       gap: 10px;
-      padding: 0 4px 7px;
+      padding: 0 4px 16px;
     }
 
     .home-section-head h2 {
@@ -1575,10 +1575,20 @@
       font-size: 0.75rem;
     }
 
+    .view.home-view {
+      /* 纵向排布，歌单区用 margin-top: auto 贴住底部：剩余空间留在上方，
+         末行不会悬在半空。高度上不去时 auto 退化为 0，仍然正常滚动。 */
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 14px;
+    }
+
+    .home-view .hero-grid { margin-bottom: 16px; }
+
     .home-playlist-row {
       display: flex;
       flex-wrap: nowrap;
-      gap: 20px;
+      gap: 16px;
       /* 行尾不铺满：最后一格「全部歌单」固定卡宽，超出部分让它在面板右缘被裁掉，
          充当「还有更多」的提示。向右多伸 24px 是为了裁切线贴着面板边，
          而不是停在内容区里凭空切一刀；clip-path 只裁右，卡片的投影和 hover 抬升照旧。 */
@@ -1588,7 +1598,7 @@
 
     .home-playlist-card {
       display: flex;
-      flex: 0 0 168px;
+      flex: 0 0 172px;
       min-width: 0;
       flex-direction: column;
       gap: 7px;
@@ -6422,7 +6432,7 @@
       .quality-pill { height: 21px; padding-inline: 7px; font-size: 0.65625rem; line-height: 19px; }
       .hero-progress { max-width: 280px; }
       .queue-card { padding-inline: 13px; }
-      .home-playlists { margin-top: 18px; }
+      .home-playlists { margin-top: auto; }
       .home-section-head { padding-bottom: 11px; }
       .home-playlist-row { gap: 16px; margin-right: -19px; }
       .home-playlist-card { flex-basis: 140px; }
