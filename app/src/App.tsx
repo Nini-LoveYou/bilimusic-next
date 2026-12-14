@@ -230,6 +230,12 @@ function App() {
     setPlaylistFocusId(playlistId);
   };
 
+  // 从首页进来的歌单详情，返回时回首页：清掉定位，下次从侧栏进歌单仍然是列表。
+  const leavePlaylistToHome = () => {
+    setPlaylistFocusId(null);
+    setActiveRail("now-playing");
+  };
+
   const toggleLike = () => {
     if (!currentTrack) {
       showToast("请先播放一首音乐");
@@ -280,6 +286,7 @@ function App() {
           <PlaylistsView
             key={playlistRailRequest}
             initialPlaylistId={playlistFocusId}
+            onBackToHome={leavePlaylistToHome}
             onNotify={showToast}
           />
         );

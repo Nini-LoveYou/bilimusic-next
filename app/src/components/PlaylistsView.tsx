@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -49,6 +50,8 @@ interface PlaylistsViewProps {
   onNotify: (message: string) => void;
   /** 从首页歌单卡点进来时，直接展开这个歌单的详情。 */
   initialPlaylistId?: string | null;
+  /** 从首页进来的详情，返回键要回首页而不是歌单列表。 */
+  onBackToHome?: () => void;
 }
 
 const dragModifiers = [restrictToParentElement];
@@ -236,7 +239,11 @@ function SortablePlaylistTrackRow({
   );
 }
 
-export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsViewProps) {
+export function PlaylistsView({
+  onNotify,
+  initialPlaylistId = null,
+  onBackToHome,
+}: PlaylistsViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const { openPlaylistMenu } = usePlaylistContextMenu();
   const playlists = usePlaylistStore((state) => state.playlists);
@@ -255,6 +262,8 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialPlaylistId);
+  // 从首页卡片直接进来的那一次：返回键要回首页。在歌单页内部自己换歌单后不再算「从首页进来」。
+  const [enteredFromHome, setEnteredFromHome] = useState(initialPlaylistId !== null);
   const [managing, setManaging] = useState(false);
   const [managingTracks, setManagingTracks] = useState(false);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
@@ -270,6 +279,19 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
   const [renameDescription, setRenameDescription] = useState("");
   const [renameCover, setRenameCover] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MusicPlaylist | null>(null);
+  // 详情页统一的「返回」：按入口决定回首页还是回歌单列表，按钮和 Esc 共用。
+  const leaveDetail = useCallback(() => {
+    setManagingTracks(false);
+    setDeleteTarget(null);
+    setSelectedTrackIds(new Set());
+    setRemoveSelectedOpen(false);
+    if (enteredFromHome && onBackToHome) {
+      setEnteredFromHome(false);
+      onBackToHome();
+      return;
+    }
+    setSelectedId(null);
+  }, [enteredFromHome, onBackToHome]);
   // 列表与详情互相切换时，先让旧页面淡出再换内容，避免瞬间跳变。
   const { held: viewSelectedId, exiting: viewExiting } = useHoldForExit(selectedId);
   const selected = playlists.find((playlist) => playlist.id === viewSelectedId) ?? null;
@@ -347,10 +369,7 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
 
       if (event.key === "Escape") {
         event.preventDefault();
-        setSelectedId(null);
-        setManagingTracks(false);
-        setSelectedTrackIds(new Set());
-        setRemoveSelectedOpen(false);
+        leaveDetail();
         return;
       }
 
@@ -378,6 +397,7 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
     undoRemovalForSelected,
     restoreTracks,
     onNotify,
+    leaveDetail,
   ]);
 
   const openCreate = () => {
@@ -740,6 +760,8 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
     </>
   );
 
+  const backToHome = enteredFromHome && onBackToHome !== undefined;
+
   if (selected) {
     const liked = isLikedPlaylist(selected);
     return (
@@ -749,22 +771,19 @@ export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsV
         }`}
         data-panel="playlists"
       >
-        <nav className="collection-crumb" aria-label="返回歌单列表">
+        <nav
+          className="collection-crumb"
+          aria-label={backToHome ? "返回首页" : "返回歌单列表"}
+        >
           <button
             className="collection-crumb-back"
             type="button"
-            aria-label="返回歌单列表"
-            onClick={() => {
-              setSelectedId(null);
-              setManagingTracks(false);
-              setDeleteTarget(null);
-              setSelectedTrackIds(new Set());
-              setRemoveSelectedOpen(false);
-            }}
+            aria-label={backToHome ? "返回首页" : "返回歌单列表"}
+            onClick={leaveDetail}
           >
             <Icon name="arrow" />
           </button>
-          <span>我的歌单</span>
+          <span>{backToHome ? "首页" : "我的歌单"}</span>
         </nav>
         <header className="collection-detail-head">
           <PlaylistArtwork playlist={selected} className="collection-detail-cover" />
