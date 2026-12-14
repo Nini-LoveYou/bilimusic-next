@@ -1143,19 +1143,6 @@ export function PlaylistsView({
         </div>
       ) : (
         <div className="collection-grid">
-          <button
-            className="collection-card collection-create-card"
-            type="button"
-            onClick={openCreate}
-          >
-            <span className="collection-card-cover collection-create-cover">
-              <Icon name="playlist-plus" />
-            </span>
-            <span className="collection-card-copy">
-              <strong>新建歌单</strong>
-              <span>从空白开始整理</span>
-            </span>
-          </button>
           {visiblePlaylists.map((playlist) => (
             <button
               className="collection-card"
@@ -1173,6 +1160,19 @@ export function PlaylistsView({
               </span>
             </button>
           ))}
+          <button
+            className="collection-card collection-create-card"
+            type="button"
+            onClick={openCreate}
+          >
+            <span className="collection-card-cover collection-create-cover">
+              <Icon name="playlist-plus" />
+            </span>
+            <span className="collection-card-copy">
+              <strong>新建歌单</strong>
+              <span>从空白开始整理</span>
+            </span>
+          </button>
         </div>
       )}
 
