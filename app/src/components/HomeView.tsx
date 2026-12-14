@@ -1,15 +1,18 @@
 import {
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
 import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
+import { usePlaylistStore } from "../playlistStore";
 import { useCoverAccent } from "../coverAccent";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { PlaylistArtwork } from "./PlaylistArtwork";
 import { useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
@@ -20,7 +23,12 @@ interface HomeViewProps {
   onAddToPlaylist: () => void;
   onOpenLocal: () => void;
   onOpenQueue: () => void;
+  onOpenPlaylists: () => void;
+  onOpenPlaylist: (playlistId: string) => void;
 }
+
+// 首页只放几个入口，剩下的交给「全部歌单」。
+const HOME_PLAYLIST_LIMIT = 5;
 
 const artClasses = ["art-a", "art-b", "art-c", "art-d", "art-e"];
 
@@ -37,10 +45,18 @@ export function HomeView({
   onAddToPlaylist,
   onOpenLocal,
   onOpenQueue,
+  onOpenPlaylists,
+  onOpenPlaylist,
 }: HomeViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const greeting = useGreeting();
   const displayName = account?.isLoggedIn ? account.name.trim() : "";
+  const playlists = usePlaylistStore((state) => state.playlists);
+  // 顺序跟「我的歌单」页面一致：那边拖动排过序，首页不再自己算一套。
+  const homePlaylists = useMemo(
+    () => playlists.filter((playlist) => !playlist.hidden).slice(0, HOME_PLAYLIST_LIMIT),
+    [playlists],
+  );
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -328,6 +344,36 @@ export function HomeView({
           </button>
         </section>
       </div>
+
+      {homePlaylists.length > 0 ? (
+        <section className="home-playlists" aria-labelledby="home-playlists-title">
+          <div className="home-section-head">
+            <h2 id="home-playlists-title">我的歌单</h2>
+            <span className="home-section-count">{playlists.filter((item) => !item.hidden).length} 个歌单</span>
+            <button className="home-section-link" type="button" onClick={onOpenPlaylists}>
+              全部歌单
+              <Icon name="arrow" />
+            </button>
+          </div>
+          <div className="home-playlist-row">
+            {homePlaylists.map((playlist) => (
+              <button
+                key={playlist.id}
+                className="home-playlist-card"
+                type="button"
+                aria-label={`打开歌单《${playlist.title}》`}
+                onClick={() => onOpenPlaylist(playlist.id)}
+              >
+                <PlaylistArtwork playlist={playlist} className="home-playlist-cover" />
+                <span className="home-playlist-copy">
+                  <strong>{playlist.title}</strong>
+                  <span>{playlist.tracks.length} 首音乐</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

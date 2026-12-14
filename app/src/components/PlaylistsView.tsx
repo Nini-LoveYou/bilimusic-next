@@ -30,7 +30,6 @@ import { startTrackDownload } from "../downloadActions";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import {
   isLikedPlaylist,
-  playlistCoverUrl,
   playlistTrackToPlayerTrack,
   usePlaylistStore,
   type MusicPlaylist,
@@ -41,12 +40,15 @@ import { useHeldValue, useHoldForExit } from "../useExitMotion";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
+import { PlaylistArtwork } from "./PlaylistArtwork";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
 import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 
 interface PlaylistsViewProps {
   onNotify: (message: string) => void;
+  /** 从首页歌单卡点进来时，直接展开这个歌单的详情。 */
+  initialPlaylistId?: string | null;
 }
 
 const dragModifiers = [restrictToParentElement];
@@ -74,30 +76,6 @@ function formatDuration(seconds: number) {
 
 function pendingBvid(trackId: string) {
   return trackId.match(/^bilibili:(BV[0-9A-Za-z]+):/)?.[1] ?? "";
-}
-
-function PlaylistArtwork({
-  playlist,
-  className,
-}: {
-  playlist: MusicPlaylist;
-  className: string;
-}) {
-  if (isLikedPlaylist(playlist)) {
-    return (
-      <span className={`liked-playlist-cover ${className}`.trim()} aria-hidden="true">
-        <Icon name="heart" />
-      </span>
-    );
-  }
-  return (
-    <RemoteArtwork
-      className={className}
-      src={playlistCoverUrl(playlist)}
-      fallbackIcon="playlist"
-      variant="card"
-    />
-  );
 }
 
 function SortablePlaylistCard({
@@ -258,7 +236,7 @@ function SortablePlaylistTrackRow({
   );
 }
 
-export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
+export function PlaylistsView({ onNotify, initialPlaylistId = null }: PlaylistsViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const { openPlaylistMenu } = usePlaylistContextMenu();
   const playlists = usePlaylistStore((state) => state.playlists);
@@ -276,7 +254,7 @@ export function PlaylistsView({ onNotify }: PlaylistsViewProps) {
   const currentTrackId = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id ?? null,
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialPlaylistId);
   const [managing, setManaging] = useState(false);
   const [managingTracks, setManagingTracks] = useState(false);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());

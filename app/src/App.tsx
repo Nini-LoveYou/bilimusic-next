@@ -51,6 +51,7 @@ function App() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
+  const [playlistFocusId, setPlaylistFocusId] = useState<string | null>(null);
   const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -192,6 +193,8 @@ function App() {
   const changeRail = (rail: RailKey) => {
     if (rail === "playlists") {
       setPlaylistRailRequest((current) => current + 1);
+      // 侧栏点进歌单默认回到列表；首页卡片会在 changeRail 之后再把定位补上。
+      setPlaylistFocusId(null);
     }
     // 已经在收藏夹里点时也让视图重挂载，从收藏夹详情退回列表。
     if (rail === "favorites") {
@@ -219,6 +222,12 @@ function App() {
       settings: "偏好与设置",
     };
     showToast(`已切换到「${labels[rail]}」`);
+  };
+
+  // 首页歌单卡：先走 changeRail（它会把上一次的定位清空），再把要展开的歌单补上。
+  const openPlaylistFromHome = (playlistId: string) => {
+    changeRail("playlists");
+    setPlaylistFocusId(playlistId);
   };
 
   const toggleLike = () => {
@@ -267,7 +276,13 @@ function App() {
   const renderView = (key: string) => {
     switch (key) {
       case "playlists":
-        return <PlaylistsView key={playlistRailRequest} onNotify={showToast} />;
+        return (
+          <PlaylistsView
+            key={playlistRailRequest}
+            initialPlaylistId={playlistFocusId}
+            onNotify={showToast}
+          />
+        );
       case "favorites":
         return (
           <FavoritesView
@@ -306,6 +321,8 @@ function App() {
             }}
             onOpenLocal={() => setActiveSource("local")}
             onOpenQueue={openQueueDrawer}
+            onOpenPlaylists={() => changeRail("playlists")}
+            onOpenPlaylist={openPlaylistFromHome}
           />
         );
     }
