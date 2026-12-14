@@ -1423,8 +1423,10 @@
       text-align: left;
       cursor: pointer;
       /* 缩进用内边距做过渡。改栅格列宽是不行的——Chromium 不插值
-         grid-template-columns，每次切换都是硬跳。 */
-      transition: padding-left .24s cubic-bezier(.4, 0, .2, 1);
+         grid-template-columns，每次切换都是硬跳。
+         时长放宽到 460ms、尾部收得更长，才有一点点滑过去的感觉；
+         240ms 那档看着只是闪了一下。 */
+      transition: padding-left .46s cubic-bezier(.22, 1, .36, 1);
     }
     .queue-item.is-current .queue-item-main { color: var(--ink); }
     /* 缩进只跟「正在响」走；暂停后 equalizer 收回去，整行也回到原位。 */
@@ -1441,7 +1443,9 @@
       pointer-events: none;
       opacity: 0;
       transform: translateX(-3px);
-      transition: opacity .2s ease, transform .24s cubic-bezier(.4, 0, .2, 1);
+      transition:
+        opacity .28s ease,
+        transform .46s cubic-bezier(.22, 1, .36, 1);
     }
     .queue-item.is-playing .queue-item-flag {
       opacity: 1;
