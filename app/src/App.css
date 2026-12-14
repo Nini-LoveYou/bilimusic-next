@@ -1575,6 +1575,24 @@
       font-size: 0.75rem;
     }
 
+    .home-section-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      padding: 0;
+      border: 0;
+      color: var(--muted);
+      background: transparent;
+      font-size: 0.71875rem;
+      font-weight: 650;
+      cursor: pointer;
+      transition: color .18s ease;
+    }
+
+    .home-section-link:hover { color: var(--ink); }
+    .home-section-link .icon { width: 13px; height: 13px; }
+
     .view.home-view {
       /* 纵向排布，歌单区用 margin-top: auto 贴住底部：剩余空间留在上方，
          末行不会悬在半空。高度上不去时 auto 退化为 0，仍然正常滚动。 */
@@ -1586,19 +1604,13 @@
     .home-view .hero-grid { margin-bottom: 16px; }
 
     .home-playlist-row {
-      display: flex;
-      flex-wrap: nowrap;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 16px;
-      /* 行尾不铺满：最后一格「全部歌单」固定卡宽，超出部分让它在面板右缘被裁掉，
-         充当「还有更多」的提示。向右多伸 24px 是为了裁切线贴着面板边，
-         而不是停在内容区里凭空切一刀；clip-path 只裁右，卡片的投影和 hover 抬升照旧。 */
-      margin-right: -24px;
-      clip-path: inset(-56px 0 -56px -56px);
     }
 
     .home-playlist-card {
       display: flex;
-      flex: 0 0 172px;
       min-width: 0;
       flex-direction: column;
       gap: 7px;
@@ -1624,28 +1636,6 @@
     .home-playlist-card:hover .home-playlist-cover {
       transform: translateY(-4px);
       box-shadow: 0 20px 38px rgba(26, 42, 50, .15);
-    }
-
-    /* 一行六格：歌单不足六格时，最后一格放「全部歌单」，行尾不留一块空白。
-       做成虚线方框，跟真封面区分开。 */
-    .home-playlist-more-tile {
-      display: grid;
-      place-items: center;
-      width: 100%;
-      aspect-ratio: 1;
-      border: 1px dashed color-mix(in srgb, var(--line-strong) 90%, transparent);
-      border-radius: 16px;
-      color: var(--muted);
-      background: color-mix(in srgb, var(--panel-soft) 46%, transparent);
-      transition: border-color .2s ease, color .2s ease, background .2s ease;
-    }
-
-    .home-playlist-more-tile .icon { width: 22px; height: 22px; }
-
-    .home-playlist-card:hover .home-playlist-more-tile {
-      border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
-      color: var(--accent);
-      background: color-mix(in srgb, var(--accent-soft) 46%, transparent);
     }
 
     .home-playlist-copy {
@@ -6364,6 +6354,7 @@
       .hero-grid { height: auto; grid-template-columns: 1fr; }
       .continue-card { min-height: 235px; }
       .queue-card { min-height: 228px; }
+      .home-playlist-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .player { grid-template-columns: minmax(0, 1fr) auto; margin-inline: 14px; padding-inline: 16px; }
       .player-center { display: none; }
       .volume-wrap { display: none; }
@@ -6434,8 +6425,7 @@
       .queue-card { padding-inline: 13px; }
       .home-playlists { margin-top: auto; }
       .home-section-head { padding-bottom: 11px; }
-      .home-playlist-row { gap: 16px; margin-right: -19px; }
-      .home-playlist-card { flex-basis: 140px; }
+      .home-playlist-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .home-playlist-cover { border-radius: 14px; }
       .home-playlist-copy strong { font-size: 0.8125rem; }
       .source-page .view-head { margin-bottom: 15px; }
