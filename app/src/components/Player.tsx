@@ -1,6 +1,6 @@
 // v1.3 ｜ 2026-12-12 ｜ 移除下载进度按钮
 
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -68,6 +68,44 @@ export function Player({
   const isMuted = muted || volume <= 0;
   const volumeIcon = isMuted ? "volume-mute" : volume <= 0.5 ? "volume-low" : "volume";
   const volumeLabel = isMuted ? "取消静音" : "静音";
+  const volumePercent = Math.round(volume * 100);
+
+  const [volumeHudVisible, setVolumeHudVisible] = useState(false);
+  const volumeHudTimer = useRef<number | null>(null);
+  const volumeInputRef = useRef<HTMLInputElement>(null);
+
+  // 音量数字只在调整期间浮出，停手 1.2 秒后淡出。
+  const revealVolumeHud = useCallback(() => {
+    setVolumeHudVisible(true);
+    if (volumeHudTimer.current !== null) window.clearTimeout(volumeHudTimer.current);
+    volumeHudTimer.current = window.setTimeout(() => {
+      volumeHudTimer.current = null;
+      setVolumeHudVisible(false);
+    }, 1200);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (volumeHudTimer.current !== null) window.clearTimeout(volumeHudTimer.current);
+    },
+    [],
+  );
+
+  // 原生 range 在 Chromium 里不响应滚轮，这里补 1% 微调；preventDefault 需要非 passive 监听。
+  useEffect(() => {
+    const element = volumeInputRef.current;
+    if (!element) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const step = event.deltaY < 0 ? 0.01 : -0.01;
+      const next = Math.round((usePlayerStore.getState().volume + step) * 100) / 100;
+      setVolume(next);
+      revealVolumeHud();
+    };
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
+  }, [revealVolumeHud, setVolume]);
 
   const handlePlayToggle = () => {
     if (!hasTrack) {
@@ -249,13 +287,34 @@ export function Player({
           </button>
           <input
             className="volume"
+            ref={volumeInputRef}
             type="range"
             min="0"
             max="100"
-            value={Math.round(volume * 100)}
+            step="1"
+            value={volumePercent}
             aria-label="音量"
-            onChange={(event) => setVolume(Number(event.target.value) / 100)}
+            aria-valuetext={isMuted ? "已静音" : `${volumePercent}%`}
+            style={{ "--volume-fill": `${volumePercent}%` } as CSSProperties}
+            onChange={(event) => {
+              setVolume(Number(event.target.value) / 100);
+              revealVolumeHud();
+            }}
+            onKeyDown={(event) => {
+              if (
+                event.key.startsWith("Arrow") ||
+                event.key === "Home" ||
+                event.key === "End" ||
+                event.key === "PageUp" ||
+                event.key === "PageDown"
+              ) {
+                revealVolumeHud();
+              }
+            }}
           />
+          <span className={`volume-value${volumeHudVisible ? " is-visible" : ""}`} aria-hidden="true">
+            {isMuted ? "MUTE" : `${volumePercent}%`}
+          </span>
         </div>
       </div>
     </footer>

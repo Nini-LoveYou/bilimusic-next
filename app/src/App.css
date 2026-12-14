@@ -5510,7 +5510,7 @@
 
     .player-actions { justify-content: flex-end; gap: 5px; }
 
-    .volume-wrap { display: flex; align-items: center; gap: 4px; margin-left: 2px; color: var(--muted); }
+    .volume-wrap { position: relative; display: flex; align-items: center; gap: 4px; margin-left: 2px; color: var(--muted); }
     .volume-wrap .icon { width: 16px; height: 16px; }
 
     .volume-button {
@@ -5530,12 +5530,68 @@
     .volume-button:hover { color: var(--ink); background: var(--panel-soft); }
     .volume-button.is-muted { color: var(--ink); }
 
+    /* 行程放长到 150px、thumb 统一自绘，避免不同 WebView2 版本的原生尺寸差异把灵敏度放大 */
     .volume {
-      width: 76px;
-      height: 3px;
-      accent-color: var(--ink);
+      width: 150px;
+      height: 18px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
       cursor: pointer;
     }
+
+    .volume::-webkit-slider-runnable-track {
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        var(--ink) 0 var(--volume-fill, 0%),
+        var(--line-strong) var(--volume-fill, 0%) 100%
+      );
+    }
+
+    .volume::-webkit-slider-thumb {
+      width: 11px;
+      height: 11px;
+      margin-top: -4px;
+      border: 0;
+      border-radius: 50%;
+      appearance: none;
+      -webkit-appearance: none;
+      background: var(--ink);
+      box-shadow: 0 1px 4px #0000002b;
+      transition: transform .16s ease;
+    }
+
+    .volume:hover::-webkit-slider-thumb,
+    .volume:focus-visible::-webkit-slider-thumb { transform: scale(1.18); }
+
+    .volume:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 999px; }
+
+    .volume-value {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 5px);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--panel);
+      font-size: 0.625rem;
+      font-weight: 640;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.5;
+      letter-spacing: .02em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(3px);
+      transition: opacity .14s ease, transform .14s ease;
+    }
+
+    .volume-value.is-visible { opacity: 1; transform: translateY(0); }
 
     .queue-drawer-backdrop {
       position: fixed;
