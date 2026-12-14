@@ -935,7 +935,9 @@
       display: grid;
       grid-template-columns: minmax(0, 1.55fr) minmax(320px, .8fr);
       gap: 18px;
-      height: 252px;
+      /* 用最小高度而不是固定高度：队列卡的标题行 + 4 行队列 + 「打开完整队列」
+         实际需要约 280px，写死 252px 时内容会溢出容器，下面一块就会压上来。 */
+      min-height: 252px;
     }
 
     .continue-card {
@@ -1543,7 +1545,7 @@
 
     /* 首页下半屏：歌单入口。顺序沿用「我的歌单」页排好的顺序，这里不自己排。 */
     .home-playlists {
-      margin-top: 26px;
+      margin-top: 32px;
     }
 
     .home-section-head {
