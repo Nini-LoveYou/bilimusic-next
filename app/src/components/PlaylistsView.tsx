@@ -1075,12 +1075,12 @@ export function PlaylistsView({
           </p>
         </div>
         <div className="collection-head-actions">
-          <div className="source-status is-blue">
+          <span className="collection-count">
             <span className="dot" aria-hidden="true" />
             {managing
               ? `${playlists.length} 个歌单${hiddenCount ? ` · ${hiddenCount} 个已隐藏` : ""}`
               : `${visiblePlaylists.length} 个歌单`}
-          </div>
+          </span>
           {managing ? (
             <button
               className="collection-primary"
@@ -1091,16 +1091,16 @@ export function PlaylistsView({
             </button>
           ) : (
             <>
-              <button className="collection-primary" type="button" onClick={openCreate}>
-                <span>+</span>
-                新建歌单
-              </button>
               <button
                 className="collection-secondary"
                 type="button"
                 onClick={() => setManaging(true)}
               >
                 管理歌单
+              </button>
+              <button className="collection-primary" type="button" onClick={openCreate}>
+                <span>+</span>
+                新建歌单
               </button>
             </>
           )}

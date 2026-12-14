@@ -3226,6 +3226,24 @@
       gap: 8px;
     }
 
+    .collection-count {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 0.78125rem;
+      font-weight: 520;
+    }
+
+    .collection-count .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2e7def;
+      box-shadow: 0 0 0 4px rgba(46, 125, 239, .11);
+    }
+
     .collection-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
