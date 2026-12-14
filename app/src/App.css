@@ -774,6 +774,24 @@
       box-shadow: var(--shadow-md);
     }
 
+    /* 列表滚到中间时，最后一行会被面板下边缘硬切一刀。
+       盖一层面板色到透明的渐变，让内容淡出去而不是被切掉；
+       渐变 28px 比 .view 的 30px 下内边距矮一点，所以滚到底时
+       最后一行落在渐变之外，不会被误淡。 */
+    .main-panel::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      /* 右侧让出 8px 给滚动条：否则滚到底时滑块底部会被一起淡掉。
+         这块正好是 .view 的右侧内边距，不会有内容露在外面。 */
+      right: 8px;
+      height: 28px;
+      z-index: 2;
+      pointer-events: none;
+      background: linear-gradient(to top, var(--panel) 0, transparent 100%);
+    }
+
     .view {
       display: none;
       height: 100%;
