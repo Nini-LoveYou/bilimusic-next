@@ -3435,18 +3435,18 @@
       box-shadow: var(--shadow-sm);
     }
     .collection-secondary { color: var(--ink); background: var(--panel); }
-    /* 歌单页「管理歌单」独立于新建按钮，只把描边框换成更轻的浅底；悬停加深底色。 */
-    .collection-head-actions .collection-secondary.collection-ghost {
+    /* 歌单页「管理歌单」是独立的小工具按钮，用圆形图标和新建主胶囊拉开形状层次。 */
+    .collection-head-actions .collection-secondary.collection-icon-button {
+      width: 34px;
+      padding: 0;
+      border-color: var(--line);
+      color: var(--muted);
+      background: var(--panel);
+    }
+    .collection-head-actions .collection-secondary.collection-icon-button:hover {
       border-color: transparent;
       color: var(--ink);
       background: var(--panel-soft);
-      font-weight: 620;
-      box-shadow: none;
-      transition: transform .18s ease, opacity .18s ease, background-color .18s ease;
-    }
-    .collection-head-actions .collection-secondary.collection-ghost:hover {
-      color: var(--ink);
-      background: var(--line);
       opacity: 1;
       transform: none;
     }

@@ -1092,11 +1092,13 @@ export function PlaylistsView({
           ) : (
             <>
               <button
-                className="collection-secondary collection-ghost"
+                className="collection-secondary collection-icon-button"
                 type="button"
                 onClick={() => setManaging(true)}
+                title="管理歌单"
+                aria-label="管理歌单"
               >
-                管理歌单
+                <Icon name="edit" />
               </button>
               <button className="collection-primary" type="button" onClick={openCreate}>
                 <span>+</span>
