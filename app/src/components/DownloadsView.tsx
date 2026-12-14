@@ -162,7 +162,6 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
     () => tracks.reduce((sum, track) => sum + track.sizeBytes, 0),
     [tracks],
   );
-  const headerCover = tracks.find((track) => Boolean(track.coverUrl)) ?? tracks[0] ?? null;
 
   const pendingTasks = useMemo(
     () => downloadTasks.filter((task) => isPendingDownload(task.stage)),
@@ -196,7 +195,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       tracks.length > 0 ? `${tracks.length} 首音乐 · 共 ${formatBytes(totalSize)}` : null,
     ]
       .filter(Boolean)
-      .join(" · ") || "下载完成的音乐会出现在这里";
+      .join(" · ");
 
   const playAt = async (index: number) => {
     if (tracks.length === 0) return;
@@ -317,16 +316,12 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       data-panel="downloads"
     >
       <header className="collection-detail-head">
-        <RemoteArtwork
-          className="collection-detail-cover"
-          src={headerCover?.coverUrl ?? null}
-          fallbackIcon="download"
-          variant="card"
-        />
+        <span className="page-emblem" aria-hidden="true">
+          <Icon name="download" />
+        </span>
         <div className="collection-detail-copy">
           <h1>下载中心</h1>
-          <p>下载歌曲会保存到下方目录，FLAC 保留无损，AAC 转为 MP3 320K。</p>
-          <small>{headerSummary}</small>
+          {headerSummary ? <small>{headerSummary}</small> : null}
         </div>
         <div className="collection-detail-actions">
           <button

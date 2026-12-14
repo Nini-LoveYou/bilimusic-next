@@ -418,12 +418,11 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       data-panel="settings"
     >
       <header className="collection-detail-head">
-        <span className="settings-emblem" aria-hidden="true">
+        <span className="page-emblem" aria-hidden="true">
           <Icon name="settings" />
         </span>
         <div className="collection-detail-copy">
           <h1>偏好与设置</h1>
-          <p>集中管理外观、默认音质、下载位置、缓存与诊断。</p>
           <small>
             {meta ? `${meta.name} v${meta.version}` : "正在读取版本信息"}
           </small>

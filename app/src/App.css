@@ -3440,46 +3440,57 @@
       margin-bottom: 20px;
     }
 
-    /* ── 播放历史 / 下载中心 / 偏好与设置：抬头只留大标题 ──
-       这三页不再有「播放记录 / 离线音乐 / 应用设置」这行小字；
-       标题区与封面拉成同高：标题盒贴封面顶，统计小字被推到封面底，
-       描述留在中间，不再整块垂直居中后上下都悬空。 */
+    /* ── 播放历史 / 下载中心 / 偏好与设置：抬头收成一行小图标 + 标题 ──
+       这三页是功能页，识别靠图标而不是歌曲封面，同一份 36px 图标块也
+       保证三页看起来是同一套骨架；标题从 1.8125rem 收到 1.5rem，
+       与图标同处一行，右侧按钮组跟着居中对齐，抬头不再占两行高度。 */
+    .page-emblem {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 36px;
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background:
+        radial-gradient(circle at 32% 28%, var(--accent-soft), transparent 56%),
+        var(--panel-soft);
+      color: var(--ink-2);
+      box-shadow: 0 6px 16px rgba(26, 42, 50, .07);
+    }
+    .page-emblem .icon { width: 17px; height: 17px; }
+
     .collection-page[data-panel="history"] .collection-detail-head,
     .collection-page[data-panel="downloads"] .collection-detail-head,
     .collection-page[data-panel="settings"] .collection-detail-head {
-      align-items: stretch;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 18px;
     }
     .collection-page[data-panel="history"] .collection-detail-copy,
     .collection-page[data-panel="downloads"] .collection-detail-copy,
     .collection-page[data-panel="settings"] .collection-detail-copy {
       display: flex;
       flex-direction: column;
+      gap: 3px;
     }
-    /* 封面是正方形，不参与拉伸，否则窄屏会被撑成竖条 */
-    .collection-page[data-panel="history"] .collection-detail-cover,
-    .collection-page[data-panel="downloads"] .collection-detail-cover,
-    .collection-page[data-panel="settings"] .settings-emblem {
-      align-self: flex-start;
-    }
-    /* 标题原来的 5px 上边距是给那行小字留的，去掉小字后归零才贴得住封面顶 */
+    /* 标题原来的 5px 上边距是给 eyebrow 小字留的，去掉后归零才和图标居中对齐 */
     .collection-page[data-panel="history"] .collection-detail-copy h1,
     .collection-page[data-panel="downloads"] .collection-detail-copy h1,
     .collection-page[data-panel="settings"] .collection-detail-copy h1 {
       margin-top: 0;
+      font-size: 1.5rem;
     }
-    /* 统计小字吃掉标题区剩余高度，底边跟封面底齐平；padding-top 保住至少 6px 的呼吸 */
     .collection-page[data-panel="history"] .collection-detail-copy small,
     .collection-page[data-panel="downloads"] .collection-detail-copy small,
     .collection-page[data-panel="settings"] .collection-detail-copy small {
-      margin-top: auto;
-      padding-top: 6px;
+      margin-top: 0;
     }
-    /* 右侧按钮组也压到封面底，和统计小字落在同一条线上；换行时行内按钮同样底对齐 */
     .collection-page[data-panel="history"] .collection-detail-actions,
     .collection-page[data-panel="downloads"] .collection-detail-actions,
     .collection-page[data-panel="settings"] .collection-detail-actions {
-      align-self: flex-end;
-      align-items: flex-end;
+      align-self: center;
+      align-items: center;
     }
 
     .collection-back {
@@ -6773,26 +6784,6 @@
     }
 
     /* 设置页诊断区 */
-    .settings-emblem {
-      display: grid;
-      place-items: center;
-      flex: 0 0 auto;
-      width: 104px;
-      aspect-ratio: 1;
-      border: 1px solid var(--line);
-      border-radius: 23px;
-      background:
-        radial-gradient(circle at 32% 28%, var(--accent-soft), transparent 56%),
-        var(--panel-soft);
-      color: var(--ink-2);
-      box-shadow: 0 14px 30px rgba(26, 42, 50, .1);
-    }
-
-    .settings-emblem .icon {
-      width: 34px;
-      height: 34px;
-    }
-
     .settings-card {
       --settings-body: color-mix(in srgb, var(--ink) 78%, transparent);
       --settings-hint: color-mix(in srgb, var(--muted) 70%, transparent);
@@ -7335,16 +7326,6 @@
     }
 
     @media (max-width: 720px) {
-      .settings-emblem {
-        width: 72px;
-        border-radius: 18px;
-      }
-
-      .settings-emblem .icon {
-        width: 26px;
-        height: 26px;
-      }
-
       .settings-card {
         padding: 18px;
       }

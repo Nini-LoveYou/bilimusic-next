@@ -59,8 +59,6 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
 
   const uniqueEntries = useMemo(() => selectUniqueHistory(entries), [entries]);
   const latest = uniqueEntries[0] ?? null;
-  const headerCover =
-    uniqueEntries.find((entry) => Boolean(trackArtwork(entry))) ?? latest;
 
   const groups = useMemo(() => {
     const grouped = new Map<string, HistoryGroup>();
@@ -109,19 +107,11 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
   return (
     <div className="view source-page collection-page history-page is-active" data-panel="history">
       <header className="collection-detail-head">
-        <RemoteArtwork
-          className="collection-detail-cover"
-          src={headerCover ? trackArtwork(headerCover) : null}
-          fallbackIcon="clock"
-          variant="card"
-        />
+        <span className="page-emblem" aria-hidden="true">
+          <Icon name="clock" />
+        </span>
         <div className="collection-detail-copy">
           <h1>播放历史</h1>
-          <p>
-            {uniqueEntries.length > 0
-              ? "按最近播放排序，同一首歌只保留最新一次。"
-              : "播放过的音乐会按时间出现在这里。"}
-          </p>
           <small>
             {uniqueEntries.length > 0 && latest
               ? `${uniqueEntries.length} 首音乐 · 最近播放 ${formatRecentPlayedAt(latest.playedAt)}`
