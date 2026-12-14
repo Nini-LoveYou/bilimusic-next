@@ -19,6 +19,9 @@
       --shell-border: #edf0ef;
       --panel: #ffffff;
       --panel-soft: #f5f6f3;
+      /* 列表行（歌曲 / 结果 / 收藏）的 hover 与当前行底色。原来是直接借
+         --panel-soft，那是个偏暖的灰绿，压在白底上看着发脏，所以单独拆出来。 */
+      --row-hover: #f3f6fa;
       --panel-raised: #ffffff;
       --ink: #111718;
       --ink-2: #2d3b3e;
@@ -59,6 +62,7 @@
       --shell-border: #202023;
       --panel: #101012;
       --panel-soft: #19191c;
+      --row-hover: #1a1e26;
       --panel-raised: #151517;
       --ink: #f5f5f4;
       --ink-2: #d6d6d3;
@@ -1410,7 +1414,7 @@
       transition: background .18s ease;
     }
 
-    .queue-item:hover { background: var(--panel-soft); }
+    .queue-item:hover { background: var(--row-hover); }
     .queue-item.is-current { color: var(--ink); }
     .queue-item-main {
       position: relative;
@@ -2324,7 +2328,7 @@
     .bili-result-card:hover {
       transform: translateY(-1px);
       border-color: var(--line-strong);
-      background: var(--panel-soft);
+      background: var(--row-hover);
     }
 
     .bili-result-card.is-selected {
@@ -2986,7 +2990,7 @@
       border-radius: 14px;
       transition: border-color .18s ease, background .18s ease;
     }
-    .fav-item:hover { border-color: var(--line); background: var(--panel-soft); }
+    .fav-item:hover { border-color: var(--line); background: var(--row-hover); }
     .fav-item.is-selected { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--accent-soft); }
     .fav-item.is-marked {
       border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
@@ -3667,7 +3671,7 @@
       transition: background-color .18s ease;
     }
     .playlist-track-row:hover,
-    .playlist-track-row.is-current { background: var(--panel-soft); }
+    .playlist-track-row.is-current { background: var(--row-hover); }
     .playlist-track-main {
       display: grid;
       grid-template-columns: 34px 44px minmax(0, 1fr) auto;
@@ -3761,7 +3765,7 @@
       cursor: pointer;
       transition: color .18s ease, background .18s ease;
     }
-    .playlist-track-menu:hover { color: var(--ink); background: var(--panel-soft); }
+    .playlist-track-menu:hover { color: var(--ink); background: var(--row-hover); }
     .playlist-track-menu:active { transform: scale(.96); }
     .playlist-track-menu .icon { width: 18px; height: 18px; }
     .playlist-track-remove {
@@ -3804,7 +3808,7 @@
     }
     .playlist-track-manage-row:hover {
       border-color: var(--line-strong);
-      background: var(--panel-soft);
+      background: var(--row-hover);
     }
     .playlist-track-manage-row.is-selected {
       border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
@@ -3914,7 +3918,7 @@
     }
     .download-track-main.is-current {
       border-color: var(--line);
-      background: var(--panel-soft);
+      background: var(--row-hover);
     }
     .download-track-size {
       color: var(--muted-2);
@@ -5618,7 +5622,7 @@
       background: var(--panel-raised);
       box-shadow: var(--shadow-sm);
     }
-    .queue-drawer-row:hover { border-color: var(--line); background: var(--panel-soft); }
+    .queue-drawer-row:hover { border-color: var(--line); background: var(--row-hover); }
     .queue-drawer-row.is-current {
       border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
       background:
