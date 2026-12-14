@@ -5548,6 +5548,15 @@
     .queue-drawer-tool:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
     .queue-drawer-tool:disabled { opacity: .45; cursor: default; }
     .queue-drawer-tool .icon { width: 17px; height: 17px; }
+    .queue-drawer-locate {
+      transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+    }
+    .queue-drawer-locate.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-3px) scale(.9);
+      pointer-events: none;
+    }
     .queue-drawer-head h2 {
       margin: 0;
       font-size: 1.5625rem;

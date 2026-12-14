@@ -2,7 +2,9 @@
 // v1.1 ｜ 2026-12-06 ｜ 队列拖动排序、清空队列与回到当前播放
 
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -148,8 +150,10 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
   const moveTrack = usePlayerStore((state) => state.moveTrack);
   const clearQueue = usePlayerStore((state) => state.clearQueue);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const currentRowRef = useRef<HTMLButtonElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [currentAway, setCurrentAway] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
@@ -164,15 +168,43 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
 
-  useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => {
-      currentRowRef.current?.scrollIntoView({ block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [open, currentIndex]);
-
   const { mounted, exiting } = useExitPresence(open);
+
+  // 当前曲目是否已滚出可视区；只有滚出去了才需要「回到当前播放」。
+  const measureCurrentVisibility = useCallback(() => {
+    const list = listRef.current;
+    const row = currentRowRef.current;
+    if (!list || !row) {
+      setCurrentAway(false);
+      return;
+    }
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    setCurrentAway(
+      rowRect.top < listRect.top - 2 || rowRect.bottom > listRect.bottom + 2,
+    );
+  }, []);
+
+  // 用列表自己的 scrollTop 定位，不用 scrollIntoView：抽屉挂载那一帧还没有布局，
+  // scrollIntoView 会滚成 0，表现就是「打开后停在队列开头」。
+  const scrollToCurrent = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const list = listRef.current;
+    const row = currentRowRef.current;
+    if (!list || !row) return;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const top =
+      list.scrollTop +
+      (rowRect.top - listRect.top) -
+      (list.clientHeight - rowRect.height) / 2;
+    list.scrollTo({ top: Math.max(0, top), behavior });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    scrollToCurrent("auto");
+    measureCurrentVisibility();
+  }, [mounted, currentIndex, scrollToCurrent, measureCurrentVisibility]);
 
   if (!mounted) return null;
 
@@ -182,10 +214,6 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
       return;
     }
     void playTrackAt(index);
-  };
-
-  const scrollToCurrent = () => {
-    currentRowRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -225,12 +253,18 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
             </div>
             <div className="queue-drawer-head-actions">
               <button
-                className="queue-drawer-tool"
+                className={
+                  currentAway
+                    ? "queue-drawer-tool queue-drawer-locate"
+                    : "queue-drawer-tool queue-drawer-locate is-hidden"
+                }
                 type="button"
                 aria-label="回到当前播放位置"
                 title="回到当前播放位置"
+                aria-hidden={!currentAway}
+                tabIndex={currentAway ? 0 : -1}
                 disabled={queue.length === 0}
-                onClick={scrollToCurrent}
+                onClick={() => scrollToCurrent()}
               >
                 <Icon name="disc" />
               </button>
@@ -275,7 +309,11 @@ export function QueueDrawer({ open, onClose, onNotify }: QueueDrawerProps) {
                 items={queue.map((_, index) => index)}
                 strategy={verticalListSortingStrategy}
               >
-                <ol className="queue-drawer-list">
+                <ol
+                  className="queue-drawer-list"
+                  ref={listRef}
+                  onScroll={measureCurrentVisibility}
+                >
                   {queue.map((track, index) => (
                     <SortableQueueRow
                       key={`${track.id}:${index}`}
