@@ -25,9 +25,9 @@ const noop = () => {};
 function renderTopbar() {
   const view = render(
     <Topbar
-      activeSource="bilibili"
+      activeView="bilibili"
       theme="dark"
-      onSourceChange={noop}
+      onViewChange={noop}
       onSearch={noop}
       onThemeToggle={noop}
       account={null}

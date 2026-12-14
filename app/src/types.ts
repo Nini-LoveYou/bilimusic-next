@@ -2,7 +2,19 @@
 
 export type Theme = "light" | "dark";
 
-export type SourceKey = "home" | "bilibili" | "local";
+// 顶栏的两个导入来源。首页不在其中——它已经回到侧栏，跟歌单那些平级。
+export type SourceKey = "bilibili" | "local";
+
+export type RailKey =
+  | "home"
+  | "playlists"
+  | "favorites"
+  | "history"
+  | "downloads"
+  | "settings";
+
+// 全窗口唯一的导航键：侧栏页和顶栏来源共用一套，任何时刻只有一处是「当前页」。
+export type ViewKey = RailKey | SourceKey;
 
 export interface GlobalSearchRequest {
   query: string;
@@ -41,14 +53,6 @@ export interface BiliFavoriteFolder {
   mediaCount: number;
   playCount: number;
 }
-
-export type RailKey =
-  | "now-playing"
-  | "playlists"
-  | "favorites"
-  | "history"
-  | "downloads"
-  | "settings";
 
 export type IconName =
   | "home"

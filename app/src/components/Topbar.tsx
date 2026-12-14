@@ -2,14 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MouseEvent } from "react";
 import { sources } from "../data";
-import type { BiliAccount, SourceKey, Theme } from "../types";
+import type { BiliAccount, SourceKey, Theme, ViewKey } from "../types";
+import { AppLogo } from "./AppLogo";
 import { Icon } from "./Icon";
 import { WindowControls } from "./WindowControls";
 
 interface TopbarProps {
-  activeSource: SourceKey;
+  activeView: ViewKey;
   theme: Theme;
-  onSourceChange: (source: SourceKey) => void;
+  onViewChange: (view: SourceKey) => void;
   onSearch: (query: string) => void;
   // B站页自己带搜索框，顶栏这个收成一个图标，避免一屏两个搜索。
   searchCollapsed?: boolean;
@@ -64,9 +65,9 @@ export function isTopbarDragRegion(target: EventTarget | null, boundary: Element
 }
 
 export function Topbar({
-  activeSource,
+  activeView,
   theme,
-  onSourceChange,
+  onViewChange,
   onSearch,
   searchCollapsed = false,
   onThemeToggle,
@@ -108,21 +109,27 @@ export function Topbar({
 
   return (
     <header className="topbar" onMouseDown={handleTitlebarMouseDown}>
-      <nav className="source-nav" aria-label="音乐来源">
-        {sources.map((source) => (
-          <button
-            className={`source-tab${activeSource === source.key ? " is-active" : ""}`}
-            type="button"
-            key={source.key}
-            data-view={source.key}
-            onClick={() => onSourceChange(source.key)}
-            aria-current={activeSource === source.key ? "page" : undefined}
-          >
-            <Icon name={source.icon} />
-            {source.label}
-          </button>
-        ))}
-      </nav>
+      <div className="topbar-lead">
+        <div className="brand">
+          <AppLogo />
+          <span className="brand-name">BiliMusic Next</span>
+        </div>
+        <nav className="source-nav" aria-label="导入来源">
+          {sources.map((source) => (
+            <button
+              className={`source-tab${activeView === source.key ? " is-active" : ""}`}
+              type="button"
+              key={source.key}
+              data-view={source.key}
+              onClick={() => onViewChange(source.key)}
+              aria-current={activeView === source.key ? "page" : undefined}
+            >
+              <Icon name={source.icon} />
+              {source.label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       <div className="top-tools">
         {searchCollapsed ? (

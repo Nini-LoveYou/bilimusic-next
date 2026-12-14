@@ -28,17 +28,15 @@ import { ensureDownloadProgressSync } from "./downloadProgressSync";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
-import type { BiliAccount, GlobalSearchRequest, RailKey, SourceKey, Theme } from "./types";
+import type { BiliAccount, GlobalSearchRequest, Theme, ViewKey } from "./types";
 import { useClipboardVideoPrompt } from "./useClipboardVideoPrompt";
 import { useHeldValue, useHoldForExit } from "./useExitMotion";
 
 function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
-  const [activeSource, setActiveSource] = useState<SourceKey>("home");
-  const [activeRail, setActiveRail] = useState<RailKey>("now-playing");
-  // 当前真正显示的是 B站页：来源是 B站，且侧栏没选具体页面。
-  // 这一页自带搜索框，顶栏那个要收起来，别一屏两个。
-  const bilibiliPageActive = activeSource === "bilibili" && activeRail === "now-playing";
+  const [activeView, setActiveView] = useState<ViewKey>("home");
+  // B站页自带搜索框，顶栏那个要收起来，别一屏两个。
+  const bilibiliPageActive = activeView === "bilibili";
   const [bilibiliSearch, setBilibiliSearch] = useState<GlobalSearchRequest>({
     query: "",
     requestId: 0,
@@ -185,55 +183,33 @@ function App() {
     showToast(next === "dark" ? "已切换到黑色主题" : "已切换到白色主题");
   };
 
-  const changeSource = (source: SourceKey) => {
-    setActiveSource(source);
-    setActiveRail("now-playing");
-  };
-
-  const changeRail = (rail: RailKey) => {
-    if (rail === "playlists") {
+  // 侧栏页和顶栏导入来源共用一个导航键，任何时刻只有一处是当前页。
+  const navigate = (view: ViewKey) => {
+    if (view === "playlists") {
       setPlaylistRailRequest((current) => current + 1);
-      // 侧栏点进歌单默认回到列表；首页卡片会在 changeRail 之后再把定位补上。
+      // 侧栏点进歌单默认回到列表；首页卡片会在 navigate 之后再把定位补上。
       setPlaylistFocusId(null);
     }
     // 已经在收藏夹里点时也让视图重挂载，从收藏夹详情退回列表。
-    if (rail === "favorites") {
+    if (view === "favorites") {
       setFavoritesRailRequest((current) => current + 1);
     }
-    if (rail === "downloads") {
+    if (view === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
     }
-    setActiveRail(rail);
-    if (
-      rail === "favorites" ||
-      rail === "playlists" ||
-      rail === "history" ||
-      rail === "downloads" ||
-      rail === "settings"
-    ) {
-      return;
-    }
-    const labels: Record<RailKey, string> = {
-      "now-playing": "当前播放",
-      playlists: "歌单",
-      favorites: "B站收藏夹",
-      history: "播放历史",
-      downloads: "下载中心",
-      settings: "偏好与设置",
-    };
-    showToast(`已切换到「${labels[rail]}」`);
+    setActiveView(view);
   };
 
-  // 首页歌单卡：先走 changeRail（它会把上一次的定位清空），再把要展开的歌单补上。
+  // 首页歌单卡：先走 navigate（它会把上一次的定位清空），再把要展开的歌单补上。
   const openPlaylistFromHome = (playlistId: string) => {
-    changeRail("playlists");
+    navigate("playlists");
     setPlaylistFocusId(playlistId);
   };
 
   // 从首页进来的歌单详情，返回时回首页：清掉定位，下次从侧栏进歌单仍然是列表。
   const leavePlaylistToHome = () => {
     setPlaylistFocusId(null);
-    setActiveRail("now-playing");
+    navigate("home");
   };
 
   const toggleLike = () => {
@@ -260,8 +236,7 @@ function App() {
       query: nextQuery,
       requestId: current.requestId + 1,
     }));
-    setActiveSource("bilibili");
-    setActiveRail("now-playing");
+    setActiveView("bilibili");
   };
 
   useEffect(() => {
@@ -274,12 +249,10 @@ function App() {
     void refreshSessionCovers();
   }, [refreshSessionCovers]);
 
-  const pageRail = activeRail === "now-playing" ? null : activeRail;
-  const viewKey = pageRail ?? activeSource;
   // 切页时旧视图多留一帧淡出，再让新视图走自己的进场动画。
-  const { held: shownViewKey, exiting: viewExiting } = useHoldForExit(viewKey);
+  const { held: shownViewKey, exiting: viewExiting } = useHoldForExit(activeView);
 
-  const renderView = (key: string) => {
+  const renderView = (key: ViewKey) => {
     switch (key) {
       case "playlists":
         return (
@@ -327,9 +300,9 @@ function App() {
             onAddToPlaylist={() => {
               if (currentTrack) setPlaylistPickerTracks([currentTrack]);
             }}
-            onOpenLocal={() => setActiveSource("local")}
+            onOpenLocal={() => navigate("local")}
             onOpenQueue={openQueueDrawer}
-            onOpenPlaylists={() => changeRail("playlists")}
+            onOpenPlaylists={() => navigate("playlists")}
             onOpenPlaylist={openPlaylistFromHome}
           />
         );
@@ -341,9 +314,9 @@ function App() {
       <IconSprite />
       <div className="app-window">
         <Topbar
-          activeSource={activeSource}
+          activeView={activeView}
           theme={theme}
-          onSourceChange={changeSource}
+          onViewChange={navigate}
           onSearch={searchBilibili}
           searchCollapsed={bilibiliPageActive}
           onThemeToggle={toggleTheme}
@@ -352,7 +325,7 @@ function App() {
         />
 
         <main className="workspace">
-          <SideRail activeRail={activeRail} onRailChange={changeRail} />
+          <SideRail activeView={activeView} onSelect={navigate} />
           <section
             className={`main-panel${viewExiting ? " is-view-exiting" : ""}`}
             data-active-panel={shownViewKey}
@@ -373,7 +346,7 @@ function App() {
           onOpenLyrics={openLyrics}
         />
         <DownloadCompleteToast
-          onOpenDownloads={() => changeRail("downloads")}
+          onOpenDownloads={() => navigate("downloads")}
           onNotify={showToast}
         />
         <WindowResizeHandles />

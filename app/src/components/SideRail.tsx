@@ -1,14 +1,14 @@
 import { railItems } from "../data";
 import { isPendingDownload, useDownloadStore } from "../downloadStore";
-import type { RailKey } from "../types";
+import type { RailKey, ViewKey } from "../types";
 import { Icon } from "./Icon";
 
 interface SideRailProps {
-  activeRail: RailKey;
-  onRailChange: (rail: RailKey) => void;
+  activeView: ViewKey;
+  onSelect: (rail: RailKey) => void;
 }
 
-export function SideRail({ activeRail, onRailChange }: SideRailProps) {
+export function SideRail({ activeView, onSelect }: SideRailProps) {
   const pendingDownloads = useDownloadStore(
     (state) => state.tasks.filter((task) => isPendingDownload(task.stage)).length,
   );
@@ -27,14 +27,14 @@ export function SideRail({ activeRail, onRailChange }: SideRailProps) {
         const isCompleteBadge = isDownloadItem && pendingDownloads === 0 && completedDownloads;
         return (
           <button
-            className={`rail-item${activeRail === item.key ? " is-active" : ""}`}
+            className={`rail-item${activeView === item.key ? " is-active" : ""}`}
             type="button"
             key={item.key}
             data-rail={item.label}
             title={item.label}
             aria-label={item.label}
-            aria-pressed={activeRail === item.key}
-            onClick={() => onRailChange(item.key)}
+            aria-pressed={activeView === item.key}
+            onClick={() => onSelect(item.key)}
           >
             <Icon name={item.icon} />
             <span>{item.label}</span>
