@@ -354,21 +354,22 @@
     .window-controls {
       display: flex;
       align-items: center;
-      gap: 1px;
-      height: 34px;
-      margin-left: 2px;
-      padding-left: 7px;
+      /* 间距从 1px 提到 4px：三颗按钮挨着排，盲操很容易点到隔壁。 */
+      gap: 4px;
+      height: 36px;
+      margin-left: 4px;
+      padding-left: 10px;
       border-left: 1px solid var(--line);
     }
 
     .window-control {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      width: 34px;
+      height: 34px;
       padding: 0;
       border: 0;
-      border-radius: 7px;
+      border-radius: 9px;
       color: var(--muted);
       background: transparent;
       cursor: pointer;
@@ -376,8 +377,9 @@
     }
 
     .window-control:hover { color: var(--ink); background: var(--panel-soft); }
+    .window-control:active { transform: scale(.96); }
     .window-control-close:hover { color: #fff; background: #d94248; }
-    .window-control .icon { width: 13px; height: 13px; stroke-width: 1.7; }
+    .window-control .icon { width: 15px; height: 15px; stroke-width: 1.8; }
 
     .avatar {
       display: grid;
