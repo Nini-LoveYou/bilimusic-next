@@ -61,7 +61,8 @@ export function HomeView({
     () => visiblePlaylists.slice(0, HOME_PLAYLIST_LIMIT),
     [visiblePlaylists],
   );
-  // 一行最多 5 张歌单卡，后面永远跟一格「全部歌单」，宽度不够时由行的裁切收尾。
+  // 首页没显示全时，行尾才补一格「全部歌单」；全都摆下了就不放，那格是多余的。
+  const hasMorePlaylists = visiblePlaylists.length > HOME_PLAYLIST_LIMIT;
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -372,20 +373,22 @@ export function HomeView({
                 </span>
               </button>
             ))}
-            <button
-              className="home-playlist-card home-playlist-more"
-              type="button"
-              aria-label={`查看全部 ${visiblePlaylists.length} 个歌单`}
-              onClick={onOpenPlaylists}
-            >
-              <span className="home-playlist-more-tile" aria-hidden="true">
-                <Icon name="arrow" />
-              </span>
-              <span className="home-playlist-copy">
-                <strong>全部歌单</strong>
-                <span>共 {visiblePlaylists.length} 个</span>
-              </span>
-            </button>
+            {hasMorePlaylists ? (
+              <button
+                className="home-playlist-card home-playlist-more"
+                type="button"
+                aria-label={`查看全部 ${visiblePlaylists.length} 个歌单`}
+                onClick={onOpenPlaylists}
+              >
+                <span className="home-playlist-more-tile" aria-hidden="true">
+                  <Icon name="arrow" />
+                </span>
+                <span className="home-playlist-copy">
+                  <strong>全部歌单</strong>
+                  <span>共 {visiblePlaylists.length} 个</span>
+                </span>
+              </button>
+            ) : null}
           </div>
         </section>
       ) : null}
