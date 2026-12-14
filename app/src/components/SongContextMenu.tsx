@@ -58,9 +58,12 @@ export interface PlaylistMenuTarget {
   title: string;
   meta: string;
   system?: boolean;
+  /** 当前是否已隐藏；只有系统歌单会传，用来切换隐藏/显示。 */
+  hidden?: boolean;
   onOpen: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onToggleHidden?: () => void;
 }
 
 interface SongContextValue {
@@ -369,6 +372,11 @@ export function SongContextMenuProvider({
     target.onDelete?.();
   };
 
+  const togglePlaylistHidden = (target: PlaylistMenuTarget) => {
+    closeMenu();
+    target.onToggleHidden?.();
+  };
+
   const contextValue = useMemo(
     () => ({ openSongMenu, openPlaylistMenu }),
     [openSongMenu, openPlaylistMenu],
@@ -549,6 +557,18 @@ export function SongContextMenuProvider({
                         >
                           <Icon name="edit" />
                           <span>编辑信息</span>
+                        </button>
+                      ) : null}
+                      {playlistTarget.onToggleHidden ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => togglePlaylistHidden(playlistTarget)}
+                        >
+                          <Icon name={playlistTarget.hidden ? "eye" : "eye-off"} />
+                          <span>
+                            {playlistTarget.hidden ? "显示歌单" : "隐藏歌单"}
+                          </span>
                         </button>
                       ) : null}
                     </div>

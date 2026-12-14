@@ -322,6 +322,7 @@ function App() {
             account={account}
             liked={liked}
             runtimeLabel={runtimeLabel}
+            onNotify={showToast}
             onLikeToggle={toggleLike}
             onAddToPlaylist={() => {
               if (currentTrack) setPlaylistPickerTracks([currentTrack]);

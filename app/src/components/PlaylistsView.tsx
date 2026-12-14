@@ -466,9 +466,11 @@ export function PlaylistsView({
       title: playlist.title,
       meta: `${playlist.tracks.length} 首音乐 · ${liked ? "系统歌单" : "我的歌单"}`,
       system: liked,
+      hidden: Boolean(playlist.hidden),
       onOpen: () => openPlaylistView(playlist),
       onEdit: liked ? undefined : () => openRename(playlist),
       onDelete: liked ? undefined : () => requestDelete(playlist),
+      onToggleHidden: liked ? () => toggleHidden(playlist) : undefined,
     });
   };
 

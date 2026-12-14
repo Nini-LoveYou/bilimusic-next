@@ -4,21 +4,23 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
-import { usePlaylistStore } from "../playlistStore";
+import { usePlaylistStore, isLikedPlaylist } from "../playlistStore";
 import { useCoverAccent } from "../coverAccent";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { PlaylistArtwork } from "./PlaylistArtwork";
-import { useSongContextMenu } from "./SongContextMenu";
+import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 
 interface HomeViewProps {
   account: BiliAccount | null;
   liked: boolean;
   runtimeLabel: string;
+  onNotify: (message: string) => void;
   onLikeToggle: () => void;
   onAddToPlaylist: () => void;
   onOpenLocal: () => void;
@@ -41,6 +43,7 @@ export function HomeView({
   account,
   liked,
   runtimeLabel,
+  onNotify,
   onLikeToggle,
   onAddToPlaylist,
   onOpenLocal,
@@ -49,6 +52,7 @@ export function HomeView({
   onOpenPlaylist,
 }: HomeViewProps) {
   const { openSongMenu } = useSongContextMenu();
+  const { openPlaylistMenu } = usePlaylistContextMenu();
   const greeting = useGreeting();
   const displayName = account?.isLoggedIn ? account.name.trim() : "";
   const playlists = usePlaylistStore((state) => state.playlists);
@@ -61,6 +65,29 @@ export function HomeView({
     () => visiblePlaylists.slice(0, HOME_PLAYLIST_LIMIT),
     [visiblePlaylists],
   );
+  const setPlaylistHidden = usePlaylistStore((state) => state.setPlaylistHidden);
+  // 首页歌单卡右键：只给系统歌单「我喜欢的音乐」多一项隐藏/显示。
+  const openHomePlaylistMenu = (
+    event: ReactMouseEvent<HTMLElement>,
+    playlist: (typeof playlists)[number],
+  ) => {
+    const likedPlaylist = isLikedPlaylist(playlist);
+    const toggleHidden = () => {
+      const nextHidden = !playlist.hidden;
+      setPlaylistHidden(playlist.id, nextHidden);
+      onNotify(
+        nextHidden ? `已隐藏「${playlist.title}」` : `已显示「${playlist.title}」`,
+      );
+    };
+    openPlaylistMenu(event, {
+      title: playlist.title,
+      meta: `${playlist.tracks.length} 首音乐 · ${likedPlaylist ? "系统歌单" : "我的歌单"}`,
+      system: likedPlaylist,
+      hidden: Boolean(playlist.hidden),
+      onOpen: () => onOpenPlaylist(playlist.id),
+      onToggleHidden: likedPlaylist ? toggleHidden : undefined,
+    });
+  };
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
@@ -367,6 +394,7 @@ export function HomeView({
                 type="button"
                 aria-label={`打开歌单《${playlist.title}》`}
                 onClick={() => onOpenPlaylist(playlist.id)}
+                onContextMenu={(event) => openHomePlaylistMenu(event, playlist)}
               >
                 <PlaylistArtwork playlist={playlist} className="home-playlist-cover" />
                 <span className="home-playlist-copy">
