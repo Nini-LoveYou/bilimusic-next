@@ -42,10 +42,8 @@
       --teal: #61d9d0;
       --coral: #ff745f;
       --lime: #d8f38a;
-      /* 品牌标：浅色主题下底色转浅、线条转深；那个青绿点写死在 .app-logo-dot 里不随主题变。 */
-      --brand-tile: #f1f3f2;
+      /* 品牌标只有线条色随主题走；那个青绿点写死在 .app-logo-dot 里，两种主题同一个色。 */
       --brand-ink: #0d1314;
-      --brand-ring: rgba(13, 19, 20, .12);
       --focus: hsl(var(--accent-hue) 81% var(--accent-light) / .28);
       --shadow-lg: 0 30px 80px rgba(27, 49, 58, .13);
       --shadow-md: 0 16px 42px rgba(28, 48, 55, .08);
@@ -78,9 +76,7 @@
       --inverse-ink: #0d0d0e;
       --inverse-muted: #616164;
       --inverse-line: rgba(13, 13, 14, .12);
-      --brand-tile: #131315;
       --brand-ink: #f5f5f2;
-      --brand-ring: rgba(255, 255, 255, .1);
       --accent: hsl(var(--accent-hue) 100% 78.4%);
       --accent-soft: hsl(var(--accent-hue) 46% 53.7% / .18);
       --focus: hsl(var(--accent-hue) 100% 78.4% / .34);
@@ -236,8 +232,6 @@
       flex: 0 0 auto;
     }
 
-    .app-logo-tile { fill: var(--brand-tile); }
-    .app-logo-ring { fill: none; stroke: var(--brand-ring); stroke-width: 2.5; }
     .app-logo-bars { fill: var(--brand-ink); }
     .app-logo-dot { fill: #71d9d1; }
 
