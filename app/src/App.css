@@ -3638,7 +3638,13 @@
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
       gap: 5px;
+      /* 底色和圆角放在整行上。原来挂在主按钮上，鼠标划过去只亮到
+         三分之二，行尾那颗按钮孤零零留在高亮外面。 */
+      border-radius: 14px;
+      transition: background-color .18s ease;
     }
+    .playlist-track-row:hover,
+    .playlist-track-row.is-current { background: var(--panel-soft); }
     .playlist-track-main {
       display: grid;
       grid-template-columns: 34px 44px minmax(0, 1fr) auto;
@@ -3654,9 +3660,7 @@
       text-align: left;
       cursor: pointer;
     }
-    .playlist-track-main:hover { border-color: var(--line); background: var(--panel-soft); }
     .playlist-track-index { color: var(--muted-2); font-size: 0.625rem; font-variant-numeric: tabular-nums; }
-    .playlist-track-main.is-current { border-color: var(--line); background: var(--panel-soft); }
     .playlist-track-cover { width: 44px; height: 44px; border-radius: 10px; }
     .playlist-track-cover .icon { width: 17px; height: 17px; }
 
@@ -3700,7 +3704,7 @@
       border-radius: 11px;
     }
     /* 在播行：底色之外歌名也走主色。 */
-    .collection-page[data-panel="playlists"] .playlist-track-main.is-current .playlist-track-copy strong {
+    .collection-page[data-panel="playlists"] .playlist-track-row.is-current .playlist-track-copy strong {
       color: var(--accent);
     }
     .playlist-track-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
@@ -3857,10 +3861,6 @@
     .history-track-main {
       grid-template-columns: 34px 44px minmax(0, 1fr) auto;
       padding-right: 13px;
-    }
-    .history-track-main.is-current {
-      border-color: var(--line);
-      background: var(--panel-soft);
     }
     /* 行尾放「播放时间」：这一列在历史页是唯一会随行变化的维度，
        顺着往下读就是播放顺序。时长是和艺人、专辑一样的歌曲静态属性，

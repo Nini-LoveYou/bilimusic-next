@@ -170,16 +170,14 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
                   const isCurrent = entry.track.id === currentTrackId;
                   return (
                     <article
-                      className="playlist-track-row"
+                      className={`playlist-track-row${isCurrent ? " is-current" : ""}`}
                       key={entry.track.id}
                       onContextMenu={(event) =>
                         openHistoryTrackMenu(event, entry, index)
                       }
                     >
                       <button
-                        className={`playlist-track-main history-track-main${
-                          isCurrent ? " is-current" : ""
-                        }`}
+                        className="playlist-track-main history-track-main"
                         type="button"
                         onClick={() => void playHistoryAt(index)}
                       >
