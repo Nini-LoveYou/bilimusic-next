@@ -584,4 +584,27 @@ mod tests {
             started.elapsed()
         );
     }
+
+    #[tokio::test]
+    #[ignore = "probe: single-char core title"]
+    async fn probe_single_char_title_queries() {
+        for (title, artist) in [
+            ("圆", "AGA"),
+            ("圆", ""),
+            ("雨爱", "杨丞琳"),
+            ("雨爱", ""),
+            ("ヤキモチ", "高桥优"),
+            ("ヤキモチ", ""),
+            ("在百万豪装录音棚大声听 AGA《圆》【Hi-res】", "JLRS-LeoFM"),
+        ] {
+            let found = super::search_online_lyrics(title.into(), artist.into(), 240.0)
+                .await
+                .unwrap_or_default();
+            eprintln!(
+                "PROBE q=({title},{artist}) n={} top={:?}",
+                found.len(),
+                found.iter().take(4).map(|c| (c.provider.as_str(), c.title.as_str(), c.artist.as_str(), c.duration_seconds)).collect::<Vec<_>>()
+            );
+        }
+    }
 }

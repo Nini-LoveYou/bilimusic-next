@@ -93,4 +93,28 @@ describe("songQuery", () => {
     ]);
     expect(chosen?.id).toBe("1");
   });
+
+  it("matches single-char cores and 雨爱 with probe-returned candidates", () => {
+    const yuan = biliTrack("在百万豪装录音棚大声听 AGA《圆》【Hi-res】", "JLRS-LeoFM");
+    yuan.durationSeconds = 264;
+    expect(
+      chooseAutomaticLyrics(yuan, [
+        { provider: "qq", id: "y1", title: "圆", artist: "AGA", album: "", durationSeconds: 254, synced: false },
+      ])?.id,
+    ).toBe("y1");
+    const yu = biliTrack("在百万豪装录音棚大声听 杨丞琳《雨爱》【Hi-res】", "JLRS-LeoFM");
+    yu.durationSeconds = 264;
+    expect(
+      chooseAutomaticLyrics(yu, [
+        { provider: "qq", id: "y2", title: "雨爱", artist: "杨丞琳", album: "", durationSeconds: 260, synced: false },
+      ])?.id,
+    ).toBe("y2");
+    const yaki = biliTrack("在百万豪装录音棚大声听高桥优《ヤキモチ》【Hi-res】", "JLRS-LeoFM");
+    yaki.durationSeconds = 314;
+    expect(
+      chooseAutomaticLyrics(yaki, [
+        { provider: "qq", id: "y3", title: "ヤキモチ", artist: "高桥优", album: "今、そこにある明滅と群生", durationSeconds: 314, synced: false },
+      ])?.id,
+    ).toBe("y3");
+  });
 });
