@@ -6563,12 +6563,33 @@
       border-radius: 99px;
       background: rgba(255, 255, 255, .18);
       cursor: pointer;
+      touch-action: none;
     }
     .now-playing-progress-fill {
       position: absolute;
       inset: 0 auto 0 0;
       border-radius: 99px;
       background: #fff;
+    }
+    /* 圆点与音量条同一套：默认隐藏，悬停 / 拖动 / 键盘聚焦时淡入。 */
+    .now-playing-progress-thumb {
+      position: absolute;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      margin-left: -6px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+      transform: translateY(-50%);
+      opacity: 0;
+      transition: opacity .15s ease;
+      pointer-events: none;
+    }
+    .now-playing-progress:hover .now-playing-progress-thumb,
+    .now-playing-progress.is-scrubbing .now-playing-progress-thumb,
+    .now-playing-progress:focus-visible .now-playing-progress-thumb {
+      opacity: 1;
     }
     .now-playing-times {
       display: flex;

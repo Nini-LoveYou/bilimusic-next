@@ -67,6 +67,7 @@ export function NowPlayingView({
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
 
   const { lyrics, loading, error } = useTrackLyrics(open);
+  const [scrubbing, setScrubbing] = useState(false);
   const cover = useCoverImage(
     currentTrack?.sourceCoverUrl || currentTrack?.coverUrl,
     "detail",
@@ -260,7 +261,7 @@ export function NowPlayingView({
 
           <div className="now-playing-timeline">
             <div
-              className="now-playing-progress"
+              className={`now-playing-progress${scrubbing ? " is-scrubbing" : ""}`}
               role="slider"
               aria-label="播放进度"
               aria-valuemin={0}
@@ -268,7 +269,23 @@ export function NowPlayingView({
               aria-valuenow={Math.round(currentTime)}
               tabIndex={0}
               ref={trackRef}
-              onClick={(event) => seekFromClientX(event.clientX)}
+              onPointerDown={(event) => {
+                if (duration <= 0) return;
+                event.preventDefault();
+                event.currentTarget.setPointerCapture(event.pointerId);
+                event.currentTarget.focus({ preventScroll: true });
+                setScrubbing(true);
+                seekFromClientX(event.clientX);
+              }}
+              onPointerMove={(event) => {
+                if (scrubbing) seekFromClientX(event.clientX);
+              }}
+              onPointerUp={(event) => {
+                if (!scrubbing) return;
+                event.currentTarget.releasePointerCapture(event.pointerId);
+                setScrubbing(false);
+              }}
+              onPointerCancel={() => setScrubbing(false)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowRight") {
                   event.preventDefault();
@@ -281,6 +298,7 @@ export function NowPlayingView({
               }}
             >
               <span className="now-playing-progress-fill" style={{ width: `${progress}%` }} />
+              <span className="now-playing-progress-thumb" style={{ left: `${progress}%` }} />
             </div>
             <div className="now-playing-times">
               <span>{formatTime(currentTime)}</span>
