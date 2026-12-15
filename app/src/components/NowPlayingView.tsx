@@ -68,6 +68,8 @@ export function NowPlayingView({
 
   const { lyrics, loading, error } = useTrackLyrics(open);
   const [scrubbing, setScrubbing] = useState(false);
+  const [scrubTime, setScrubTime] = useState(0);
+  const scrubTimeRef = useRef(0);
   const cover = useCoverImage(
     currentTrack?.sourceCoverUrl || currentTrack?.coverUrl,
     "detail",
@@ -93,8 +95,10 @@ export function NowPlayingView({
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
 
+  // 拖动期间显示纯预览、精确跟手；松手才 seek，避免播放进度推着 UI「加速跑」。
+  const displayTime = scrubbing ? scrubTime : currentTime;
   const activeIndex =
-    lyrics?.synced && open ? findActiveLyric(lyrics.lines, currentTime) : -1;
+    lyrics?.synced && open ? findActiveLyric(lyrics.lines, displayTime) : -1;
 
   useEffect(() => {
     if (!open || activeIndex < 0) return;
@@ -155,8 +159,8 @@ export function NowPlayingView({
   if (!mounted) return null;
 
   const hasTrack = Boolean(currentTrack);
-  const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const remaining = Math.max(0, (duration || currentTrack?.durationSeconds || 0) - currentTime);
+  const progress = duration > 0 ? Math.min(100, (displayTime / duration) * 100) : 0;
+  const remaining = Math.max(0, (duration || currentTrack?.durationSeconds || 0) - displayTime);
   const subtitle = currentTrack
     ? [
         currentTrack.artist,
@@ -169,11 +173,12 @@ export function NowPlayingView({
   const volumeIcon = isMuted ? "volume-mute" : volume <= 0.5 ? "volume-low" : "volume";
   const volumePercent = Math.round(volume * 100);
 
-  const seekFromClientX = (clientX: number) => {
+  const timeFromClientX = (clientX: number) => {
     const element = trackRef.current;
-    if (!element || duration <= 0) return;
+    if (!element || duration <= 0) return null;
     const rect = element.getBoundingClientRect();
-    seek(((clientX - rect.left) / rect.width) * duration);
+    const ratio = (clientX - rect.left) / rect.width;
+    return Math.min(duration, Math.max(0, ratio * duration));
   };
 
   let emptyTitle = "还没有选择音乐";
@@ -266,34 +271,41 @@ export function NowPlayingView({
               aria-label="播放进度"
               aria-valuemin={0}
               aria-valuemax={Math.max(0, Math.round(duration))}
-              aria-valuenow={Math.round(currentTime)}
+              aria-valuenow={Math.round(displayTime)}
               tabIndex={0}
               ref={trackRef}
               onPointerDown={(event) => {
-                if (duration <= 0) return;
+                const target = timeFromClientX(event.clientX);
+                if (target === null) return;
                 event.preventDefault();
                 event.currentTarget.setPointerCapture(event.pointerId);
                 event.currentTarget.focus({ preventScroll: true });
+                scrubTimeRef.current = target;
+                setScrubTime(target);
                 setScrubbing(true);
-                seekFromClientX(event.clientX);
               }}
               onPointerMove={(event) => {
-                if (scrubbing) seekFromClientX(event.clientX);
+                if (!scrubbing) return;
+                const target = timeFromClientX(event.clientX);
+                if (target === null) return;
+                scrubTimeRef.current = target;
+                setScrubTime(target);
               }}
               onPointerUp={(event) => {
                 if (!scrubbing) return;
                 event.currentTarget.releasePointerCapture(event.pointerId);
+                seek(scrubTimeRef.current);
                 setScrubbing(false);
               }}
               onPointerCancel={() => setScrubbing(false)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowRight") {
                   event.preventDefault();
-                  seek(currentTime + 10);
+                  seek(displayTime + 10);
                 }
                 if (event.key === "ArrowLeft") {
                   event.preventDefault();
-                  seek(currentTime - 10);
+                  seek(displayTime - 10);
                 }
               }}
             >
@@ -301,7 +313,7 @@ export function NowPlayingView({
               <span className="now-playing-progress-thumb" style={{ left: `${progress}%` }} />
             </div>
             <div className="now-playing-times">
-              <span>{formatTime(currentTime)}</span>
+              <span>{formatTime(displayTime)}</span>
               <span>-{formatTime(remaining)}</span>
             </div>
           </div>
