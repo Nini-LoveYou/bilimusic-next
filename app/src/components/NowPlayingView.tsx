@@ -290,7 +290,9 @@ export function NowPlayingView({
       tabIndex={-1}
     >
       <div className="now-playing-bg" aria-hidden="true">
-        {cover.src ? <img src={cover.src} alt="" onError={cover.handleError} /> : null}
+        {cover.src ? (
+          <img key={cover.src} src={cover.src} alt="" onError={cover.handleError} />
+        ) : null}
       </div>
       <div className="now-playing-scrim" aria-hidden="true" />
 

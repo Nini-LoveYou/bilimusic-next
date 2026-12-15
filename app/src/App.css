@@ -6437,6 +6437,12 @@
       object-fit: cover;
       filter: blur(64px) saturate(1.15);
       transform: scale(1.12);
+      /* 封面迟到时淡入而非闪进：key 换源重挂载即重跑动画，缓存命中同样淡入。 */
+      animation: now-playing-bg-in .5s ease both;
+    }
+    @keyframes now-playing-bg-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
     .now-playing-scrim {
       position: absolute;
