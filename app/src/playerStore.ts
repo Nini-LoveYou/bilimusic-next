@@ -1,10 +1,11 @@
-// v1.4 ｜ 2026-12-15 ｜ 上一首永远切上一首，去掉超 3 秒回开头逻辑
+// v1.5 ｜ 2026-12-16 ｜ 接入 navigator.mediaSession，歌曲信息同步系统 SMTC
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { reportErrorOnce } from "./errorReporting";
 import { useHistoryStore } from "./historyStore";
 import { resolveLocalTrackCovers } from "./localLibrary";
+import { bindMediaSession } from "./mediaSession";
 import { readPreferredQualityId } from "./playbackPreferences";
 
 export type PlayMode = "sequential" | "repeat" | "repeat-one" | "shuffle";
@@ -41,7 +42,7 @@ export interface TrackMetadataPatch {
   album: string | null;
 }
 
-interface PlayerStore {
+export interface PlayerStore {
   queue: PlayerTrack[];
   currentIndex: number;
   isPlaying: boolean;
@@ -975,3 +976,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     clearError: () => set({ error: null }),
   };
 });
+
+// 把播放状态同步给系统 SMTC（眠屿、音量浮窗、媒体键都从这里读）。
+bindMediaSession(usePlayerStore);
