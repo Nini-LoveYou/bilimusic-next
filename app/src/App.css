@@ -2371,7 +2371,7 @@
       align-items: flex-end;
       justify-content: space-between;
       gap: 16px;
-      margin: 4px 2px 14px;
+      margin: 16px 2px 14px;
       border-bottom: 1px solid var(--line);
     }
 
@@ -2451,12 +2451,13 @@
     }
 
     .bili-results-tools {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
       display: flex;
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
       flex-wrap: wrap;
+      min-width: 0;
       padding-bottom: 6px;
     }
 
@@ -2771,6 +2772,9 @@
         var(--panel-soft);
       text-align: center;
     }
+
+    /* 空状态抬头删除后，气泡卡自己撑开与搜索框之间的空隙。 */
+    .bili-discover { margin-top: 16px; }
 
     .bili-discover-symbol,
     .bili-empty-icon {
