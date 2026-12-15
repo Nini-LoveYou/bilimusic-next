@@ -45,11 +45,10 @@ export function IconSprite() {
           <path d="M12 3.5v2.1M12 18.4v2.1M3.5 12h2.1M18.4 12h2.1" />
         </symbol>
         <symbol id="i-playlist" viewBox="0 0 24 24">
-          <path d="M4 6.5h10M4 11.5h10M4 16.5h6" />
-          <path d="M18 7v8.2" />
-          <circle cx="16.2" cy="17" r="2.2" />
-          <path d="M18 9.2l3-1.2v6.2" />
-          <circle cx="19.2" cy="16" r="2" />
+          <path d="M4 6.5h8.5M4 11.5h8.5M4 16.5h5" />
+          <path d="M19 7v8.5" />
+          <path d="M19 7c1.7.3 2.6 1.4 2.4 3.1" />
+          <circle cx="16.8" cy="15.5" r="2.2" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-playlist-plus" viewBox="0 0 24 24">
           <path d="M4 6h11.5M4 10.6h11.5M4 15.2h7.6" />
