@@ -1,4 +1,4 @@
-// v1.3 ｜ 2026-12-12 ｜ 移除下载进度按钮
+// v1.4 ｜ 2026-12-15 ｜ 封面可点击打开沉浸式播放页
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
@@ -12,6 +12,7 @@ interface PlayerProps {
   onAddToPlaylist: () => void;
   onOpenQueue: () => void;
   onOpenLyrics: () => void;
+  onOpenNowPlaying: () => void;
 }
 
 function formatTime(seconds: number) {
@@ -19,7 +20,7 @@ function formatTime(seconds: number) {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-const PLAY_MODE_LABELS: Record<PlayMode, string> = {
+export const PLAY_MODE_LABELS: Record<PlayMode, string> = {
   sequential: "顺序播放",
   repeat: "列表循环",
   "repeat-one": "单曲循环",
@@ -33,6 +34,7 @@ export function Player({
   onAddToPlaylist,
   onOpenQueue,
   onOpenLyrics,
+  onOpenNowPlaying,
 }: PlayerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -140,18 +142,30 @@ export function Player({
   return (
     <footer className="player" aria-label="播放器">
       <div className="player-meta">
-        <div
+        <button
           className={`player-cover${
             currentTrack?.sourceCoverUrl || currentTrack?.coverUrl ? " has-artwork" : ""
           }`}
-          aria-hidden="true"
+          type="button"
+          aria-label="打开沉浸式播放页"
+          title="打开沉浸式播放页"
+          onClick={() => {
+            if (!hasTrack) {
+              onNotify("请先播放一首音乐");
+              return;
+            }
+            onOpenNowPlaying();
+          }}
         >
           <CoverImage
             src={currentTrack?.sourceCoverUrl || currentTrack?.coverUrl}
             variant="thumb"
             loading="eager"
           />
-        </div>
+          <span className="player-cover-hint" aria-hidden="true">
+            <Icon name="chevron-down" />
+          </span>
+        </button>
         <div className="player-copy">
           <strong>{currentTrack?.title ?? "尚未播放"}</strong>
           <span>{subtitle}</span>

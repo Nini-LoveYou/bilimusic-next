@@ -96,4 +96,5 @@ export type IconName =
   | "link"
   | "minimize"
   | "maximize"
-  | "close";
+  | "close"
+  | "chevron-down";

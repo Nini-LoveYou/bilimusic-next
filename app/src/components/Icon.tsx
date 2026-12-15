@@ -198,6 +198,9 @@ export function IconSprite() {
         <symbol id="i-close" viewBox="0 0 24 24">
           <path d="m7 7 10 10M17 7 7 17" />
         </symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24">
+          <path d="m6.5 9.5 5.5 5 5.5-5" />
+        </symbol>
       </defs>
     </svg>
   );

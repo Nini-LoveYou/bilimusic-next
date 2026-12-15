@@ -1,29 +1,15 @@
-// v1.1 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
+// v1.2 ｜ 2026-12-15 ｜ 歌词加载抽取到 useTrackLyrics，与沉浸式播放页共用
 
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
-import { reportError } from "../errorReporting";
-import {
-  findActiveLyric,
-  parseLrc,
-  type ParsedLyrics,
-} from "../lyrics";
+import { useEffect, useRef } from "react";
+import { findActiveLyric } from "../lyrics";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
+import { useTrackLyrics } from "../useTrackLyrics";
 import { Icon } from "./Icon";
 
 interface LyricsDrawerProps {
   open: boolean;
   onClose: () => void;
-}
-
-interface LoadedLyrics extends ParsedLyrics {
-  source: string;
-}
-
-interface LyricsResponse {
-  source: string;
-  text: string;
 }
 
 export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
@@ -34,10 +20,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   const seek = usePlayerStore((state) => state.seek);
   const closeRef = useRef<HTMLButtonElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const cacheRef = useRef(new Map<string, LoadedLyrics | null>());
-  const [lyrics, setLyrics] = useState<LoadedLyrics | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { lyrics, loading, error } = useTrackLyrics(open);
 
   useEffect(() => {
     if (!open) return;
@@ -48,56 +31,6 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    const track = currentTrack;
-    if (!track || track.source !== "local" || !track.localPath) {
-      setLyrics(null);
-      setLoading(false);
-      setError("");
-      return;
-    }
-    const path = track.localPath;
-    const cached = cacheRef.current.get(path);
-    if (cached !== undefined) {
-      setLyrics(cached);
-      setLoading(false);
-      setError("");
-      return;
-    }
-
-    let cancelled = false;
-    setLyrics(null);
-    setLoading(true);
-    setError("");
-    void invoke<LyricsResponse | null>("read_local_lyrics", { path })
-      .then((result) => {
-        if (cancelled) return;
-        const next = result?.text
-          ? { ...parseLrc(result.text), source: result.source }
-          : null;
-        cacheRef.current.set(path, next);
-        setLyrics(next);
-      })
-      .catch((reason: unknown) => {
-        if (cancelled) return;
-        reportError("lyrics-load", reason);
-        setError(
-          typeof reason === "string"
-            ? reason
-            : reason instanceof Error
-              ? reason.message
-              : "读取歌词失败。",
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, currentTrack]);
 
   const activeIndex =
     lyrics?.synced && open ? findActiveLyric(lyrics.lines, currentTime) : -1;

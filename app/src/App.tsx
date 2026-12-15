@@ -1,4 +1,4 @@
-// v1.6 ｜ 2026-12-12 ｜ 移除下载按钮与任务浮层，改为下载完成提示
+// v1.7 ｜ 2026-12-15 ｜ 新增沉浸式播放页：点播放栏封面铺满窗口
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -14,6 +14,7 @@ import { HistoryView } from "./components/HistoryView";
 import { IconSprite } from "./components/Icon";
 import { LocalImportView } from "./components/LocalImportView";
 import { LyricsDrawer } from "./components/LyricsDrawer";
+import { NowPlayingView } from "./components/NowPlayingView";
 import { Player } from "./components/Player";
 import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
@@ -52,6 +53,7 @@ function App() {
   } | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const [playlistFocusId, setPlaylistFocusId] = useState<string | null>(null);
   const [playlistFocusFromHome, setPlaylistFocusFromHome] = useState(false);
@@ -182,6 +184,12 @@ function App() {
     setQueueOpen(false);
     setLyricsOpen(true);
   }, []);
+  const openNowPlaying = useCallback(() => {
+    setQueueOpen(false);
+    setLyricsOpen(false);
+    setNowPlayingOpen(true);
+  }, []);
+  const closeNowPlaying = useCallback(() => setNowPlayingOpen(false), []);
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
@@ -380,6 +388,7 @@ function App() {
           }}
           onOpenQueue={openQueueDrawer}
           onOpenLyrics={openLyrics}
+          onOpenNowPlaying={openNowPlaying}
         />
         <DownloadCompleteToast
           onOpenDownloads={() => navigate("downloads")}
@@ -409,6 +418,20 @@ function App() {
       <QueueDrawer open={queueOpen} onClose={closeQueueDrawer} />
 
       <LyricsDrawer open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
+
+      <NowPlayingView
+        open={nowPlayingOpen}
+        liked={liked}
+        onClose={closeNowPlaying}
+        onLikeToggle={toggleLike}
+        onNotify={showToast}
+        onAddToPlaylist={() => {
+          if (!currentTrack) return;
+          setPlaylistPickerBilibiliVideo(null);
+          setPlaylistPickerTracks([currentTrack]);
+        }}
+        onOpenQueue={openQueueDrawer}
+      />
 
       <ClipboardVideoDialog
         open={clipboardVideo.open}
