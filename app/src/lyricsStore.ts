@@ -18,12 +18,17 @@ interface LyricsStore {
   saved: Record<string, SavedTrackLyrics>;
   /** 按曲目覆盖字幕语言；空串表示跟随全局偏好。 */
   subtitleLang: Record<string, string>;
+  /** 按曲目歌词偏移（毫秒）：正=歌词延后，负=歌词提前。 */
+  bias: Record<string, number>;
   save: (trackId: string, entry: SavedTrackLyrics) => void;
   clear: (trackId: string) => void;
   setSubtitleLang: (trackId: string, language: string) => void;
+  adjustBias: (trackId: string, deltaMs: number) => void;
+  resetBias: (trackId: string) => void;
 }
 
 const MAX_SAVED_ENTRIES = 500;
+const MAX_BIAS_MS = 60_000;
 
 function prune(saved: Record<string, SavedTrackLyrics>) {
   const entries = Object.entries(saved);
@@ -37,6 +42,7 @@ export const useLyricsStore = create<LyricsStore>()(
     (set) => ({
       saved: {},
       subtitleLang: {},
+      bias: {},
       save: (trackId, entry) =>
         set((state) => ({
           saved: prune({ ...state.saved, [trackId]: entry }),
@@ -51,11 +57,29 @@ export const useLyricsStore = create<LyricsStore>()(
         set((state) => ({
           subtitleLang: { ...state.subtitleLang, [trackId]: language },
         })),
+      adjustBias: (trackId, deltaMs) =>
+        set((state) => {
+          const next = Math.max(
+            -MAX_BIAS_MS,
+            Math.min(MAX_BIAS_MS, (state.bias[trackId] ?? 0) + deltaMs),
+          );
+          return { bias: { ...state.bias, [trackId]: next } };
+        }),
+      resetBias: (trackId) =>
+        set((state) => {
+          const bias = { ...state.bias };
+          delete bias[trackId];
+          return { bias };
+        }),
     }),
     {
       name: "bilimusic-track-lyrics",
       version: 1,
-      partialize: (state) => ({ saved: state.saved, subtitleLang: state.subtitleLang }),
+      partialize: (state) => ({
+        saved: state.saved,
+        subtitleLang: state.subtitleLang,
+        bias: state.bias,
+      }),
     },
   ),
 );

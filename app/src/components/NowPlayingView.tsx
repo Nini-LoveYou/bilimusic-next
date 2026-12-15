@@ -19,7 +19,7 @@ import { useTrackLyrics } from "../useTrackLyrics";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { LyricsChooser } from "./LyricsChooser";
-import { LyricsSourceBar } from "./LyricsSourceBar";
+import { LyricsToolsMenu } from "./LyricsToolsMenu";
 import { PLAY_MODE_LABELS } from "./Player";
 import { SyncedVideo } from "./SyncedVideo";
 import { WindowControls } from "./WindowControls";
@@ -79,6 +79,9 @@ export function NowPlayingView({
     subtitleLanguage,
     selectSubtitleLanguage,
     notice,
+    biasMs,
+    adjustBias,
+    resetBias,
   } = useTrackLyrics(open);
   const [chooserOpen, setChooserOpen] = useState(false);
   const hasSavedLyrics = useLyricsStore((state) =>
@@ -526,7 +529,7 @@ export function NowPlayingView({
 
         <section className="now-playing-lyrics" aria-label="歌词">
           {hasTrack && (
-            <LyricsSourceBar
+            <LyricsToolsMenu
               kind={kind}
               notice={notice}
               subtitleChoices={subtitleChoices}
@@ -537,6 +540,9 @@ export function NowPlayingView({
               onClearSaved={() => {
                 if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
               }}
+              biasMs={biasMs}
+              onAdjustBias={adjustBias}
+              onResetBias={resetBias}
             />
           )}
           {loading ? (

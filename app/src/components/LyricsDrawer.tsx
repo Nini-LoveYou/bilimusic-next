@@ -8,7 +8,7 @@ import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { Icon } from "./Icon";
 import { LyricsChooser } from "./LyricsChooser";
-import { LyricsSourceBar } from "./LyricsSourceBar";
+import { LyricsToolsMenu } from "./LyricsToolsMenu";
 
 interface LyricsDrawerProps {
   open: boolean;
@@ -32,6 +32,9 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     subtitleLanguage,
     selectSubtitleLanguage,
     notice,
+    biasMs,
+    adjustBias,
+    resetBias,
   } = useTrackLyrics(open);
   const [chooserOpen, setChooserOpen] = useState(false);
   const hasSavedLyrics = useLyricsStore((state) =>
@@ -134,7 +137,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
 
         <div className="lyrics-drawer-body">
           {currentTrack && (
-            <LyricsSourceBar
+            <LyricsToolsMenu
               kind={kind}
               notice={notice}
               subtitleChoices={subtitleChoices}
@@ -145,6 +148,9 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
               onClearSaved={() => {
                 if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
               }}
+              biasMs={biasMs}
+              onAdjustBias={adjustBias}
+              onResetBias={resetBias}
             />
           )}
           {loading ? (

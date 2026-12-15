@@ -121,6 +121,11 @@ export function IconSprite() {
           <circle cx="9" cy="10" r="1.5" />
           <path d="m5.4 16.4 4.2-4 3 2.8 3.4-3.6 2.6 2.8" />
         </symbol>
+        <symbol id="i-more" viewBox="0 0 24 24">
+          <circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none" />
+        </symbol>
         <symbol id="i-arrow" viewBox="0 0 24 24">
           <path d="m9 5 7 7-7 7" />
         </symbol>

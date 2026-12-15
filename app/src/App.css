@@ -6597,14 +6597,83 @@
     .now-playing-cover.is-switchable:focus-visible .now-playing-media-hint,
     .now-playing-cover.is-video .now-playing-media-hint { opacity: 1; }
 
-    /* 歌词来源控制条：沉浸页右栏与歌词抽屉共用。 */
-    .lyrics-source-bar {
+    /* 歌词工具：⋯ 默认隐形，鼠标靠近/聚焦/菜单展开才亮（与收起入口同款语义）。 */
+    .lyrics-tools-zone {
+      position: relative;
+      display: flex;
+      justify-content: flex-end;
+      min-height: 28px;
+      margin-bottom: 4px;
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+    .lyrics-tools-zone:hover,
+    .lyrics-tools-zone:focus-within,
+    .lyrics-tools-zone.is-open { opacity: 1; }
+    .lyrics-tools-trigger {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--panel) 72%, transparent);
+      color: color-mix(in srgb, var(--ink) 78%, transparent);
+      cursor: pointer;
+    }
+    .lyrics-tools-trigger:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+      color: var(--ink);
+    }
+    .lyrics-tools-trigger .icon { width: 16px; height: 16px; }
+    .lyrics-tools-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 232px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel-raised);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, .35);
+    }
+    .lyrics-tools-info { display: flex; flex-direction: column; gap: 2px; }
+    .lyrics-tools-row {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
+      justify-content: space-between;
       gap: 8px;
-      margin-bottom: 12px;
+      font-size: .75rem;
+      color: color-mix(in srgb, var(--ink) 78%, transparent);
     }
+    .lyrics-tools-bias { display: inline-flex; gap: 4px; }
+    .lyrics-tools-bias button {
+      padding: 3px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      font-size: .72rem;
+      cursor: pointer;
+    }
+    .lyrics-tools-bias button:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    }
+    .lyrics-tools-item {
+      padding: 7px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      text-align: left;
+      color: var(--ink);
+      font-size: .8rem;
+      cursor: pointer;
+    }
+    .lyrics-tools-item:hover { background: var(--panel-soft); }
     .lyrics-source-label {
       font-size: .75rem;
       color: color-mix(in srgb, var(--ink) 62%, transparent);
@@ -6621,20 +6690,6 @@
       color: var(--ink);
       font-size: .75rem;
     }
-    .lyrics-source-action {
-      padding: 4px 10px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: transparent;
-      color: color-mix(in srgb, var(--ink) 78%, transparent);
-      font-size: .75rem;
-      cursor: pointer;
-    }
-    .lyrics-source-action:hover {
-      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-      color: var(--ink);
-    }
-
     /* 歌词挑选器：叠在沉浸页(57)/抽屉(58)/常规模态(65) 之上。 */
     .lyrics-chooser-backdrop {
       position: fixed;

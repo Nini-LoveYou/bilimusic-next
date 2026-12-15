@@ -79,6 +79,7 @@ export type IconName =
   | "pause"
   | "video"
   | "image"
+  | "more"
   | "arrow"
   | "sequential"
   | "shuffle"

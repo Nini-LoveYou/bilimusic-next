@@ -1,7 +1,7 @@
 // v2.0 ｜ 2026-12-15 ｜ 歌词编排：本地 LRC/内嵌 → B 站字幕 → 存库 → 在线自动匹配；抽屉与沉浸页共用
 
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { chooseAutomaticLyrics, lyricQueries } from "./automaticLyrics";
 import { reportError } from "./errorReporting";
 import { parseLrc, type ParsedLyrics } from "./lyrics";
@@ -56,6 +56,9 @@ export function useTrackLyrics(enabled: boolean) {
   );
   const langOverride = useLyricsStore((state) =>
     currentTrack ? state.subtitleLang[currentTrack.id] : undefined,
+  );
+  const biasMs = useLyricsStore((state) =>
+    currentTrack ? (state.bias[currentTrack.id] ?? 0) : 0,
   );
   const [lyrics, setLyrics] = useState<LoadedLyrics | null>(null);
   const [kind, setKind] = useState<LyricsKind>(null);
@@ -259,6 +262,25 @@ export function useTrackLyrics(enabled: boolean) {
     useLyricsStore.getState().setSubtitleLang(trackId, language);
   };
 
+  const adjustBias = (deltaMs: number) => {
+    if (trackId) useLyricsStore.getState().adjustBias(trackId, deltaMs);
+  };
+  const resetBias = () => {
+    if (trackId) useLyricsStore.getState().resetBias(trackId);
+  };
+
+  // 偏移只作用于显示与定位：存库/字幕原文不动，正=歌词延后、负=提前。
+  const displayLyrics = useMemo(() => {
+    if (!lyrics || biasMs === 0) return lyrics;
+    const shift = biasMs / 1000;
+    return {
+      ...lyrics,
+      lines: lyrics.lines.map((line) =>
+        line.time < 0 ? line : { ...line, time: Math.max(0, line.time + shift) },
+      ),
+    };
+  }, [lyrics, biasMs]);
+
   // 字幕只覆盖前段时提示尾部缺口（>60s 才算缺口，正常器乐 outro 不提示）。
   const duration = usePlayerStore((state) => state.duration);
   const progress = usePlayerStore((state) => state.currentTime);
@@ -272,7 +294,7 @@ export function useTrackLyrics(enabled: boolean) {
   }
 
   return {
-    lyrics,
+    lyrics: displayLyrics,
     loading,
     error,
     kind,
@@ -280,5 +302,8 @@ export function useTrackLyrics(enabled: boolean) {
     subtitleLanguage,
     selectSubtitleLanguage,
     notice,
+    biasMs,
+    adjustBias,
+    resetBias,
   };
 }
