@@ -10,7 +10,9 @@ use std::time::Duration;
 const LRCLIB_ORIGIN: &str = "https://lrclib.net";
 const NETEASE_ORIGIN: &str = "https://music.163.com";
 const QQ_ORIGIN: &str = "https://u.y.qq.com";
-const SOURCE_BUDGET: Duration = Duration::from_secs(8);
+const SEARCH_DEADLINE: Duration = Duration::from_secs(5);
+/// 首个非空结果到达后再等一小窗，让其余源有机会补充候选；不让慢源拖死整次搜索。
+const GRACE: Duration = Duration::from_millis(700);
 const SEARCH_LIMIT: u32 = 8;
 const LYRIC_MAX_CHARS: usize = 2_000_000;
 
@@ -219,7 +221,8 @@ async fn search_netease(title: &str, artist: &str) -> Result<Vec<OnlineLyricCand
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let futures: Vec<_> = songs
+    // 搜索不预取歌词（延迟大头）：synced 待选中实取时再判，lrclib 搜索响应自带 synced。
+    Ok(songs
         .into_iter()
         .filter_map(|song| {
             let id = song["id"].as_i64()?;
@@ -237,24 +240,16 @@ async fn search_netease(title: &str, artist: &str) -> Result<Vec<OnlineLyricCand
             let album = song["al"]["name"].as_str().unwrap_or_default().to_string();
             // dt 是毫秒。
             let duration = song["dt"].as_f64().unwrap_or(0.0) / 1000.0;
-            Some(async move {
-                let text = netease_lyric_text(id).await.ok()?;
-                Some(OnlineLyricCandidate {
-                    provider: "netease".into(),
-                    id: id.to_string(),
-                    title,
-                    artist,
-                    album,
-                    duration_seconds: duration,
-                    synced: has_lrc_timing(&text),
-                })
+            Some(OnlineLyricCandidate {
+                provider: "netease".into(),
+                id: id.to_string(),
+                title,
+                artist,
+                album,
+                duration_seconds: duration,
+                synced: false,
             })
         })
-        .collect();
-    Ok(futures_util::future::join_all(futures)
-        .await
-        .into_iter()
-        .flatten()
         .collect())
 }
 
@@ -354,7 +349,8 @@ async fn search_qq(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let futures: Vec<_> = songs
+    // 同网易：搜索不预取歌词，选中实取时再判时间轴。
+    Ok(songs
         .into_iter()
         .filter_map(|song| {
             let id = song["songid"]
@@ -382,24 +378,16 @@ async fn search_qq(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate
                 .to_string();
             // interval 是秒，不是毫秒。
             let duration = song["interval"].as_f64().unwrap_or(0.0);
-            Some(async move {
-                let text = qq_lyric_text(id).await.ok()?;
-                Some(OnlineLyricCandidate {
-                    provider: "qq".into(),
-                    id: id.to_string(),
-                    title,
-                    artist,
-                    album,
-                    duration_seconds: duration,
-                    synced: has_lrc_timing(&text),
-                })
+            Some(OnlineLyricCandidate {
+                provider: "qq".into(),
+                id: id.to_string(),
+                title,
+                artist,
+                album,
+                duration_seconds: duration,
+                synced: false,
             })
         })
-        .collect();
-    Ok(futures_util::future::join_all(futures)
-        .await
-        .into_iter()
-        .flatten()
         .collect())
 }
 
@@ -440,12 +428,17 @@ async fn qq_lyric_text(id: i64) -> Result<String, String> {
 
 // ── 聚合与命令 ────────────────────────────────────────────────────────────
 
-async fn budgeted(
-    future: impl std::future::Future<Output = Result<Vec<OnlineLyricCandidate>, String>>,
-) -> Result<Vec<OnlineLyricCandidate>, String> {
-    match tokio::time::timeout(SOURCE_BUDGET, future).await {
-        Ok(result) => result,
-        Err(_) => Err("歌词源响应超时。".into()),
+fn warn_source_once(label: &str, error: &str) {
+    // 每源每进程只报一次，避免控制台被重复失败刷屏。
+    static WARNED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    let warned = WARNED.get_or_init(Default::default);
+    let first = warned
+        .lock()
+        .map(|mut set| set.insert(label.to_string()))
+        .unwrap_or(true);
+    if first {
+        eprintln!("online lyrics source failed: {label}: {error}");
     }
 }
 
@@ -456,35 +449,54 @@ pub async fn search_online_lyrics(
     duration_seconds: f64,
 ) -> Result<Vec<OnlineLyricCandidate>, String> {
     let _ = duration_seconds;
-    let (lrclib, netease, qq) = tokio::join!(
-        budgeted(search_lrclib(&title, &artist)),
-        budgeted(search_netease(&title, &artist)),
-        budgeted(search_qq(&title, &artist)),
-    );
+    let started = std::time::Instant::now();
+    let (t1, a1) = (title.clone(), artist.clone());
+    let (t2, a2) = (title.clone(), artist.clone());
+    let mut pending: Vec<
+        futures_util::future::BoxFuture<
+            'static,
+            (&'static str, Result<Vec<OnlineLyricCandidate>, String>),
+        >,
+    > = vec![
+        Box::pin(async move { ("LRCLIB", search_lrclib(&t1, &a1).await) }),
+        Box::pin(async move { ("网易云", search_netease(&t2, &a2).await) }),
+        Box::pin(async move { ("QQ音乐", search_qq(&title, &artist).await) }),
+    ];
     let mut candidates = Vec::new();
     let mut failures = 0;
-    for (label, result) in [("LRCLIB", lrclib), ("网易云", netease), ("QQ音乐", qq)] {
-        match result {
-            Ok(found) => candidates.extend(found),
-            Err(error) => {
-                failures += 1;
-                // 每源每进程只报一次，避免控制台被重复失败刷屏。
-                static WARNED: std::sync::OnceLock<
-                    std::sync::Mutex<std::collections::HashSet<String>>,
-                > = std::sync::OnceLock::new();
-                let warned = WARNED.get_or_init(Default::default);
-                let first = warned
-                    .lock()
-                    .map(|mut set| set.insert(label.to_string()))
-                    .unwrap_or(true);
-                if first {
-                    eprintln!("online lyrics source failed: {label}: {error}");
+    let mut grace_deadline: Option<std::time::Instant> = None;
+    // 先到先用：谁先回非空候选就开 700ms 宽限窗收其余源，窗到即返回；总上限 5s。
+    while !pending.is_empty() {
+        let now = std::time::Instant::now();
+        let overall_left = SEARCH_DEADLINE.saturating_sub(now.duration_since(started));
+        let wait = match grace_deadline {
+            Some(grace) => overall_left.min(grace.checked_duration_since(now).unwrap_or_default()),
+            None => overall_left,
+        };
+        if wait.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(wait, futures_util::future::select_all(pending)).await {
+            Err(_) => break,
+            Ok(((label, result), _index, rest)) => {
+                pending = rest;
+                match result {
+                    Ok(found) => {
+                        if !found.is_empty() && grace_deadline.is_none() {
+                            grace_deadline = Some(std::time::Instant::now() + GRACE);
+                        }
+                        candidates.extend(found);
+                    }
+                    Err(error) => {
+                        failures += 1;
+                        warn_source_once(label, &error);
+                    }
                 }
             }
         }
     }
     // 某源失败≠空结果：三源全挂才报不可用，不完整结果不当完整缓存。
-    if failures == 3 {
+    if candidates.is_empty() && failures == 3 {
         return Err("在线歌词服务暂时不可用，请稍后再试。".into());
     }
     Ok(candidates)
@@ -556,5 +568,20 @@ mod tests {
             .await
             .expect("lrclib search should succeed");
         assert!(!found.is_empty(), "lrclib search returned no candidates");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires network to lyric sources"]
+    async fn live_aggregated_search_returns_fast() {
+        let started = std::time::Instant::now();
+        let found = super::search_online_lyrics("夜曲".into(), "周杰伦".into(), 225.0)
+            .await
+            .expect("aggregated search should succeed");
+        assert!(!found.is_empty(), "aggregated search returned no candidates");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "aggregated search took {:?}",
+            started.elapsed()
+        );
     }
 }
