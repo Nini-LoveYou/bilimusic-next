@@ -71,6 +71,7 @@ export function useTrackLyrics(enabled: boolean) {
   const localCache = useRef(new Map<string, LoadedLyrics | null>());
   const subtitleCache = useRef(new Map<string, SubtitleChoice[]>());
   const attempted = useRef(new Set<string>());
+  const inFlight = useRef(new Set<string>());
   const requestRef = useRef(0);
 
   const trackId = currentTrack?.id ?? "";
@@ -92,25 +93,33 @@ export function useTrackLyrics(enabled: boolean) {
     setLoading(true);
     setError("");
 
-    const applySaved = (entry: SavedTrackLyrics, nextKind: LyricsKind) => {
-      if (!alive()) return;
+    const applySaved = (entry: SavedTrackLyrics, nextKind: LyricsKind, guard = alive) => {
+      if (!guard()) return;
       setLyrics(savedToLyrics(entry));
       setKind(nextKind);
       setLoading(false);
     };
-    const applyNone = () => {
-      if (!alive()) return;
+    const applyNone = (guard = alive) => {
+      if (!guard()) return;
       setLyrics(null);
       setKind(null);
       setLoading(false);
     };
 
     const autoMatch = async () => {
+      // 搜索期间 effect 可能因队列对象换引用而重跑：inFlight 去重、attempted 只记完成态，
+      // 结果落地按曲目 id 比对而非 effect token，避免在途匹配被误杀成「无歌词」。
+      if (inFlight.current.has(track.id)) return;
       if (attempted.current.has(track.id)) {
         applyNone();
         return;
       }
-      attempted.current.add(track.id);
+      inFlight.current.add(track.id);
+      const startId = track.id;
+      const stillCurrent = () => {
+        const state = usePlayerStore.getState();
+        return (state.queue[state.currentIndex] ?? null)?.id === startId;
+      };
       try {
         let chosen = undefined as ReturnType<typeof chooseAutomaticLyrics>;
         for (const query of buildLyricQueries(track)) {
@@ -119,7 +128,7 @@ export function useTrackLyrics(enabled: boolean) {
             query.artist,
             track.durationSeconds,
           );
-          if (!alive()) return;
+          if (!stillCurrent()) return;
           chosen = chooseAutomaticLyrics(track, candidates);
           console.info(
             "[lyrics] auto query",
@@ -131,19 +140,21 @@ export function useTrackLyrics(enabled: boolean) {
         }
         if (!chosen) {
           console.info("[lyrics] auto match none for", track.title);
-          applyNone();
+          attempted.current.add(startId);
+          applyNone(stillCurrent);
           return;
         }
         const fetched = await fetchOnlineLyrics(chosen.provider, chosen.id);
-        if (!alive()) return;
+        if (!stillCurrent()) return;
         if (!fetched.text.trim()) {
-          applyNone();
+          attempted.current.add(startId);
+          applyNone(stillCurrent);
           return;
         }
         // 网络往返期间用户可能手动选过：手动选择永远不被自动匹配覆盖。
         const existing = useLyricsStore.getState().saved[track.id];
         if (existing?.kind === "manual") {
-          applySaved(existing, "manual");
+          applySaved(existing, "manual", stillCurrent);
           return;
         }
         const entry: SavedTrackLyrics = {
@@ -156,11 +167,14 @@ export function useTrackLyrics(enabled: boolean) {
           savedAt: Date.now(),
         };
         useLyricsStore.getState().save(track.id, entry);
-        applySaved(entry, "match");
+        applySaved(entry, "match", stillCurrent);
       } catch (reason) {
-        if (!alive()) return;
+        if (!stillCurrent()) return;
         reportError("lyrics-match", reason);
-        applyNone();
+        attempted.current.add(startId);
+        applyNone(stillCurrent);
+      } finally {
+        inFlight.current.delete(startId);
       }
     };
 

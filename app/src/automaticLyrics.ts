@@ -27,16 +27,18 @@ export function chooseAutomaticLyrics(
   for (const candidate of candidates) {
     const candidateTitle = normalizeName(candidate.title);
     const candidateArtist = normalizeName(candidate.artist);
-    const titleHit =
-      candidateTitle === title ||
-      (title.length > 1 && candidateTitle.includes(title)) ||
-      (candidateTitle.length > 1 && title.includes(candidateTitle));
-    if (!titleHit) continue;
     const artistHit =
       artist.length > 1 &&
       (candidateArtist === artist ||
         candidateArtist.includes(artist) ||
         artist.includes(candidateArtist));
+    // 单字歌名（《圆》）允许包含命中，但必须歌手确认，防单字撞词误配。
+    const titleHit =
+      candidateTitle === title ||
+      (title.length > 1 && candidateTitle.includes(title)) ||
+      (candidateTitle.length > 1 && title.includes(candidateTitle)) ||
+      (candidateTitle.length === 1 && artistHit && title.includes(candidateTitle));
+    if (!titleHit) continue;
     const bothKnown = track.durationSeconds > 0 && candidate.durationSeconds > 0;
     const diff = Math.abs(candidate.durationSeconds - track.durationSeconds);
     // 歌手确认时容差放宽（录播/翻唱常含 intro/outro，时长天然不齐）。
