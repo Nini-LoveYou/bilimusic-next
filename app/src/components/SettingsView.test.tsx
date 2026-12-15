@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v1.1 ｜ 2026-12-06 ｜ 设置页：外观、音质、下载、缓存与诊断
+// v1.2 ｜ 2026-12-15 ｜ 设置页：外观、音质、下载、缓存与诊断；下拉改为浮层选项
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -230,12 +230,32 @@ describe("SettingsView", () => {
   it("修改默认音质会写入偏好并提示", () => {
     render(<SettingsView onNotify={notify} />);
 
-    fireEvent.change(screen.getByLabelText("默认音质"), {
-      target: { value: "30280" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^默认音质：/ }));
+    fireEvent.click(screen.getByRole("option", { name: /高品质/ }));
 
     expect(localStorage.getItem("music-quality")).toBe("30280");
     expect(notify).toHaveBeenCalledWith("默认音质已设置为「192K」");
+  });
+
+  it("切换剪贴板分享识别会写入偏好并提示", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^剪贴板分享识别：/ }));
+    fireEvent.click(screen.getByRole("option", { name: "关闭" }));
+
+    expect(localStorage.getItem("bilimusic-clipboard-watch")).toBe("off");
+    expect(notify).toHaveBeenCalledWith("已关闭剪贴板分享识别");
+  });
+
+  it("下拉浮层 Esc 收起且不写入偏好", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^默认音质：/ }));
+    const panel = screen.getByRole("listbox", { name: "选择默认音质" });
+    fireEvent.keyDown(panel, { key: "Escape" });
+
+    expect(localStorage.getItem("music-quality")).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("显示下载目录、文件名规则与封面缓存", async () => {
@@ -250,9 +270,8 @@ describe("SettingsView", () => {
     render(<SettingsView onNotify={notify} />);
     await screen.findByText(downloadSettings.directory);
 
-    fireEvent.change(screen.getByLabelText("下载文件名规则"), {
-      target: { value: "title" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^下载文件名规则：/ }));
+    fireEvent.click(screen.getByRole("option", { name: /仅歌曲名/ }));
 
     await waitFor(() => {
       expect(mocks.invoke).toHaveBeenCalledWith("set_download_file_name_rule", {

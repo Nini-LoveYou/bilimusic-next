@@ -31,8 +31,9 @@ interface QualityFace {
   kind: "auto" | "lossless" | "lossy";
 }
 
-/** 音质的展示信息：格式徽标标类型，数字标档位，两者不重复编码。 */
-const qualityFaces: Record<number, QualityFace> = {
+/** 音质的展示信息：格式徽标标类型，数字标档位，两者不重复编码。
+ *  设置页的默认音质下拉复用同一份数据，保证两处浮层观感一致。 */
+export const qualityFaces: Record<number, QualityFace> = {
   0: { name: "自动", chip: "AUTO", level: "自适应", kind: "auto" },
   30251: {
     name: "Hi-Res 无损",

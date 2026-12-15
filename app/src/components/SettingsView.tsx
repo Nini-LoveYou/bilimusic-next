@@ -1,4 +1,4 @@
-// v1.5 ｜ 2026-12-13 ｜ 设置页：外观（主题/主题色/字号）、默认音质、剪贴板分享识别、下载、缓存数据、版本与诊断
+// v1.6 ｜ 2026-12-15 ｜ 设置页：外观（主题/字号/主题色各自成行）、下拉改用音质浮层视觉、下载、缓存数据、版本与诊断
 
 import {
   useCallback,
@@ -64,6 +64,8 @@ import type { Theme } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
+import { qualityFaces } from "./QualityPicker";
+import { SettingsSelect, type SettingsSelectOption } from "./SettingsSelect";
 
 interface SettingsViewProps {
   onNotify: (message: string) => void;
@@ -81,6 +83,30 @@ interface CoverCacheInfo {
 }
 
 const MAX_VISIBLE_ERRORS = 30;
+
+// 默认音质下拉复用播放音质浮层的展示数据：徽标标类型、右端标档位。
+const QUALITY_OPTIONS: SettingsSelectOption[] = qualityChoices.map((choice) => {
+  const face = qualityFaces[choice.id];
+  return {
+    value: String(choice.id),
+    label: face?.name ?? choice.shortLabel,
+    triggerLabel: choice.label,
+    chip: face?.chip,
+    chipLossless: face?.kind === "lossless",
+    spec: face?.level ?? choice.label,
+    badge: face?.badge,
+  };
+});
+
+const CLIPBOARD_OPTIONS: SettingsSelectOption[] = [
+  { value: "on", label: "开启" },
+  { value: "off", label: "关闭" },
+];
+
+// 文件名规则没有格式徽标，走纯文本选项；右端规格位放各自的示例文件名。
+const FILE_NAME_OPTIONS: SettingsSelectOption[] = DOWNLOAD_FILE_NAME_RULE_OPTIONS.map(
+  (option) => ({ value: option.value, label: option.label, spec: option.example }),
+);
 
 function mergeErrorLogs(...logs: ErrorLogEntry[][]) {
   const merged = new Map<string, ErrorLogEntry>();
@@ -450,35 +476,39 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       <section className="settings-card" aria-label="外观">
         <div className="settings-card-head">
           <h2>外观</h2>
-          <span className="settings-value">
-            {theme === "dark" ? "黑色主题" : "白色主题"}
+        </div>
+        <div className="settings-field">
+          <span>
+            <strong>主题</strong>
+            <small>切换后立即应用，并在下次启动时保留。</small>
           </span>
+          <div className="settings-segmented" role="group" aria-label="主题">
+            <button
+              className={theme === "light" ? "is-active" : undefined}
+              type="button"
+              aria-pressed={theme === "light"}
+              onClick={() => changeTheme("light")}
+            >
+              <Icon name="sun" />
+              白色
+            </button>
+            <button
+              className={theme === "dark" ? "is-active" : undefined}
+              type="button"
+              aria-pressed={theme === "dark"}
+              onClick={() => changeTheme("dark")}
+            >
+              <Icon name="moon" />
+              黑色
+            </button>
+          </div>
         </div>
-        <div className="settings-segmented" role="group" aria-label="主题">
-          <button
-            className={theme === "light" ? "is-active" : undefined}
-            type="button"
-            aria-pressed={theme === "light"}
-            onClick={() => changeTheme("light")}
-          >
-            <Icon name="sun" />
-            白色
-          </button>
-          <button
-            className={theme === "dark" ? "is-active" : undefined}
-            type="button"
-            aria-pressed={theme === "dark"}
-            onClick={() => changeTheme("dark")}
-          >
-            <Icon name="moon" />
-            黑色
-          </button>
-        </div>
-        <p className="settings-card-note">主题会立即应用，并在下次启动时保留。</p>
         <div className="settings-field">
           <span>
             <strong>界面字号</strong>
-            <small>只缩放文字，窗口、封面与播放器尺寸保持不变。</small>
+            <small>
+              只缩放文字，窗口、封面与播放器尺寸保持不变；以 100% 为基准，可在 90%–120% 之间调整，立即生效。
+            </small>
           </span>
           <div className="settings-segmented" role="group" aria-label="界面字号">
             {fontScaleChoices.map((choice) => (
@@ -498,7 +528,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           <span>
             <strong>主题色</strong>
             <small>
-              只调整强调色的色相，黑白层级、中性灰与状态色保持不变。
+              只调整强调色的色相，黑白层级、中性灰与状态色保持不变；立即生效并保留到下次启动。
             </small>
           </span>
           <button
@@ -524,46 +554,40 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             <Icon name="arrow" />
           </button>
         </div>
-        <p className="settings-card-note">
-          字号设置会立即应用，以 100% 为基准，可在 90%–120% 之间调整；主题色同样立即生效并保留到下次启动。
-        </p>
       </section>
 
       <section className="settings-card" aria-label="播放">
         <div className="settings-card-head">
           <h2>播放</h2>
         </div>
-        <label className="settings-field">
+        <div className="settings-field">
           <span>
             <strong>默认音质</strong>
             <small>B站搜索与播放使用；B站页内的音质选择会同步。</small>
           </span>
-          <select
-            value={qualityId}
-            aria-label="默认音质"
-            onChange={(event) => changeQuality(Number(event.target.value))}
-          >
-            {qualityChoices.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="settings-field">
+          <SettingsSelect
+            value={String(qualityId)}
+            options={QUALITY_OPTIONS}
+            ariaLabel="默认音质"
+            panelTitle="默认音质"
+            panelHint="数字为码率"
+            foot="Hi-Res 需要大会员；不可用时自动回退到账号可用的最高 AAC。"
+            onChange={(next) => changeQuality(Number(next))}
+          />
+        </div>
+        <div className="settings-field">
           <span>
             <strong>剪贴板分享识别</strong>
             <small>复制 B站链接或 BV 号后切回窗口，会弹出对应视频并可直接播放。</small>
           </span>
-          <select
+          <SettingsSelect
             value={clipboardWatch ? "on" : "off"}
-            aria-label="剪贴板分享识别"
-            onChange={(event) => changeClipboardWatch(event.target.value === "on")}
-          >
-            <option value="on">开启</option>
-            <option value="off">关闭</option>
-          </select>
-        </label>
+            options={CLIPBOARD_OPTIONS}
+            ariaLabel="剪贴板分享识别"
+            panelTitle="剪贴板分享识别"
+            onChange={(next) => changeClipboardWatch(next === "on")}
+          />
+        </div>
       </section>
 
       <section className="settings-card" aria-label="下载">
@@ -589,26 +613,23 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             <dd>{downloadSettings?.isCustom ? "自定义" : "默认"}</dd>
           </div>
         </dl>
-        <label className="settings-field">
+        <div className="settings-field">
           <span>
             <strong>文件名规则</strong>
             <small>仅影响之后的新下载，已有文件不会改名。</small>
           </span>
-          <select
+          <SettingsSelect
             value={downloadSettings?.fileNameRule ?? "artist-title"}
-            aria-label="下载文件名规则"
+            options={FILE_NAME_OPTIONS}
+            ariaLabel="下载文件名规则"
+            panelTitle="文件名规则"
+            panelHint="右侧为示例"
             disabled={!downloadSettings || savingRule}
-            onChange={(event) =>
-              void changeFileNameRule(event.target.value as DownloadFileNameRule)
+            onChange={(next) =>
+              void changeFileNameRule(next as DownloadFileNameRule)
             }
-          >
-            {DOWNLOAD_FILE_NAME_RULE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <p className="settings-card-note">
           示例：{ruleOption?.example ?? "周杰伦-夜曲"}
         </p>

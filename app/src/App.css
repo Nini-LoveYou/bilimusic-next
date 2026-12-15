@@ -1088,6 +1088,11 @@
       transition: background .16s ease;
     }
 
+    /* 设置页下拉的纯文本选项：没有格式徽标就不留徽标列，不硬造图标。 */
+    .quality-pop.is-plain .quality-pop-option {
+      grid-template-columns: minmax(0, 1fr) auto 18px;
+    }
+
     .quality-pop-option:hover,
     .quality-pop-option:focus-visible { background: var(--panel-soft); }
 
@@ -7172,11 +7177,6 @@
       color: var(--coral);
     }
 
-    .settings-value {
-      color: var(--muted);
-      font-size: 0.75rem;
-    }
-
     .settings-segmented {
       display: inline-flex;
       gap: 4px;
@@ -7238,8 +7238,9 @@
       line-height: 1.5;
     }
 
-    /* 主题色入口：一行胶囊按钮，点开才进入浮层选色 */
-    .settings-accent-trigger {
+    /* 主题色 / 下拉选择入口：同一套胶囊按钮，点开才进入浮层 */
+    .settings-accent-trigger,
+    .settings-select-trigger {
       display: inline-flex;
       align-items: center;
       flex: 0 0 auto;
@@ -7257,7 +7258,8 @@
       transition: border-color .16s ease, color .16s ease, background .16s ease;
     }
 
-    .settings-accent-trigger span {
+    .settings-accent-trigger span,
+    .settings-select-trigger span {
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -7272,7 +7274,8 @@
       box-shadow: inset 0 0 0 1px #0000001f;
     }
 
-    .settings-accent-trigger .icon {
+    .settings-accent-trigger .icon,
+    .settings-select-trigger .icon {
       width: 13px;
       height: 13px;
       flex: 0 0 13px;
@@ -7280,26 +7283,35 @@
       transition: transform .16s ease;
     }
 
-    .settings-accent-trigger:hover {
+    .settings-accent-trigger:hover,
+    .settings-select-trigger:hover {
       border-color: var(--line-strong);
       color: var(--ink);
     }
 
-    .settings-accent-trigger:focus-visible {
+    .settings-accent-trigger:focus-visible,
+    .settings-select-trigger:focus-visible {
       outline: none;
       border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
     }
 
-    .settings-accent-trigger.is-open {
+    .settings-accent-trigger.is-open,
+    .settings-select-trigger.is-open {
       border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
       background: var(--panel);
       color: var(--ink);
     }
 
-    .settings-accent-trigger.is-open .icon {
+    .settings-accent-trigger.is-open .icon,
+    .settings-select-trigger.is-open .icon {
       transform: rotate(90deg);
       color: var(--ink-2);
+    }
+
+    .settings-select-trigger:disabled {
+      opacity: .55;
+      cursor: default;
     }
 
     /* 选色浮层：沿用右键菜单的固定定位 + 点击外部关闭，滚动时跟随入口重新定位 */
@@ -7485,24 +7497,6 @@
       text-align: right;
     }
 
-    .settings-field select {
-      min-width: 210px;
-      max-width: 45%;
-      padding: 9px 12px;
-      border: 1px solid var(--line);
-      border-radius: 11px;
-      color: var(--ink);
-      background: var(--panel-soft);
-      font: inherit;
-      font-size: 0.78125rem;
-      cursor: pointer;
-    }
-
-    .settings-field select:disabled {
-      opacity: .55;
-      cursor: default;
-    }
-
     .settings-field-toggle {
       align-items: flex-start;
     }
@@ -7686,13 +7680,9 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
-      .settings-accent-trigger {
+      .settings-accent-trigger,
+      .settings-select-trigger {
         justify-content: space-between;
-        max-width: none;
-      }
-
-      .settings-field select {
-        width: 100%;
         max-width: none;
       }
 
