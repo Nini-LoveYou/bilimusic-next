@@ -329,11 +329,12 @@ async fn search_qq(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate
         .json()
         .await
         .map_err(|_| "QQ音乐返回了无法读取的数据。".to_string())?;
-    let service = &value["data"]["music.search.SearchCgiService"];
+    // 模块节点在响应顶层，不在 data 下（licpp 实测路径）。
+    let service = &value["music.search.SearchCgiService"];
     if value["code"].as_i64() != Some(0) || service["code"].as_i64() != Some(0) {
         return Err("QQ音乐歌词请求失败，请稍后重新搜索".into());
     }
-    let songs = service["data"]["body"]["song"]
+    let songs = service["data"]["body"]["song"]["list"]
         .as_array()
         .cloned()
         .unwrap_or_default();
@@ -509,5 +510,15 @@ mod tests {
         assert!(!first.contains('+'));
         assert!(!first.contains('/'));
         assert!(!first.contains('='));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires network to QQ music"]
+    async fn live_qq_search_returns_songs() {
+        let found = super::search_qq("夜曲", "周杰伦")
+            .await
+            .expect("qq search should succeed");
+        assert!(!found.is_empty(), "qq search returned no songs");
+        assert!(found.iter().all(|c| c.provider == "qq"));
     }
 }
