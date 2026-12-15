@@ -204,17 +204,6 @@ export function NowPlayingView({
       <div className="now-playing-scrim" aria-hidden="true" />
 
       <header className="now-playing-top" onMouseDown={handleTopMouseDown}>
-        <button
-          className="now-playing-collapse"
-          type="button"
-          aria-label="收起播放页"
-          title="收起播放页（Esc）"
-          ref={closeRef}
-          onClick={onClose}
-        >
-          <Icon name="chevron-down" />
-        </button>
-        <span className="now-playing-eyebrow">正在播放</span>
         <WindowControls />
       </header>
 
@@ -454,6 +443,20 @@ export function NowPlayingView({
             </ol>
           )}
         </section>
+      </div>
+
+      {/* 收起入口：与播放栏封面同位（左下 48px 方块），鼠标靠近角落才浮现。 */}
+      <div className="now-playing-collapse-zone">
+        <button
+          className="now-playing-collapse"
+          type="button"
+          aria-label="收起播放页"
+          title="收起播放页（Esc）"
+          ref={closeRef}
+          onClick={onClose}
+        >
+          <Icon name="chevron-down" />
+        </button>
       </div>
     </div>,
     document.body,

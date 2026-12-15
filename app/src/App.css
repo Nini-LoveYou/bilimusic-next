@@ -6453,27 +6453,41 @@
       height: 64px;
       padding: 14px 18px 0;
     }
+    /* 收起入口在左下角，与播放栏封面同位（48px 方块、11px 圆角）：
+       封面悬停提示同款向下箭头，鼠标进入角落热区才淡入，平时完全隐形。 */
+    .now-playing-collapse-zone {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      z-index: 3;
+      display: flex;
+      align-items: flex-end;
+      width: 120px;
+      height: 120px;
+      padding: 0 0 42px 40px;
+    }
     .now-playing-collapse {
       display: grid;
       place-items: center;
-      width: 34px;
-      height: 34px;
+      width: 48px;
+      height: 48px;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, .22);
-      border-radius: 50%;
-      background: rgba(255, 255, 255, .08);
-      color: rgba(255, 255, 255, .85);
+      border: 0;
+      border-radius: 11px;
+      background: rgba(10, 14, 15, .44);
+      color: #fff;
       cursor: pointer;
-      transition: background .16s ease, color .16s ease;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .18s ease, background .16s ease;
     }
-    .now-playing-collapse:hover { background: rgba(255, 255, 255, .16); color: #fff; }
-    .now-playing-collapse .icon { width: 16px; height: 16px; }
-    .now-playing-eyebrow {
-      color: rgba(255, 255, 255, .55);
-      font-size: 0.6875rem;
-      font-weight: 650;
-      letter-spacing: .14em;
+    .now-playing-collapse-zone:hover .now-playing-collapse,
+    .now-playing-collapse:focus-visible {
+      opacity: 1;
+      pointer-events: auto;
     }
+    .now-playing-collapse:hover { background: rgba(10, 14, 15, .62); }
+    .now-playing-collapse .icon { width: 18px; height: 18px; }
     .now-playing-top .window-controls { margin-left: auto; display: flex; }
     .now-playing .window-control { color: rgba(255, 255, 255, .7); }
     .now-playing .window-control:hover { color: #fff; background: rgba(255, 255, 255, .12); }
