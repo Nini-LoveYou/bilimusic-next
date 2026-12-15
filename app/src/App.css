@@ -1718,6 +1718,11 @@
       opacity: .5;
     }
 
+    /* 首页无用户歌单时补的创建卡：复用歌单页虚线封面的样式，只对齐首页封面尺寸。 */
+    .home-playlist-cover.collection-create-cover { box-shadow: none; }
+    .home-playlist-cover.collection-create-cover .icon { width: 32px; height: 32px; }
+    .home-playlist-card:hover .collection-create-cover { border-color: var(--accent); }
+
     .source-pill {
       align-self: center;
       padding: 5px 8px;
@@ -3013,6 +3018,48 @@
       gap: 5px;
       margin-top: 13px;
     }
+
+    /* 收藏夹详情：从空歌单跳过来时的导入引导。 */
+    .fav-import-guide {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 4px 14px;
+      padding: 12px 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+      border-radius: 16px;
+      background: var(--accent-soft);
+    }
+    .fav-import-guide-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      border-radius: 11px;
+      color: var(--accent);
+      background: var(--panel);
+    }
+    .fav-import-guide-icon .icon { width: 18px; height: 18px; }
+    .fav-import-guide-copy {
+      display: flex;
+      min-width: 0;
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .fav-import-guide-copy strong {
+      color: var(--ink);
+      font-size: 0.8125rem;
+      font-weight: 650;
+      line-height: 1.4;
+    }
+    .fav-import-guide-copy span {
+      color: var(--muted);
+      font-size: 0.71875rem;
+      line-height: 1.5;
+    }
+    .fav-import-guide .collection-secondary { flex: 0 0 auto; }
 
     .fav-list-toolbar {
       display: flex;

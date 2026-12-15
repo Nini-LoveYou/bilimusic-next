@@ -51,6 +51,7 @@ function App() {
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const [playlistFocusId, setPlaylistFocusId] = useState<string | null>(null);
   const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
+  const [favoriteImportPlaylistId, setFavoriteImportPlaylistId] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
@@ -193,6 +194,8 @@ function App() {
     // 已经在收藏夹里点时也让视图重挂载，从收藏夹详情退回列表。
     if (view === "favorites") {
       setFavoritesRailRequest((current) => current + 1);
+      // 正常进入收藏夹不继承上一次的导入目标；空歌单跳转会随后补上。
+      setFavoriteImportPlaylistId(null);
     }
     if (view === "downloads") {
       useDownloadStore.getState().clearCompletionBadge();
@@ -210,6 +213,12 @@ function App() {
   const leavePlaylistToHome = () => {
     setPlaylistFocusId(null);
     navigate("home");
+  };
+
+  // 空歌单点「从 B站收藏夹导入」：先切页并清掉旧定位，再带上这次的目标歌单。
+  const importPlaylistFromFavorites = (playlistId: string) => {
+    navigate("favorites");
+    setFavoriteImportPlaylistId(playlistId);
   };
 
   const toggleLike = () => {
@@ -261,6 +270,7 @@ function App() {
             initialPlaylistId={playlistFocusId}
             onBackToHome={leavePlaylistToHome}
             onNotify={showToast}
+            onImportFromFavorites={importPlaylistFromFavorites}
           />
         );
       case "favorites":
@@ -270,6 +280,8 @@ function App() {
             account={account}
             onOpenAccount={() => setAccountPanelOpen(true)}
             onNotify={showToast}
+            importPlaylistId={favoriteImportPlaylistId}
+            onClearImportTarget={() => setFavoriteImportPlaylistId(null)}
           />
         );
       case "history":

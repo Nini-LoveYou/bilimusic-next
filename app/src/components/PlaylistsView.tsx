@@ -42,6 +42,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { ModalOverlay } from "./ModalOverlay";
 import { PlaylistArtwork } from "./PlaylistArtwork";
+import { PlaylistCreateDialog } from "./PlaylistCreateDialog";
 import { PlaylistHideConfirmDialog } from "./PlaylistHideConfirmDialog";
 import { PlaylistCoverEditor } from "./PlaylistCoverEditor";
 import { RemoteArtwork } from "./RemoteArtwork";
@@ -53,6 +54,8 @@ interface PlaylistsViewProps {
   initialPlaylistId?: string | null;
   /** 从首页进来的详情，返回键要回首页而不是歌单列表。 */
   onBackToHome?: () => void;
+  /** 空歌单里的「从 B站收藏夹导入」：把目标歌单交给收藏夹页。 */
+  onImportFromFavorites: (playlistId: string) => void;
 }
 
 const dragModifiers = [restrictToParentElement];
@@ -244,11 +247,11 @@ export function PlaylistsView({
   onNotify,
   initialPlaylistId = null,
   onBackToHome,
+  onImportFromFavorites,
 }: PlaylistsViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const { openPlaylistMenu } = usePlaylistContextMenu();
   const playlists = usePlaylistStore((state) => state.playlists);
-  const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const updatePlaylist = usePlaylistStore((state) => state.updatePlaylist);
   const deletePlaylist = usePlaylistStore((state) => state.deletePlaylist);
   const removeTracks = usePlaylistStore((state) => state.removeTracks);
@@ -274,8 +277,6 @@ export function PlaylistsView({
   const [undoRemoval, setUndoRemoval] = useState<PlaylistRemovalUndo | null>(null);
   const [hideTarget, setHideTarget] = useState<MusicPlaylist | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newDescription, setNewDescription] = useState("");
   const [renameTarget, setRenameTarget] = useState<MusicPlaylist | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
   const [renameDescription, setRenameDescription] = useState("");
@@ -402,23 +403,7 @@ export function PlaylistsView({
     leaveDetail,
   ]);
 
-  const openCreate = () => {
-    setNewTitle("");
-    setNewDescription("");
-    setCreateOpen(true);
-  };
-
-  const submitCreate = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!newTitle.trim()) return;
-    const playlist = createPlaylist({
-      title: newTitle,
-      description: newDescription,
-    });
-    setCreateOpen(false);
-    setSelectedId(playlist.id);
-    onNotify(`已新建歌单「${playlist.title}」`);
-  };
+  const openCreate = () => setCreateOpen(true);
 
   const openPlaylistView = (playlist: MusicPlaylist) => {
     setManagingTracks(false);
@@ -961,8 +946,18 @@ export function PlaylistsView({
             <p>
               {liked
                 ? "播放时点一下爱心，歌曲就会出现在这里。"
-                : "去 B站收藏夹点开一个收藏夹，把喜欢的视频逐首加入这个歌单。"}
+                : "从 B站收藏夹选一个收藏夹，把里面的歌曲全部导入这个歌单。"}
             </p>
+            {liked ? null : (
+              <button
+                className="collection-primary"
+                type="button"
+                onClick={() => onImportFromFavorites(selected.id)}
+              >
+                <Icon name="bookmark" />
+                从 B站收藏夹导入
+              </button>
+            )}
           </div>
         ) : managingTracks ? (
           <DndContext
@@ -1176,55 +1171,15 @@ export function PlaylistsView({
         </div>
       )}
 
-        <ModalOverlay
+        <PlaylistCreateDialog
           open={createOpen}
-          className="playlist-modal-backdrop"
           onClose={() => setCreateOpen(false)}
-        >
-          <form className="playlist-modal playlist-info-form" onSubmit={submitCreate}>
-            <header className="playlist-modal-head">
-              <div className="playlist-modal-title-wrap">
-                <span>新建歌单</span>
-                <h2 className="playlist-modal-title">给歌单起个名字</h2>
-              </div>
-              <button
-                className="playlist-modal-close"
-                type="button"
-                aria-label="关闭"
-                onClick={() => setCreateOpen(false)}
-              >
-                <Icon name="close" />
-              </button>
-            </header>
-            <label>
-              <span>歌单名称</span>
-              <input
-                value={newTitle}
-                maxLength={60}
-                autoFocus
-                placeholder="例如：夜里循环的歌"
-                onChange={(event) => setNewTitle(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>描述（可选）</span>
-              <input
-                value={newDescription}
-                maxLength={120}
-                placeholder="给这个歌单留一句话"
-                onChange={(event) => setNewDescription(event.target.value)}
-              />
-            </label>
-            <div className="playlist-create-actions">
-              <button type="button" onClick={() => setCreateOpen(false)}>
-                取消
-              </button>
-              <button className="is-primary" type="submit" disabled={!newTitle.trim()}>
-                创建歌单
-              </button>
-            </div>
-          </form>
-        </ModalOverlay>
+          onCreated={(playlist) => {
+            setCreateOpen(false);
+            setSelectedId(playlist.id);
+            onNotify(`已新建歌单「${playlist.title}」`);
+          }}
+        />
 
       {playlistDialogs}
     </div>

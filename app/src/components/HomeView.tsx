@@ -15,6 +15,7 @@ import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { PlaylistArtwork } from "./PlaylistArtwork";
+import { PlaylistCreateDialog } from "./PlaylistCreateDialog";
 import { PlaylistHideConfirmDialog } from "./PlaylistHideConfirmDialog";
 import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 
@@ -67,7 +68,11 @@ export function HomeView({
     () => visiblePlaylists.slice(0, HOME_PLAYLIST_LIMIT),
     [visiblePlaylists],
   );
+  // 首页只给「没有可见的用户歌单」补创建卡（「我喜欢的音乐」不算），
+  // 避免全部隐藏后整块歌单区消失、留下空白。
+  const showCreateCard = visiblePlaylists.every((playlist) => isLikedPlaylist(playlist));
   const setPlaylistHidden = usePlaylistStore((state) => state.setPlaylistHidden);
+  const [createOpen, setCreateOpen] = useState(false);
   const [hideTarget, setHideTarget] = useState<MusicPlaylist | null>(null);
   const shownHideTarget = useHeldValue(hideTarget);
   // 首页歌单卡右键：只给系统歌单「我喜欢的音乐」多一项隐藏/显示。
@@ -388,36 +393,59 @@ export function HomeView({
         </section>
       </div>
 
-      {homePlaylists.length > 0 ? (
-        <section className="home-playlists" aria-labelledby="home-playlists-title">
-          <div className="home-section-head">
-            <h2 id="home-playlists-title">我的歌单</h2>
-            <span className="home-section-count">{visiblePlaylists.length} 个歌单</span>
-            <button className="home-section-link" type="button" onClick={onOpenPlaylists}>
-              全部歌单
-              <Icon name="arrow" />
+      <section className="home-playlists" aria-labelledby="home-playlists-title">
+        <div className="home-section-head">
+          <h2 id="home-playlists-title">我的歌单</h2>
+          <span className="home-section-count">{visiblePlaylists.length} 个歌单</span>
+          <button className="home-section-link" type="button" onClick={onOpenPlaylists}>
+            全部歌单
+            <Icon name="arrow" />
+          </button>
+        </div>
+        <div className="home-playlist-row">
+          {homePlaylists.map((playlist) => (
+            <button
+              key={playlist.id}
+              className="home-playlist-card"
+              type="button"
+              aria-label={`打开歌单《${playlist.title}》`}
+              onClick={() => onOpenPlaylist(playlist.id)}
+              onContextMenu={(event) => openHomePlaylistMenu(event, playlist)}
+            >
+              <PlaylistArtwork playlist={playlist} className="home-playlist-cover" />
+              <span className="home-playlist-copy">
+                <strong>{playlist.title}</strong>
+                <span>{playlist.tracks.length} 首音乐</span>
+              </span>
             </button>
-          </div>
-          <div className="home-playlist-row">
-            {homePlaylists.map((playlist) => (
-              <button
-                key={playlist.id}
-                className="home-playlist-card"
-                type="button"
-                aria-label={`打开歌单《${playlist.title}》`}
-                onClick={() => onOpenPlaylist(playlist.id)}
-                onContextMenu={(event) => openHomePlaylistMenu(event, playlist)}
-              >
-                <PlaylistArtwork playlist={playlist} className="home-playlist-cover" />
-                <span className="home-playlist-copy">
-                  <strong>{playlist.title}</strong>
-                  <span>{playlist.tracks.length} 首音乐</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+          ))}
+          {showCreateCard ? (
+            <button
+              className="home-playlist-card"
+              type="button"
+              onClick={() => setCreateOpen(true)}
+            >
+              <span className="home-playlist-cover collection-create-cover">
+                <Icon name="playlist-plus" />
+              </span>
+              <span className="home-playlist-copy">
+                <strong>新建歌单</strong>
+                <span>从空白开始整理</span>
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </section>
+
+      <PlaylistCreateDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(playlist) => {
+          setCreateOpen(false);
+          onNotify(`已新建歌单「${playlist.title}」`);
+          onOpenPlaylist(playlist.id);
+        }}
+      />
 
       {shownHideTarget ? (
         <PlaylistHideConfirmDialog

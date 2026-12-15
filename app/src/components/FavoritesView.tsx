@@ -10,7 +10,7 @@ import {
 } from "react";
 import { startTrackDownload } from "../downloadActions";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
-import { usePlaylistStore } from "../playlistStore";
+import { isLikedPlaylist, usePlaylistStore } from "../playlistStore";
 import { useHoldForExit } from "../useExitMotion";
 import type { BiliAccount } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -24,6 +24,10 @@ interface FavoritesViewProps {
   account: BiliAccount | null;
   onOpenAccount: () => void;
   onNotify: (message: string) => void;
+  /** 从空歌单跳过来时的目标歌单 id；为空时保持原有「导入为歌单」行为。 */
+  importPlaylistId?: string | null;
+  /** 导入完成或用户取消后清掉目标歌单。 */
+  onClearImportTarget?: () => void;
 }
 
 interface FavoriteFolder {
@@ -178,7 +182,13 @@ function menuTrackFromMedia(media: FavoriteMedia): PlayerTrack {
   };
 }
 
-export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesViewProps) {
+export function FavoritesView({
+  account,
+  onOpenAccount,
+  onNotify,
+  importPlaylistId = null,
+  onClearImportTarget,
+}: FavoritesViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const [folders, setFolders] = useState<FavoriteFolder[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
@@ -220,6 +230,13 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
   const enqueueTracks = usePlayerStore((state) => state.enqueueTracks);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const addTracks = usePlaylistStore((state) => state.addTracks);
+  const targetPlaylist = usePlaylistStore((state) =>
+    importPlaylistId
+      ? state.playlists.find(
+          (playlist) => playlist.id === importPlaylistId && !isLikedPlaylist(playlist),
+        ) ?? null
+      : null,
+  );
 
   const selectedFolder =
     folders.find((folder) => folder.id === selectedFolderId) ?? null;
@@ -778,6 +795,20 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
             : `已加入下载队列 ${queued} 首，可在下载中心查看进度`,
         );
         return;
+      } else if (targetPlaylist) {
+        const added = addTracks(targetPlaylist.id, tracks);
+        const notes: string[] = [];
+        if (failed > 0) notes.push(`${failed} 个视频读取失败已跳过`);
+        if (tracks.length - added > 0) notes.push(`${tracks.length - added} 首已在歌单中`);
+        const note = notes.length > 0 ? `，${notes.join("，")}` : "";
+        onNotify(
+          added > 0
+            ? `已将 ${added} 首音乐导入「${targetPlaylist.title}」${note}`
+            : `没有新歌可导入「${targetPlaylist.title}」${note}`,
+        );
+        onClearImportTarget?.();
+        setBulkAction(null);
+        return;
       } else {
         const playlist = createPlaylist({
           title: selectedFolder?.title || "B站收藏夹",
@@ -1080,7 +1111,13 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
                 disabled={isBulkBusy || mediaCount === 0}
                 onClick={() => void importFolder("playlist")}
               >
-                {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
+                {bulkAction === "playlist"
+                  ? targetPlaylist
+                    ? "正在导入..."
+                    : "正在生成..."
+                  : targetPlaylist
+                    ? "导入歌单"
+                    : "导入为歌单"}
               </button>
               <button
                 className="collection-secondary"
@@ -1151,6 +1188,28 @@ export function FavoritesView({ account, onOpenAccount, onNotify }: FavoritesVie
           ) : null}
         </div>
       </header>
+
+      {targetPlaylist ? (
+        <div className="fav-import-guide" role="status">
+          <span className="fav-import-guide-icon">
+            <Icon name="playlist-plus" />
+          </span>
+          <div className="fav-import-guide-copy">
+            <strong>正在导入到歌单「{targetPlaylist.title}」</strong>
+            <span>点上方「导入歌单」，这个收藏夹里的全部歌曲都会加入该歌单。</span>
+          </div>
+          {onClearImportTarget ? (
+            <button
+              className="collection-secondary"
+              type="button"
+              disabled={isBulkBusy}
+              onClick={onClearImportTarget}
+            >
+              取消导入
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="fav-list-toolbar">
         <label>
