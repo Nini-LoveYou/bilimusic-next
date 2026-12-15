@@ -913,7 +913,7 @@ export function PlaylistsView({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : selected.tracks.length === 0 ? null : (
             <div className="collection-detail-side-actions">
               <button
                 className="collection-secondary"
