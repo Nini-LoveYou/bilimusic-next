@@ -120,11 +120,11 @@ export function IconSprite() {
           <path d="M14.2 8.3v7.4l6.4-3.7Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-shuffle" viewBox="0 0 24 24">
-          <path d="M3.5 17h3.1c2.4 0 3.8-2.2 5.1-4.4l.6-1.2c1.3-2.2 2.7-4.4 5.1-4.4h2.1" />
-          <path d="M3.5 7h3.1c1.8 0 2.7 1 3.4 2.2" />
-          <path d="M14 14.8c.7 1.2 1.6 2.2 3.4 2.2h2.1" />
-          <path d="m16.8 4.6 2.7 2.4-2.7 2.4" />
-          <path d="m16.8 14.6 2.7 2.4-2.7 2.4" />
+          <path d="M3.5 16.5H7c2 0 3-9 5.5-9H19" stroke-width="1.5" />
+          <path d="M3.5 7.5H7c.9 0 1 .9 1 2" stroke-width="1.5" />
+          <path d="M11 14c.3 1.1.8 2.5 1.5 2.5H19" stroke-width="1.5" />
+          <path d="m15.8 4.3 3.2 3.2-3.2 3.2" stroke-width="1.5" />
+          <path d="m15.8 13.3 3.2 3.2-3.2 3.2" stroke-width="1.5" />
         </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24">
           <path d="M13 5.9 3.6 12l9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
