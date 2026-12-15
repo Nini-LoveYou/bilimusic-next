@@ -29,6 +29,15 @@ interface LyricsResponse {
 
 const SUBTITLE_LANG_KEY = "bilimusic-lyrics-subtitle-lang";
 
+/** 编排诊断：debug 控制台不一定转 frontend info，落盘到 frontend-errors.log 供直接读取。 */
+function trace(message: string, data?: Record<string, unknown>) {
+  const line = data ? `${message} ${JSON.stringify(data)}` : message;
+  console.info("[lyrics]", line);
+  void invoke("log_frontend_error", {
+    entry: { at: Date.now(), kind: "lyrics-trace", message: line },
+  }).catch(() => {});
+}
+
 function preferredSubtitleLanguage(choices: SubtitleChoice[]) {
   const stored = localStorage.getItem(SUBTITLE_LANG_KEY);
   const storedChoice = choices.find((choice) => choice.language === stored);
@@ -81,6 +90,13 @@ export function useTrackLyrics(enabled: boolean) {
     const track = currentTrack;
     const request = ++requestRef.current;
     const alive = () => request === requestRef.current;
+    trace("resolve start", {
+      id: track?.id,
+      source: track?.source,
+      savedKind: saved?.kind ?? null,
+      langOverride: langOverride ?? null,
+      enabled,
+    });
     if (!track) {
       setLyrics(null);
       setKind(null);
@@ -109,11 +125,16 @@ export function useTrackLyrics(enabled: boolean) {
     const autoMatch = async () => {
       // 搜索期间 effect 可能因队列对象换引用而重跑：inFlight 去重、attempted 只记完成态，
       // 结果落地按曲目 id 比对而非 effect token，避免在途匹配被误杀成「无歌词」。
-      if (inFlight.current.has(track.id)) return;
+      if (inFlight.current.has(track.id)) {
+        trace("autoMatch skip: in-flight", { id: track.id });
+        return;
+      }
       if (attempted.current.has(track.id)) {
+        trace("autoMatch skip: attempted", { id: track.id });
         applyNone();
         return;
       }
+      trace("autoMatch enter", { id: track.id });
       inFlight.current.add(track.id);
       const startId = track.id;
       const stillCurrent = () => {
@@ -130,16 +151,15 @@ export function useTrackLyrics(enabled: boolean) {
           );
           if (!stillCurrent()) return;
           chosen = chooseAutomaticLyrics(track, candidates);
-          console.info(
-            "[lyrics] auto query",
+          trace("auto query", {
             query,
-            `candidates=${candidates.length}`,
-            `chosen=${chosen?.title ?? "none"}`,
-          );
+            candidates: candidates.length,
+            chosen: chosen?.title ?? null,
+          });
           if (chosen) break;
         }
         if (!chosen) {
-          console.info("[lyrics] auto match none for", track.title);
+          trace("auto match none", { title: track.title });
           attempted.current.add(startId);
           applyNone(stillCurrent);
           return;
@@ -243,6 +263,7 @@ export function useTrackLyrics(enabled: boolean) {
       setSubtitleChoices(choices);
       const language =
         langOverride === "off" ? "" : langOverride || preferredSubtitleLanguage(choices);
+      trace("subtitle branch", { choices: choices.length, language });
       setSubtitleLanguage(language);
       if (language) {
         try {
@@ -266,9 +287,11 @@ export function useTrackLyrics(enabled: boolean) {
         }
       }
       if (saved) {
+        trace("resolve via saved", { kind: saved.kind });
         applySaved(saved, "match");
         return;
       }
+      trace("resolve -> autoMatch", { id: track.id });
       await autoMatch();
     };
 

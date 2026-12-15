@@ -20,6 +20,13 @@ function bracketInner(match: string, groups: string[]) {
   return groups.find((group) => typeof group === "string") ?? match;
 }
 
+/** 剥「在…录音棚大声听」营销前缀：惰性匹配须吃到短语尾（大声听），否则残留污染歌手候选。 */
+function stripMarketingPrefix(text: string) {
+  return text
+    .replace(/在[^《》「」]{0,24}?大声听\s*/g, "")
+    .replace(/在[^《》「」]{0,24}?录音棚\s*/g, "");
+}
+
 /** 剥营销括注、收集版本标签；《》/「」/“” 核心保留。 */
 export function splitVersions(raw: string) {
   const versions: string[] = [];
@@ -44,7 +51,7 @@ export function cleanSongTitle(raw: string) {
     ? (coreMatch[1] ?? coreMatch[2] ?? coreMatch[3])
     : base.replace(BRACKETS, " ");
   // 无括注核心时的营销前缀短语（「在…录音棚大声听」这类）。
-  core = core.replace(/在[^《》「」]{0,24}?(大声听|录音棚)\s*/g, "");
+  core = stripMarketingPrefix(core);
   const trailing = core.match(/[\s\-–—](live|cover|翻唱|伴奏|remix|acoustic|inst\.?|instrumental)$/i);
   if (trailing) {
     versions.push(trailing[1].toLowerCase());
@@ -56,35 +63,37 @@ export function cleanSongTitle(raw: string) {
 
 /** 从标题抽真歌手：核心前一段 / 核心后「- 歌手」/ 「歌手 - 歌名」三种模式。 */
 export function extractArtist(raw: string) {
-  const coreIndex = raw.search(/《|「|“/);
+  // 先剥括注与营销前缀：否则【Hi-res】里的连字符会被当成「- 歌手」分隔符（抽出 "res】"）。
+  const { base } = splitVersions(raw);
+  const plain = stripMarketingPrefix(base).replace(BRACKETS, " ");
+  const okArtist = (candidate: string) =>
+    candidate.length > 0 &&
+    candidate.length <= 24 &&
+    !/[\[\]【】（）()]/.test(candidate) &&
+    !MARKETING_BRACKET.test(candidate) &&
+    !VERSION_WORDS.test(candidate);
+  const coreIndex = plain.search(/《|「|“/);
   if (coreIndex > 0) {
-    const left = raw.slice(0, coreIndex).replace(BRACKETS, " ");
+    const left = plain.slice(0, coreIndex);
     const tokens = left.split(/[\s\-–—|/、,，]+/).filter(Boolean);
     const candidate = tokens[tokens.length - 1];
-    if (
-      candidate &&
-      candidate.length <= 24 &&
-      !MARKETING_BRACKET.test(candidate) &&
-      !VERSION_WORDS.test(candidate)
-    ) {
-      return candidate;
-    }
+    if (candidate && okArtist(candidate)) return candidate;
   }
-  const tail = raw.match(/[-–—]\s*([^-–—]{1,30})\s*$/);
+  const tail = plain.match(/[-–—]\s*([^-–—]{1,30})\s*$/);
   if (tail) {
     const candidate = tail[1].trim();
-    if (!VERSION_WORDS.test(candidate) && !MARKETING_BRACKET.test(candidate)) return candidate;
+    if (okArtist(candidate)) return candidate;
   }
-  const head = raw.match(/^\s*([^-–—【】]{1,24})\s*[-–—]\s*\S/);
+  const head = plain.match(/^\s*([^-–—]{1,24})\s*[-–—]\s*\S/);
   if (head) {
     const candidate = head[1].trim();
-    if (!MARKETING_BRACKET.test(candidate) && !VERSION_WORDS.test(candidate)) return candidate;
+    if (okArtist(candidate)) return candidate;
   }
   // 兜底：领首括注常是 UP 主/歌手名（【阿梓】连名带姓）。
   const leading = raw.match(/^【([^】]{1,24})】|^\[([^\]]{1,24})\]/);
   if (leading) {
     const candidate = (leading[1] ?? leading[2]).trim();
-    if (!MARKETING_BRACKET.test(candidate) && !VERSION_WORDS.test(candidate)) return candidate;
+    if (okArtist(candidate)) return candidate;
   }
   return "";
 }

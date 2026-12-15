@@ -58,6 +58,12 @@ describe("songQuery", () => {
     });
   });
 
+  it("does not cut the hyphen inside quality brackets as artist separator", () => {
+    const title = "在百万豪装录音棚大声听高桥优《ヤキモチ》【Hi-res】";
+    expect(extractArtist(title)).toBe("高桥优");
+    expect(cleanSongTitle(title).core).toBe("ヤキモチ");
+  });
+
   it("orders bilibili queries as cleaned+artist, cleaned bare, raw+uploader", () => {
     const title = "在百万豪装录音棚大声听 林宥嘉《想自由》";
     expect(buildLyricQueries(biliTrack(title, "大声听电台"))).toEqual([
