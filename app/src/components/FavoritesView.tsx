@@ -923,7 +923,7 @@ export function FavoritesView({
               {isLoggedIn ? `已登录 ${account?.name}` : "需要登录 B站账号"}
             </div>
             <button
-              className="collection-primary"
+              className="collection-secondary"
               type="button"
               disabled={!isLoggedIn || isLoadingFolders}
               onClick={openCreateFolder}
