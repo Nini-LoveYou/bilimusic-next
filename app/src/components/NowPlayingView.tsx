@@ -70,13 +70,15 @@ export function NowPlayingView({
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const scrubTimeRef = useRef(0);
+  // 进场后收起标志先亮 1 秒提示入口在哪，再隐去等鼠标靠近。
+  const [introVisible, setIntroVisible] = useState(false);
   const cover = useCoverImage(
     currentTrack?.sourceCoverUrl || currentTrack?.coverUrl,
     "detail",
   );
   const { mounted, exiting } = useExitPresence(open);
 
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const volumeInputRef = useRef<HTMLInputElement>(null);
@@ -85,7 +87,7 @@ export function NowPlayingView({
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
+    rootRef.current?.focus();
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (document.querySelector(UPPER_OVERLAYS)) return;
@@ -94,6 +96,13 @@ export function NowPlayingView({
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    setIntroVisible(true);
+    const timer = window.setTimeout(() => setIntroVisible(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   // 拖动期间显示纯预览、精确跟手；松手才 seek，避免播放进度推着 UI「加速跑」。
   const displayTime = scrubbing ? scrubTime : currentTime;
@@ -197,6 +206,8 @@ export function NowPlayingView({
       role="dialog"
       aria-modal="true"
       aria-label="正在播放"
+      ref={rootRef}
+      tabIndex={-1}
     >
       <div className="now-playing-bg" aria-hidden="true">
         {cover.src ? <img src={cover.src} alt="" onError={cover.handleError} /> : null}
@@ -445,14 +456,17 @@ export function NowPlayingView({
         </section>
       </div>
 
-      {/* 收起入口：与播放栏封面同位（左下 48px 方块），鼠标靠近角落才浮现。 */}
-      <div className="now-playing-collapse-zone">
+      {/* 收起入口：与播放栏封面同位（左下 48px 方块），鼠标靠近角落才浮现；
+          进场先亮 1 秒提示入口位置。 */}
+      <div className={`now-playing-collapse-zone${introVisible ? " is-intro" : ""}`}>
+        <span className="now-playing-collapse-label" aria-hidden="true">
+          收起播放页
+        </span>
         <button
           className="now-playing-collapse"
           type="button"
           aria-label="收起播放页"
           title="收起播放页（Esc）"
-          ref={closeRef}
           onClick={onClose}
         >
           <Icon name="chevron-down" />
