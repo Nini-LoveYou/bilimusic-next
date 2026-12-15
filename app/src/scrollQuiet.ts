@@ -1,4 +1,5 @@
-// v1.3 ｜ 2026-12-13 ｜ 滚动条：滚动时浮出，停手 0.5s 淡出
+// v1.4 ｜ 2026-12-15 ｜ 滚动条：仅用户自己滚（滚轮/触摸/键盘/拖轨）时浮出，停手 0.5s 淡出；
+// 程序化滚动（歌词自动跟随等）不浮出。
 //
 // Chromium 的 ::-webkit-scrollbar-thumb 不支持 transition，原生滑块做不到淡出，
 // 所以原生滑块整体透明，这里用一根 4px 的小条跟随当前滚动的容器。
@@ -11,6 +12,56 @@ let thumb: HTMLSpanElement | null = null;
 let activeHost: HTMLElement | null = null;
 let hideTimer = 0;
 let frame = 0;
+// 用户意图窗口：wheel/触摸/键盘滚动键留下短期凭证，拖轨期间长期凭证。
+let userUntil = 0;
+let dragging = false;
+
+function markUser(ms = 900) {
+  userUntil = performance.now() + ms;
+}
+
+function onWheel() {
+  markUser();
+}
+
+function onTouch() {
+  markUser();
+}
+
+const SCROLL_KEYS = new Set([
+  "PageDown",
+  "PageUp",
+  "Home",
+  "End",
+  "ArrowDown",
+  "ArrowUp",
+  " ",
+]);
+
+function onKeydown(event: KeyboardEvent) {
+  if (SCROLL_KEYS.has(event.key)) markUser();
+}
+
+// 原生滑块透明但命中区还在：按在滚动轨上视为用户拖拽。
+function onPointerDown(event: PointerEvent) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const rect = target.getBoundingClientRect();
+  const inGutter =
+    event.clientX - rect.left > target.clientWidth ||
+    event.clientY - rect.top > target.clientHeight;
+  if (inGutter && scrollable(target)) {
+    dragging = true;
+    markUser(60_000);
+  }
+}
+
+function onPointerUp() {
+  if (dragging) {
+    dragging = false;
+    markUser();
+  }
+}
 
 function thumbNode(parent: HTMLElement, fixed: boolean) {
   if (!thumb) {
@@ -68,6 +119,8 @@ function dim() {
 function onScroll(event: Event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  // 程序化滚动（歌词跟随 scrollTo）没有用户凭证：不浮出滑块。
+  if (!dragging && performance.now() > userUntil) return;
   activeHost = target;
   if (!frame) frame = window.requestAnimationFrame(paint);
   window.clearTimeout(hideTimer);
@@ -85,4 +138,10 @@ function onResize() {
 export function installScrollQuiet() {
   window.addEventListener("scroll", onScroll, { capture: true, passive: true });
   window.addEventListener("resize", onResize, { passive: true });
+  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  window.addEventListener("touchstart", onTouch, { capture: true, passive: true });
+  window.addEventListener("touchmove", onTouch, { capture: true, passive: true });
+  window.addEventListener("keydown", onKeydown, { capture: true });
+  window.addEventListener("pointerdown", onPointerDown, { capture: true });
+  window.addEventListener("pointerup", onPointerUp, { capture: true });
 }
