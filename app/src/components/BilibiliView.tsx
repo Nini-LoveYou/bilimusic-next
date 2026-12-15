@@ -1,4 +1,4 @@
-// v1.6 ｜ 2026-12-15 ｜ 搜索结果与范围页签并成一条标签轨，抬头换成自定义音质面板
+// v1.7 ｜ 2026-12-15 ｜ 标签轨只留白底描边的批量管理，批量加入歌单复用保存弹窗
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -28,6 +28,7 @@ import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { useHoldForExit } from "../useExitMotion";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 import { QualityPicker } from "./QualityPicker";
 import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
@@ -194,13 +195,16 @@ export function BilibiliView({
   const [selectedBvids, setSelectedBvids] = useState<string[]>(
     restoredSession?.selectedBvids ?? [],
   );
-  const [batchAction, setBatchAction] = useState<"queue" | "download" | null>(null);
+  const [batchAction, setBatchAction] = useState<"playlist" | "download" | null>(null);
   const [batchProgress, setBatchProgress] = useState("");
+  const [batchPicker, setBatchPicker] = useState<{
+    tracks: PlayerTrack[];
+    videos: { bvid: string; title: string }[];
+  } | null>(null);
   const searchSequence = useRef(0);
   const detailSequence = useRef(0);
   const detailPanel = useRef<HTMLElement>(null);
   const playQueue = usePlayerStore((state) => state.playQueue);
-  const enqueueTracks = usePlayerStore((state) => state.enqueueTracks);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const activePlayback =
     currentPlayback &&
@@ -254,6 +258,7 @@ export function BilibiliView({
     setSelectedBvids([]);
     setBatchAction(null);
     setBatchProgress("");
+    setBatchPicker(null);
     setSelectedBvid("");
     setSelectedVideo(null);
 
@@ -350,23 +355,29 @@ export function BilibiliView({
     return resolved.filter((track): track is PlayerTrack => track !== null);
   }
 
-  async function enqueueItems(items: SearchItem[]) {
+  async function addItemsToPlaylist(items: SearchItem[]) {
     if (items.length === 0 || batchAction) return;
-    setBatchAction("queue");
+    setBatchAction("playlist");
     setBatchProgress(`0/${items.length}`);
     try {
       const tracks = await resolveTracksForItems(items);
       if (tracks.length === 0) {
-        onNotify("没有读取到可加入队列的歌曲。");
+        onNotify("没有读取到可以加入歌单的歌曲。");
         return;
       }
-      enqueueTracks(tracks);
-      setSelectedBvids([]);
-      onNotify(
-        tracks.length === items.length
-          ? `已加入播放队列 ${tracks.length} 首`
-          : `已加入播放队列 ${tracks.length} 首，${items.length - tracks.length} 首读取失败`,
+      if (tracks.length < items.length) {
+        onNotify(`${items.length - tracks.length} 首读取失败，其余歌曲可加入歌单`);
+      }
+      // 收藏夹按视频整只收藏，只带上解析成功的视频，避免把读不到的 BV 号也写进去。
+      const resolvedBvids = new Set(
+        tracks.map((track) => track.bilibili?.bvid).filter(Boolean),
       );
+      setBatchPicker({
+        tracks,
+        videos: items
+          .filter((item) => resolvedBvids.has(item.bvid))
+          .map((item) => ({ bvid: item.bvid, title: item.title })),
+      });
     } finally {
       setBatchAction(null);
       setBatchProgress("");
@@ -868,20 +879,6 @@ export function BilibiliView({
               {results.length > 0 ? (
                 <div className="bili-batch-actions">
                   <button
-                    type="button"
-                    disabled={batchAction !== null}
-                    onClick={() => void enqueueItems(results)}
-                  >
-                    {batchAction === "queue" ? `准备中 ${batchProgress}` : "全部加入队列"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={batchAction !== null}
-                    onClick={() => void downloadItems(results)}
-                  >
-                    {batchAction === "download" ? `准备中 ${batchProgress}` : "全部下载"}
-                  </button>
-                  <button
                     className={selectMode ? "is-active" : ""}
                     type="button"
                     aria-pressed={selectMode}
@@ -911,9 +908,9 @@ export function BilibiliView({
               <button
                 type="button"
                 disabled={selectedBvids.length === 0 || batchAction !== null}
-                onClick={() => void enqueueItems(selectedItems)}
+                onClick={() => void addItemsToPlaylist(selectedItems)}
               >
-                {batchAction === "queue" ? `准备中 ${batchProgress}` : "加入队列"}
+                {batchAction === "playlist" ? `准备中 ${batchProgress}` : "加入歌单"}
               </button>
               <button
                 type="button"
@@ -1078,6 +1075,18 @@ export function BilibiliView({
           </>
         )}
       </section>
+
+      {batchPicker ? (
+        <PlaylistPickerDialog
+          open
+          tracks={batchPicker.tracks}
+          bilibiliVideos={batchPicker.videos}
+          account={account}
+          onOpenAccount={onOpenAccount}
+          onClose={() => setBatchPicker(null)}
+          onNotify={onNotify}
+        />
+      ) : null}
     </div>
   );
 }

@@ -16,6 +16,7 @@ interface PlaylistPickerDialogProps {
   open: boolean;
   tracks: PlayerTrack[];
   bilibiliVideo?: { bvid: string; title: string } | null;
+  bilibiliVideos?: { bvid: string; title: string }[] | null;
   account?: BiliAccount | null;
   onOpenAccount?: () => void;
   excludedPlaylistId?: string | null;
@@ -38,6 +39,7 @@ export function PlaylistPickerDialog({
   open,
   tracks,
   bilibiliVideo = null,
+  bilibiliVideos = null,
   account = null,
   onOpenAccount,
   excludedPlaylistId = null,
@@ -66,8 +68,15 @@ export function PlaylistPickerDialog({
   const [titleOverflowing, setTitleOverflowing] = useState(false);
   const titleViewportRef = useRef<HTMLHeadingElement>(null);
   const titleTrackRef = useRef<HTMLSpanElement>(null);
-  const hasBilibiliTarget = Boolean(bilibiliVideo);
-  const bilibiliBvid = bilibiliVideo?.bvid ?? "";
+  // 批量保存时每个所选条目各是一个视频；单首入口仍走 bilibiliVideo。
+  const bilibiliTargets =
+    bilibiliVideos && bilibiliVideos.length > 0
+      ? bilibiliVideos
+      : bilibiliVideo
+        ? [bilibiliVideo]
+        : [];
+  const hasBilibiliTarget = bilibiliTargets.length > 0;
+  const bilibiliTargetsKey = bilibiliTargets.map((video) => video.bvid).join(",");
   const isLoggedIn = Boolean(account?.isLoggedIn);
   const dialogTitle =
     tracks.length === 1 ? tracks[0]?.title ?? "" : `${tracks.length} 首音乐`;
@@ -124,7 +133,7 @@ export function PlaylistPickerDialog({
   }, [open, dialogTitle]);
 
   useEffect(() => {
-    if (!open || tab !== "bilibili" || !bilibiliBvid) return;
+    if (!open || tab !== "bilibili" || !hasBilibiliTarget) return;
     if (!isLoggedIn) {
       setFolders([]);
       setIsLoadingFolders(false);
@@ -153,7 +162,7 @@ export function PlaylistPickerDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, tab, bilibiliBvid, isLoggedIn, folderGeneration, onNotify]);
+  }, [open, tab, hasBilibiliTarget, bilibiliTargetsKey, isLoggedIn, folderGeneration, onNotify]);
 
   const addToPlaylist = (playlistId: string) => {
     if (sourcePlaylistId) {
@@ -211,18 +220,36 @@ export function PlaylistPickerDialog({
   };
 
   const addToBilibili = async (folder: BiliFavoriteFolder) => {
-    if (!bilibiliVideo) return;
+    if (bilibiliTargets.length === 0) return;
     setAddingFolderId(folder.id);
+    let added = 0;
+    let lastError = "";
     try {
-      await invoke("add_bilibili_favorite", {
-        bvid: bilibiliVideo.bvid,
-        mediaId: folder.id,
-      });
-      onNotify(`已收藏到 B站收藏夹「${folder.title}」`);
+      // 逐个收藏，单个失败不阻塞其余视频。
+      for (const video of bilibiliTargets) {
+        try {
+          await invoke("add_bilibili_favorite", {
+            bvid: video.bvid,
+            mediaId: folder.id,
+          });
+          added += 1;
+        } catch (error) {
+          lastError = errorMessage(error, "加入 B站收藏夹失败。");
+        }
+      }
+      if (added === 0) {
+        onNotify(lastError || "加入 B站收藏夹失败。");
+        return;
+      }
+      const failed = bilibiliTargets.length - added;
+      onNotify(
+        bilibiliTargets.length === 1
+          ? `已收藏到 B站收藏夹「${folder.title}」`
+          : failed > 0
+            ? `已收藏 ${added} 个视频到 B站收藏夹「${folder.title}」，${failed} 个失败`
+            : `已收藏 ${added} 个视频到 B站收藏夹「${folder.title}」`,
+      );
       onClose();
-    } catch (error) {
-      const message = errorMessage(error, "加入 B站收藏夹失败。");
-      onNotify(message);
     } finally {
       setAddingFolderId(null);
     }

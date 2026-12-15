@@ -2493,33 +2493,29 @@
     .bili-batch-actions {
       display: flex;
       align-items: center;
-      gap: 2px;
-      padding: 3px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--panel-soft);
     }
 
     .bili-batch-actions button {
       height: 27px;
-      padding: 0 10px;
-      border: 0;
+      padding: 0 12px;
+      border: 1px solid var(--line);
       border-radius: 999px;
-      color: var(--muted);
-      background: transparent;
+      color: var(--ink);
+      background: var(--panel);
       font: inherit;
       font-size: 0.71875rem;
       font-weight: 560;
       white-space: nowrap;
       cursor: pointer;
-      transition: color .16s ease, background .16s ease;
+      transition: color .16s ease, background .16s ease, border-color .16s ease;
     }
 
-    .bili-batch-actions button:hover:not(:disabled) { color: var(--ink); }
+    .bili-batch-actions button:hover:not(:disabled) { border-color: var(--line-strong); }
 
     .bili-batch-actions button.is-active {
       color: var(--inverse-ink);
       background: var(--inverse-bg);
+      border-color: var(--inverse-bg);
     }
 
     .bili-batch-actions button:disabled { opacity: .55; cursor: default; }
