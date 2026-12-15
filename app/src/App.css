@@ -2026,6 +2026,23 @@
 
     .bili-page .view-head { margin-bottom: 18px; }
 
+    /* `.view.is-active`（两个类）的 display:block 比 `.source-page`（一个类）的 flex 更具体，
+       所以这一页原本不是 flex 容器，子项的 flex 全都不生效。这里补一条同等优先级的声明。 */
+    .view.bili-page.is-active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 结果区吃掉页面剩余高度：没结果时让空状态卡长满，
+       有结果时只是把列表顶在上方，不会改动卡片本身的尺寸。 */
+    .bili-results-section {
+      display: flex;
+      /* 只允许被拉伸，不参与压缩：列表很长时要撑开页面去滚动，而不是挤在视口里。 */
+      flex: 1 0 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+
     .bili-search-panel {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -2761,6 +2778,7 @@
     .bili-discover,
     .bili-empty {
       display: flex;
+      flex: 1 1 auto;
       flex-direction: column;
       align-items: center;
       justify-content: center;
