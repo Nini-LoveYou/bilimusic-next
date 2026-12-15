@@ -8520,6 +8520,24 @@
       width: 100%;
       height: 100%;
       padding: 2px;
+      /* 全透明形态：无底色，字色/图标随系统明暗主题切换，
+         浅色任务栏用深字，深色任务栏用白字。 */
+      --island-ink: #16181a;
+      --island-ink-2: #5a6066;
+      --island-line: rgba(0, 0, 0, .16);
+      --island-fill: rgba(0, 0, 0, .65);
+      --island-hover: rgba(0, 0, 0, .08);
+      --island-active: rgba(0, 0, 0, .14);
+      --island-cover-bg: rgba(0, 0, 0, .08);
+    }
+    .island-root[data-theme="dark"] {
+      --island-ink: #f4f4f4;
+      --island-ink-2: #a8a8ac;
+      --island-line: rgba(255, 255, 255, .2);
+      --island-fill: rgba(255, 255, 255, .82);
+      --island-hover: rgba(255, 255, 255, .14);
+      --island-active: rgba(255, 255, 255, .22);
+      --island-cover-bg: rgba(255, 255, 255, .12);
     }
     .island-pill {
       display: flex;
@@ -8529,9 +8547,8 @@
       height: 100%;
       padding: 0 10px 0 5px;
       border-radius: 999px;
-      background: #000;
-      color: #f4f4f4;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+      background: transparent;
+      color: var(--island-ink);
       animation: island-in .26s cubic-bezier(.34, 1.4, .5, 1);
     }
     @keyframes island-in {
@@ -8548,8 +8565,8 @@
       border: none;
       border-radius: 50%;
       overflow: hidden;
-      background: #1c1c1e;
-      color: #9a9a9e;
+      background: var(--island-cover-bg);
+      color: var(--island-ink-2);
       cursor: pointer;
     }
     .island-cover img {
@@ -8585,7 +8602,7 @@
     }
     .island-artist {
       font-weight: 400;
-      color: #9a9a9e;
+      color: var(--island-ink-2);
     }
     @keyframes island-title-in {
       from { opacity: 0; transform: translateY(5px); }
@@ -8596,14 +8613,14 @@
       width: 100%;
       height: 2px;
       border-radius: 99px;
-      background: rgba(255, 255, 255, .18);
+      background: var(--island-line);
       overflow: hidden;
     }
     .island-progress-fill {
       display: block;
       height: 100%;
       border-radius: 99px;
-      background: rgba(255, 255, 255, .82);
+      background: var(--island-fill);
     }
     .island-wave {
       flex: none;
@@ -8616,7 +8633,7 @@
     .island-wave i {
       width: 2.5px;
       border-radius: 99px;
-      background: #f4f4f4;
+      background: var(--island-ink);
       height: 4px;
     }
     .island-root[data-playing="true"] .island-wave i {
@@ -8645,12 +8662,12 @@
       border: none;
       border-radius: 50%;
       background: transparent;
-      color: #f4f4f4;
+      color: var(--island-ink);
       cursor: pointer;
       transition: background .15s ease, opacity .15s ease;
     }
-    .island-control:hover { background: rgba(255, 255, 255, .14); }
-    .island-control:active { background: rgba(255, 255, 255, .22); }
+    .island-control:hover { background: var(--island-hover); }
+    .island-control:active { background: var(--island-active); }
     .island-control:disabled { opacity: .35; cursor: default; }
     .island-control:disabled:hover { background: transparent; }
     .island-control-main { width: 30px; height: 30px; }

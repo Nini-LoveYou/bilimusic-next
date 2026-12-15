@@ -7,10 +7,12 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Icon, IconSprite } from "../components/Icon";
 import "../App.css";
 import {
   EMPTY_ISLAND_SNAPSHOT,
+  ISLAND_BACKGROUND_EVENT,
   ISLAND_CONTROL_EVENT,
   ISLAND_READY_EVENT,
   ISLAND_STATE_EVENT,
@@ -30,6 +32,36 @@ function restoreMainWindow() {
 
 export function IslandApp() {
   const [snapshot, setSnapshot] = useState<IslandSnapshot>(EMPTY_ISLAND_SNAPSHOT);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    const appWindow = getCurrentWindow();
+    void appWindow
+      .theme()
+      .then((next) => setTheme(next === "dark" ? "dark" : "light"))
+      .catch(() => {});
+    const unlisten = appWindow
+      .onThemeChanged((event) => setTheme(event.payload === "dark" ? "dark" : "light"))
+      .catch(() => () => {});
+    return () => {
+      void unlisten.then((off) => off());
+    };
+  }, []);
+
+  // 系统主题只是首帧兜底；Rust 每秒采样胶囊旁任务栏的真实亮度，
+  // 深底白字、浅底黑字，以采样结果为准。
+  useEffect(() => {
+    let disposed = false;
+    const unlisten = listen<{ dark: boolean }>(ISLAND_BACKGROUND_EVENT, (event) => {
+      setTheme(event.payload?.dark ? "dark" : "light");
+    });
+    return () => {
+      disposed = true;
+      void unlisten.then((off) => {
+        if (disposed) off();
+      });
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -52,7 +84,11 @@ export function IslandApp() {
   const displayArtist = hasTrack ? artist : "BiliMusic Next";
 
   return (
-    <div className="island-root" data-playing={isPlaying ? "true" : "false"}>
+    <div
+      className="island-root"
+      data-playing={isPlaying ? "true" : "false"}
+      data-theme={theme}
+    >
       <IconSprite />
       <div className="island-pill">
         <button

@@ -6,6 +6,8 @@ export const ISLAND_STATE_EVENT = "island:state";
 export const ISLAND_CONTROL_EVENT = "island:control";
 /** 胶囊 → 主窗口：挂载完成，请求一份当前快照。 */
 export const ISLAND_READY_EVENT = "island:ready";
+/** Rust → 胶囊：任务栏背景亮度判定（true=深底用白字）。 */
+export const ISLAND_BACKGROUND_EVENT = "island:background";
 
 export interface IslandSnapshot {
   hasTrack: boolean;
