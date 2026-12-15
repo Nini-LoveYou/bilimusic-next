@@ -47,6 +47,16 @@ describe("songQuery", () => {
     expect(extractArtist("小声地说 多么爱我")).toBe("");
   });
 
+  it("strips uploader brackets when there is no bracketed core", () => {
+    const title = "【阿梓】连名带姓";
+    expect(cleanSongTitle(title).core).toBe("连名带姓");
+    expect(extractArtist(title)).toBe("阿梓");
+    expect(buildLyricQueries(biliTrack(title, "阿梓从小就很可爱"))[0]).toEqual({
+      title: "连名带姓",
+      artist: "阿梓",
+    });
+  });
+
   it("orders bilibili queries as cleaned+artist, cleaned bare, raw+uploader", () => {
     const title = "在百万豪装录音棚大声听 林宥嘉《想自由》";
     expect(buildLyricQueries(biliTrack(title, "大声听电台"))).toEqual([

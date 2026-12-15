@@ -121,9 +121,16 @@ export function useTrackLyrics(enabled: boolean) {
           );
           if (!alive()) return;
           chosen = chooseAutomaticLyrics(track, candidates);
+          console.info(
+            "[lyrics] auto query",
+            query,
+            `candidates=${candidates.length}`,
+            `chosen=${chosen?.title ?? "none"}`,
+          );
           if (chosen) break;
         }
         if (!chosen) {
+          console.info("[lyrics] auto match none for", track.title);
           applyNone();
           return;
         }

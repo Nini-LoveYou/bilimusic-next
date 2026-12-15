@@ -39,7 +39,10 @@ export function splitVersions(raw: string) {
 export function cleanSongTitle(raw: string) {
   const { base, versions } = splitVersions(raw);
   const coreMatch = base.match(/《([^》]+)》|「([^」]+)」|“([^”]+)”/);
-  let core = coreMatch ? (coreMatch[1] ?? coreMatch[2] ?? coreMatch[3]) : base;
+  // 无《》核心时剩余括注（【UP主】/【翻唱】等）一律剥掉，否则整串搜必 miss。
+  let core = coreMatch
+    ? (coreMatch[1] ?? coreMatch[2] ?? coreMatch[3])
+    : base.replace(BRACKETS, " ");
   // 无括注核心时的营销前缀短语（「在…录音棚大声听」这类）。
   core = core.replace(/在[^《》「」]{0,24}?(大声听|录音棚)\s*/g, "");
   const trailing = core.match(/[\s\-–—](live|cover|翻唱|伴奏|remix|acoustic|inst\.?|instrumental)$/i);
@@ -75,6 +78,12 @@ export function extractArtist(raw: string) {
   const head = raw.match(/^\s*([^-–—【】]{1,24})\s*[-–—]\s*\S/);
   if (head) {
     const candidate = head[1].trim();
+    if (!MARKETING_BRACKET.test(candidate) && !VERSION_WORDS.test(candidate)) return candidate;
+  }
+  // 兜底：领首括注常是 UP 主/歌手名（【阿梓】连名带姓）。
+  const leading = raw.match(/^【([^】]{1,24})】|^\[([^\]]{1,24})\]/);
+  if (leading) {
+    const candidate = (leading[1] ?? leading[2]).trim();
     if (!MARKETING_BRACKET.test(candidate) && !VERSION_WORDS.test(candidate)) return candidate;
   }
   return "";
