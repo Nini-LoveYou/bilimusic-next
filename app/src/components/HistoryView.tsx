@@ -128,7 +128,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
               清空历史
             </button>
             <button
-              className="collection-primary"
+              className="collection-secondary"
               type="button"
               onClick={() => void playHistoryAt(0)}
             >

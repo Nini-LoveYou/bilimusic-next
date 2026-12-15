@@ -3831,6 +3831,12 @@
       align-self: center;
       align-items: center;
     }
+    /* 播放历史页「清空历史」与「播放全部」强制等宽，按较宽的内容撑开两列。 */
+    .collection-page[data-panel="history"] .collection-detail-actions {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+    }
 
     .collection-back {
       display: grid;
