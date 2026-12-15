@@ -54,6 +54,12 @@ import {
 } from "../playbackPreferences";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "../theme";
 import {
+  readIslandSide,
+  subscribeIslandSideChange,
+  writeIslandSide,
+  type IslandSide,
+} from "../islandPreferences";
+import {
   applyFontScale,
   fontScaleChoices,
   readStoredFontScale,
@@ -97,6 +103,11 @@ const QUALITY_OPTIONS: SettingsSelectOption[] = qualityChoices.map((choice) => {
     badge: face?.badge,
   };
 });
+
+const ISLAND_SIDE_OPTIONS: SettingsSelectOption[] = [
+  { value: "left", label: "左侧" },
+  { value: "right", label: "右侧" },
+];
 
 const CLIPBOARD_OPTIONS: SettingsSelectOption[] = [
   { value: "on", label: "开启" },
@@ -153,6 +164,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [accentLabel, setAccentLabel] = useState<string | null>(null);
   const [qualityId, setQualityId] = useState(readPreferredQualityId);
   const [clipboardWatch, setClipboardWatch] = useState(readClipboardWatchEnabled);
+  const [islandSide, setIslandSide] = useState<IslandSide>(readIslandSide);
   const [downloadSettings, setDownloadSettings] = useState<DownloadSettings | null>(null);
   const [cacheInfo, setCacheInfo] = useState<CoverCacheInfo | null>(null);
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false);
@@ -281,6 +293,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   useEffect(() => subscribeAccentChange(setAccentHue), []);
   useEffect(() => subscribeQualityChange(setQualityId), []);
   useEffect(() => subscribeClipboardWatchChange(setClipboardWatch), []);
+  useEffect(() => subscribeIslandSideChange(setIslandSide), []);
 
   const handleExport = async () => {
     setExporting(true);
@@ -381,6 +394,16 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     }
     setClipboardWatch(enabled);
     onNotify(enabled ? "已开启剪贴板分享识别" : "已关闭剪贴板分享识别");
+  };
+
+  const changeIslandSide = (side: IslandSide) => {
+    if (!writeIslandSide(side)) {
+      onNotify("设置保存失败，请稍后重试。");
+      return;
+    }
+    setIslandSide(side);
+    void invoke("island_set_side", { right: side === "right" }).catch(() => {});
+    onNotify(side === "right" ? "灵动岛已贴到任务栏右侧" : "灵动岛已贴到任务栏左侧");
   };
 
   const changeFileNameRule = async (rule: DownloadFileNameRule) => {
@@ -586,6 +609,19 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             ariaLabel="剪贴板分享识别"
             panelTitle="剪贴板分享识别"
             onChange={(next) => changeClipboardWatch(next === "on")}
+          />
+        </div>
+        <div className="settings-field">
+          <span>
+            <strong>灵动岛位置</strong>
+            <small>最小化胶囊贴任务栏哪侧；右侧锚托盘图标簇左缘，图标增减自动让位。</small>
+          </span>
+          <SettingsSelect
+            value={islandSide}
+            options={ISLAND_SIDE_OPTIONS}
+            ariaLabel="灵动岛位置"
+            panelTitle="灵动岛位置"
+            onChange={(next) => changeIslandSide(next === "right" ? "right" : "left")}
           />
         </div>
       </section>

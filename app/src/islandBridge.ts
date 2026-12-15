@@ -4,6 +4,7 @@
 // 变化压成快照推给胶囊：曲目/播放态变化立即发，纯进度变化最多每秒一条，
 // 胶囊那边靠 CSS 过渡把进度线补平滑。
 
+import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { findActiveLyric } from "./lyrics";
 import { readIslandLyricSource, subscribeIslandLyrics } from "./islandLyrics";
@@ -16,6 +17,7 @@ import {
 } from "./island/protocol";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { usePlayerStore } from "./playerStore";
+import { readIslandSide, subscribeIslandSideChange } from "./islandPreferences";
 import { subscribeThemeChange } from "./theme";
 
 const PROGRESS_PUSH_INTERVAL_MS = 1000;
@@ -52,6 +54,7 @@ function buildSnapshot(): IslandSnapshot {
     liked,
     muted: state.muted,
     lyric,
+    side: readIslandSide(),
     theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   };
 }
@@ -59,6 +62,9 @@ function buildSnapshot(): IslandSnapshot {
 export function ensureIslandBridge() {
   if (installed) return;
   installed = true;
+
+  // 启动时把存好的贴边偏好同步给 Rust（默认左）。
+  void invoke("island_set_side", { right: readIslandSide() === "right" }).catch(() => {});
 
   let pushTimer: number | null = null;
   let lastPushAt = 0;
@@ -69,7 +75,9 @@ export function ensureIslandBridge() {
       pushTimer = null;
     }
     lastPushAt = Date.now();
-    void emitTo("island", ISLAND_STATE_EVENT, buildSnapshot()).catch(() => {});
+    const snapshot = buildSnapshot();
+    void emitTo("island", ISLAND_STATE_EVENT, snapshot).catch(() => {});
+    void emitTo("island-card", ISLAND_STATE_EVENT, snapshot).catch(() => {});
   };
 
   const pushThrottled = () => {
@@ -131,4 +139,5 @@ export function ensureIslandBridge() {
   usePlaylistStore.subscribe(() => pushThrottled());
   subscribeThemeChange(() => pushNow());
   subscribeIslandLyrics(() => pushNow());
+  subscribeIslandSideChange(() => pushNow());
 }

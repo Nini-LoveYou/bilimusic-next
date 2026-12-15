@@ -1,23 +1,52 @@
-// v1.0 ｜ 2026-12-15 ｜ 灵动岛胶囊：窗口管理、任务栏定位、全屏避让、托盘兜底
+// v2.0 ｜ 2026-12-15 ｜ 双窗口：胶囊窗恒定 44px 不resize，卡片窗悬停 show/hide
 //
 // Windows 不允许把外部内容真正嵌进任务栏（Win11 任务栏是 Explorer 的 XAML），
-// 所以胶囊是一个无边框、透明、置顶的小窗口，精确贴在任务栏左侧空白区，
-// 视觉上等价于嵌入。播放逻辑不在这里：音频留在主窗口，两窗靠前端事件桥同步。
+// 所以胶囊是一个无边框透明置顶小窗，贴在任务栏左侧空白区，视觉等价嵌入。
+// 悬停卡片是第二个独立窗口：透明窗 resize 会闪白（WebView2 合成背景），
+// 单窗撑大/缩小的方案绕不开，改双窗后只 show/hide、永不 resize。
+// 播放逻辑不在这里：音频留在主窗口，两窗靠前端事件桥同步。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const ISLAND_LABEL: &str = "island";
+const CARD_LABEL: &str = "island-card";
+/// 胶囊窗口上限宽度：内容按歌词自然长短渲染（右模式右对齐贴托盘），
+/// 只有约 26 字以上的超长句才截断；窗口不 resize，杜绝闪白。
 const ISLAND_WIDTH: f64 = 380.0;
+/// 卡片居中的参考均衡长度（约 11 字）：卡片中心锚在它算出的中心，
+/// 不随当前歌词长短抖动。
+const ISLAND_BALANCED: f64 = 200.0;
+/// 卡片比胶囊宽，以胶囊中心居中对齐。
+const CARD_WIDTH: f64 = 380.0;
 const ISLAND_HEIGHT: f64 = 44.0;
-/// 悬停展开态窗口高度：胶囊 44 + 间隙 12 + 卡片 92 + 封面探出 42。
-const ISLAND_EXPANDED_HEIGHT: f64 = 190.0;
+/// 卡片窗高度：卡片 92 + 封面探出 40 + 上下内边距 4。
+const CARD_HEIGHT: f64 = 136.0;
 /// 胶囊距任务栏左缘的逻辑像素间距。
 const ISLAND_LEFT_GAP: f64 = 12.0;
+/// 卡片底边相对任务栏顶的间隙：负值=压进胶囊窗顶 2px，消灭两窗之间的
+/// 死区——鼠标离胶囊的瞬间已在卡片窗内，leave/enter 同帧互消，不会误收。
+const CARD_GAP: f64 = -2.0;
+/// 鼠标离开后宽限多久才收卡片（边界抖动保险）。
+const HOVER_GRACE_MS: u64 = 220;
+/// 退场动画时长：先发退场事件，等动画播完再 hide 窗口。
+const EXIT_ANIM_MS: u64 = 210;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Pill,
+    Card,
+}
 
 pub struct IslandState {
     active: AtomicBool,
-    expanded: AtomicBool,
+    /// 悬停宽限计时用的代数：enter/leave 都自增，过期线程发现代数变了就放弃。
+    hover_gen: AtomicU64,
+    /// 贴边偏好：false=任务栏左侧空白区，true=托盘簇左缘让位。
+    right: AtomicBool,
+    /// 卡片横向校准值（物理像素）：每次悬停进入按可见胶囊中心算一次，
+    /// 展开期间不变；i32::MIN = 未校准，退回均衡参考中心。
+    card_x: std::sync::atomic::AtomicI32,
 }
 
 /// 最小化进岛：创建/显示胶囊，隐藏主窗口。
@@ -27,12 +56,19 @@ pub struct IslandState {
 #[tauri::command]
 pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
     eprintln!("[island] enter: begin");
-    let window = ensure_island_window(&app)?;
-    eprintln!("[island] enter: window ready");
-    app.state::<IslandState>().expanded.store(false, Ordering::Relaxed);
+    let window = ensure_window(&app, Kind::Pill)?;
+    let _card = ensure_window(&app, Kind::Card)?;
+    eprintln!("[island] enter: windows ready");
+    let state = app.state::<IslandState>();
+    state.hover_gen.fetch_add(1, Ordering::SeqCst);
+    state.card_x.store(i32::MIN, Ordering::Relaxed);
     let _ = app.emit_to(ISLAND_LABEL, "island:reset", serde_json::json!({}));
-    position(&window);
-    eprintln!("[island] enter: positioned");
+    let _ = app.emit_to(CARD_LABEL, "island:reset", serde_json::json!({}));
+    position(&window, Kind::Pill);
+    if let Some(card) = app.get_webview_window(CARD_LABEL) {
+        position(&card, Kind::Card);
+    }
+    hide_card(&app);
     window.show().map_err(|error| error.to_string())?;
     assert_topmost(&window);
     eprintln!("[island] enter: island shown");
@@ -40,33 +76,104 @@ pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
         main.hide().map_err(|error| error.to_string())?;
     }
     eprintln!("[island] enter: main hidden");
-    app.state::<IslandState>().active.store(true, Ordering::Relaxed);
+    state.active.store(true, Ordering::Relaxed);
     Ok(())
 }
 
-/// 点胶囊回主窗口：隐藏胶囊，恢复并聚焦主窗口。async 理由同 island_enter。
+/// 点胶囊回主窗口：隐藏两窗，恢复并聚焦主窗口。async 理由同 island_enter。
 #[tauri::command]
 pub async fn island_leave(app: tauri::AppHandle) -> Result<(), String> {
     eprintln!("[island] leave: begin");
-    app.state::<IslandState>().active.store(false, Ordering::Relaxed);
-    app.state::<IslandState>().expanded.store(false, Ordering::Relaxed);
+    let state = app.state::<IslandState>();
+    state.active.store(false, Ordering::Relaxed);
+    state.hover_gen.fetch_add(1, Ordering::SeqCst);
+    state.card_x.store(i32::MIN, Ordering::Relaxed);
     let _ = app.emit_to(ISLAND_LABEL, "island:reset", serde_json::json!({}));
+    let _ = app.emit_to(CARD_LABEL, "island:reset", serde_json::json!({}));
     if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
         island.hide().map_err(|error| error.to_string())?;
     }
+    hide_card(&app);
     show_main(&app);
     Ok(())
 }
 
-/// 悬停展开/收起：只改展开标记并重算几何，窗口底部锚在胶囊原位不动。
+/// 悬停进入（胶囊或卡片任一窗）：取消收起计时，显示卡片窗。
+/// 带 pill_left/pill_width（胶囊窗内逻辑坐标）时按可见胶囊中心校准卡片横向位置；
+/// 卡片窗自己的 enter 不带参数，沿用上次校准。
 #[tauri::command]
-pub async fn island_set_expanded(app: tauri::AppHandle, expanded: bool) -> Result<(), String> {
-    eprintln!("[island] set_expanded: {expanded}");
-    app.state::<IslandState>().expanded.store(expanded, Ordering::Relaxed);
-    if let Some(window) = app.get_webview_window(ISLAND_LABEL) {
-        position(&window);
+pub async fn island_hover_enter(
+    app: tauri::AppHandle,
+    pill_left: Option<f64>,
+    pill_width: Option<f64>,
+) -> Result<(), String> {
+    app.state::<IslandState>().hover_gen.fetch_add(1, Ordering::SeqCst);
+    if let (Some(left), Some(width), Some(pill)) = (
+        pill_left,
+        pill_width,
+        app.get_webview_window(ISLAND_LABEL),
+    ) {
+        if let Some((px, _, _, _)) = position(&pill, Kind::Pill) {
+            let scale = pill.scale_factor().unwrap_or(1.0);
+            let card_width = (CARD_WIDTH * scale).round() as i32;
+            let center = px + ((left + width / 2.0) * scale).round() as i32;
+            app.state::<IslandState>()
+                .card_x
+                .store(center - card_width / 2, Ordering::Relaxed);
+        }
+    }
+    if let Some(card) = app.get_webview_window(CARD_LABEL) {
+        position(&card, Kind::Card);
+        let _ = card.show();
+        assert_topmost(&card);
+        let _ = app.emit_to(CARD_LABEL, "island:card-enter", serde_json::json!({}));
     }
     Ok(())
+}
+
+/// 悬停离开：宽限 180ms 再收卡片，期间任一窗 enter 都取消。
+#[tauri::command]
+pub async fn island_hover_leave(app: tauri::AppHandle) -> Result<(), String> {
+    let generation = app.state::<IslandState>().hover_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(HOVER_GRACE_MS));
+        if handle.state::<IslandState>().hover_gen.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        // 先播退场动画再 hide；期间鼠标回来（代数变）就放弃收起。
+        let _ = handle.emit_to(CARD_LABEL, "island:card-exit", serde_json::json!({}));
+        std::thread::sleep(std::time::Duration::from_millis(EXIT_ANIM_MS));
+        if handle.state::<IslandState>().hover_gen.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        hide_card(&handle);
+    });
+    Ok(())
+}
+
+/// 设置贴边：立即重算两窗位置；右侧锚托盘簇左缘，图标增减由巡检每秒跟随。
+#[tauri::command]
+pub async fn island_set_side(app: tauri::AppHandle, right: bool) -> Result<(), String> {
+    eprintln!("[island] set_side: right={right}");
+    app.state::<IslandState>().right.store(right, Ordering::Relaxed);
+    if let Some(pill) = app.get_webview_window(ISLAND_LABEL) {
+        position(&pill, Kind::Pill);
+    }
+    if let Some(card) = app.get_webview_window(CARD_LABEL) {
+        if matches!(card.is_visible(), Ok(true)) {
+            position(&card, Kind::Card);
+        }
+    }
+    Ok(())
+}
+
+/// 收卡片窗并通知前端「已隐藏」：前端据此决定下次 enter 要不要重放入场。
+fn hide_card(app: &tauri::AppHandle) {
+    if let Some(card) = app.get_webview_window(CARD_LABEL) {
+        let _ = card.hide();
+        let _ = app.emit_to(CARD_LABEL, "island:card-hidden", serde_json::json!({}));
+    }
 }
 
 fn show_main(app: &tauri::AppHandle) {
@@ -74,6 +181,7 @@ fn show_main(app: &tauri::AppHandle) {
     if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
         let _ = island.hide();
     }
+    hide_card(app);
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.show();
         let _ = main.unminimize();
@@ -81,12 +189,20 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-fn ensure_island_window(app: &tauri::AppHandle) -> Result<WebviewWindow, String> {
-    if let Some(window) = app.get_webview_window(ISLAND_LABEL) {
+fn ensure_window(app: &tauri::AppHandle, kind: Kind) -> Result<WebviewWindow, String> {
+    let (label, url, height) = match kind {
+        Kind::Pill => (ISLAND_LABEL, "index.html?island", ISLAND_HEIGHT),
+        Kind::Card => (CARD_LABEL, "index.html?islandcard", CARD_HEIGHT),
+    };
+    if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
-    WebviewWindowBuilder::new(app, ISLAND_LABEL, WebviewUrl::App("index.html?island".into()))
-        .inner_size(ISLAND_WIDTH, ISLAND_HEIGHT)
+    let width = match kind {
+        Kind::Pill => ISLAND_WIDTH,
+        Kind::Card => CARD_WIDTH,
+    };
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .inner_size(width, height)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -104,14 +220,14 @@ fn ensure_island_window(app: &tauri::AppHandle) -> Result<WebviewWindow, String>
 pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
     app.manage(IslandState {
         active: AtomicBool::new(false),
-        expanded: AtomicBool::new(false),
+        hover_gen: AtomicU64::new(0),
+        right: AtomicBool::new(false),
+        card_x: std::sync::atomic::AtomicI32::new(i32::MIN),
     });
     {
         use tauri::Listener;
-        let handle = app.clone();
         app.listen("island:ping", move |event| {
             eprintln!("[island] ping {}", event.payload());
-            let _ = &handle;
         });
     }
     install_tray(app)?;
@@ -177,7 +293,7 @@ fn spawn_watcher(app: tauri::AppHandle) {
             if !app.state::<IslandState>().active.load(Ordering::Relaxed) {
                 continue;
             }
-            let Some(window) = app.get_webview_window(ISLAND_LABEL) else {
+            let Some(pill) = app.get_webview_window(ISLAND_LABEL) else {
                 continue;
             };
             let fullscreen = unsafe { SHQueryUserNotificationState() }
@@ -188,18 +304,21 @@ fn spawn_watcher(app: tauri::AppHandle) {
                 })
                 .unwrap_or(false);
             if fullscreen {
-                eprintln!("[island] watcher: fullscreen detected, hiding");
-                let _ = window.hide();
+                let _ = pill.hide();
+                hide_card(&app);
                 continue;
             }
-            if matches!(window.is_visible(), Ok(false)) {
-                let _ = window.show();
+            if matches!(pill.is_visible(), Ok(false)) {
+                let _ = pill.show();
             }
             // Explorer 会不定期把任务栏重新抬到顶层 band 最前，把胶囊压到
             // 半透明任务栏下面（看着还在、点击全落空）。每秒重新声明置顶。
-            assert_topmost(&window);
-            if let Some((x, y, width, height)) = position(&window) {
-                if let Some(luminance) = background_luminance(x + width, y + height / 2) {
+            assert_topmost(&pill);
+            if let Some((x, y, width, height)) = position(&pill, Kind::Pill) {
+                // 右侧贴边时胶囊右边是托盘图标，改采左缘外的任务栏空白。
+                let right = app.state::<IslandState>().right.load(Ordering::Relaxed);
+                let (edge, direction) = if right { (x, -1) } else { (x + width, 1) };
+                if let Some(luminance) = background_luminance(edge, y + height / 2, direction) {
                     // 迟滞：已在深底要明显变浅才切黑字，反之亦然，避免临界亮度来回跳。
                     let dark = match last_dark {
                         Some(true) => luminance < 0.6,
@@ -208,12 +327,17 @@ fn spawn_watcher(app: tauri::AppHandle) {
                     };
                     if last_dark != Some(dark) {
                         last_dark = Some(dark);
-                        let _ = app.emit_to(
-                            ISLAND_LABEL,
-                            "island:background",
-                            serde_json::json!({ "dark": dark }),
-                        );
+                        let payload = serde_json::json!({ "dark": dark });
+                        let _ = app.emit_to(ISLAND_LABEL, "island:background", payload.clone());
+                        let _ = app.emit_to(CARD_LABEL, "island:background", payload);
                     }
+                }
+            }
+            // 卡片窗只在可见时跟随/置顶，不主动显示（显示归悬停管）。
+            if let Some(card) = app.get_webview_window(CARD_LABEL) {
+                if matches!(card.is_visible(), Ok(true)) {
+                    position(&card, Kind::Card);
+                    assert_topmost(&card);
                 }
             }
         }
@@ -222,6 +346,158 @@ fn spawn_watcher(app: tauri::AppHandle) {
 
 #[cfg(not(windows))]
 fn spawn_watcher(_app: tauri::AppHandle) {}
+
+/// 采样胶囊右缘外一条任务栏区域的平均亮度（0=纯黑，1=纯白）。
+/// 取胶囊外面而不是正下方，避免采到自己的文字造成反馈震荡。
+#[cfg(windows)]
+fn background_luminance(x_edge: i32, y_center: i32, direction: i32) -> Option<f64> {
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+
+    unsafe {
+        let hdc = GetDC(None);
+        if hdc.is_invalid() {
+            return None;
+        }
+        let mut sum = 0.0;
+        let mut count = 0;
+        for index in 0..6 {
+            let color = GetPixel(hdc, x_edge + direction * (8 + index * 5), y_center);
+            if color.0 == u32::MAX {
+                continue;
+            }
+            let r = (color.0 & 0xFF) as f64;
+            let g = ((color.0 >> 8) & 0xFF) as f64;
+            let b = ((color.0 >> 16) & 0xFF) as f64;
+            sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+            count += 1;
+        }
+        ReleaseDC(None, hdc);
+        if count == 0 {
+            return None;
+        }
+        Some(sum / count as f64)
+    }
+}
+
+/// 把窗口贴到主任务栏：胶囊垂直居中于任务栏，卡片底边悬在任务栏上方
+/// CARD_GAP。矩形没变时不动窗口。返回目标矩形（物理像素）供亮度采样。
+#[cfg(windows)]
+fn position(window: &WebviewWindow, kind: Kind) -> Option<(i32, i32, i32, i32)> {
+    use std::sync::Mutex;
+    use windows::core::w;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+    };
+
+    static LAST_PILL: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+    static LAST_CARD: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+
+    let Ok(taskbar) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }) else {
+        return None;
+    };
+    let mut rect = RECT::default();
+    if unsafe { GetWindowRect(taskbar, &mut rect) }.is_err() {
+        return None;
+    }
+    let Ok(hwnd) = window.hwnd() else { return None };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let pill_width = (ISLAND_WIDTH * scale).round() as i32;
+    let card_width = (CARD_WIDTH * scale).round() as i32;
+    let pill_height = (ISLAND_HEIGHT * scale).round() as i32;
+    let gap = (ISLAND_LEFT_GAP * scale).round() as i32;
+    let right = window
+        .app_handle()
+        .state::<IslandState>()
+        .right
+        .load(Ordering::Relaxed);
+    // 锚托盘簇（TrayNotifyWnd）左缘：图标增减时它的矩形会变，
+    // 巡检每秒重算即自动让位。找不到子窗时退回右缘估一个时钟宽度。
+    let tray_left = if right {
+        let fallback = rect.right - (160.0 * scale).round() as i32;
+        Some(tray_cluster_left(taskbar, fallback))
+    } else {
+        None
+    };
+    let pill_x = match tray_left {
+        Some(t) => (t - gap - pill_width).max(rect.left + gap),
+        None => rect.left + gap,
+    };
+    // 卡片中心锚在均衡参考长度的中心，不随歌词长短抖动。
+    let balanced = (ISLAND_BALANCED * scale).round() as i32;
+    let ref_center = match tray_left {
+        Some(t) => t - gap - balanced / 2,
+        None => rect.left + gap + balanced / 2,
+    };
+    // 卡片横向：优先用悬停进入时的可见胶囊中心校准值（展开期间不变），
+    // 未校准退回均衡参考中心；纵向始终跟任务栏。
+    let calibrated = window
+        .app_handle()
+        .state::<IslandState>()
+        .card_x
+        .load(Ordering::Relaxed);
+    let (width, x) = match kind {
+        Kind::Pill => (pill_width, pill_x),
+        Kind::Card => {
+            let x = if calibrated == i32::MIN {
+                ref_center - card_width / 2
+            } else {
+                calibrated
+            };
+            (card_width, x.clamp(rect.left, rect.right - card_width))
+        }
+    };
+    let (height, y) = match kind {
+        Kind::Pill => (
+            pill_height,
+            rect.top + (rect.bottom - rect.top - pill_height) / 2,
+        ),
+        Kind::Card => {
+            let height = (CARD_HEIGHT * scale).round() as i32;
+            let gap = (CARD_GAP * scale).round() as i32;
+            (height, rect.top - gap - height)
+        }
+    };
+    let target = (x, y, width, height);
+    let cache = match kind {
+        Kind::Pill => &LAST_PILL,
+        Kind::Card => &LAST_CARD,
+    };
+    if let Ok(mut last) = cache.lock() {
+        if *last == Some(target) {
+            return Some(target);
+        }
+        *last = Some(target);
+    }
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE);
+    }
+    Some(target)
+}
+
+/// 托盘簇左缘：Win11 的 Shell_TrayWnd 仍保留 TrayNotifyWnd 子窗，
+/// 其矩形随可见托盘图标增减实时变化。
+#[cfg(windows)]
+fn tray_cluster_left(taskbar: windows::Win32::Foundation::HWND, fallback: i32) -> i32 {
+    use windows::core::w;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowRect};
+
+    let Ok(child) = (unsafe { FindWindowExW(Some(taskbar), None, w!("TrayNotifyWnd"), None) })
+    else {
+        return fallback;
+    };
+    let mut rect = RECT::default();
+    if unsafe { GetWindowRect(child, &mut rect) }.is_err() {
+        return fallback;
+    }
+    rect.left
+}
+
+#[cfg(not(windows))]
+fn position(_window: &WebviewWindow, _kind: Kind) -> Option<(i32, i32, i32, i32)> {
+    None
+}
 
 /// 重新声明置顶：hide/show 循环或 Explorer 刷新后，任务栏可能抢回
 /// 顶层 Z 序，把胶囊压在下面（半透明任务栏下看着还在，点击全落空）。
@@ -246,92 +522,3 @@ fn assert_topmost(window: &WebviewWindow) {
 
 #[cfg(not(windows))]
 fn assert_topmost(_window: &WebviewWindow) {}
-
-/// 采样胶囊右缘外一条任务栏区域的平均亮度（0=纯黑，1=纯白）。
-/// 取胶囊外面而不是正下方，避免采到自己的文字造成反馈震荡。
-#[cfg(windows)]
-fn background_luminance(x_right: i32, y_center: i32) -> Option<f64> {
-    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
-
-    unsafe {
-        let hdc = GetDC(None);
-        if hdc.is_invalid() {
-            return None;
-        }
-        let mut sum = 0.0;
-        let mut count = 0;
-        for index in 0..6 {
-            let color = GetPixel(hdc, x_right + 8 + index * 5, y_center);
-            if color.0 == u32::MAX {
-                continue;
-            }
-            let r = (color.0 & 0xFF) as f64;
-            let g = ((color.0 >> 8) & 0xFF) as f64;
-            let b = ((color.0 >> 16) & 0xFF) as f64;
-            sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
-            count += 1;
-        }
-        ReleaseDC(None, hdc);
-        if count == 0 {
-            return None;
-        }
-        Some(sum / count as f64)
-    }
-}
-
-/// 把胶囊贴到主任务栏左侧空白区，垂直居中。矩形没变时不动窗口。
-/// 返回目标矩形（物理像素），供亮度采样定位。
-#[cfg(windows)]
-fn position(window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
-    use std::sync::Mutex;
-    use windows::core::w;
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
-    };
-
-    static LAST_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
-
-    let Ok(taskbar) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }) else {
-        eprintln!("[island] position: Shell_TrayWnd not found");
-        return None;
-    };
-    let mut rect = RECT::default();
-    if unsafe { GetWindowRect(taskbar, &mut rect) }.is_err() {
-        eprintln!("[island] position: GetWindowRect failed");
-        return None;
-    }
-    let Ok(hwnd) = window.hwnd() else { return None };
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let width = (ISLAND_WIDTH * scale).round() as i32;
-    let pill_height = (ISLAND_HEIGHT * scale).round() as i32;
-    let expanded = window
-        .app_handle()
-        .state::<IslandState>()
-        .expanded
-        .load(Ordering::Relaxed);
-    let height = if expanded {
-        (ISLAND_EXPANDED_HEIGHT * scale).round() as i32
-    } else {
-        pill_height
-    };
-    let x = rect.left + (ISLAND_LEFT_GAP * scale).round() as i32;
-    // 底部锚定：展开时向上长高，胶囊底边位置不变。
-    let y = rect.top + (rect.bottom - rect.top - pill_height) / 2 + pill_height - height;
-    let target = (x, y, width, height);
-    if let Ok(mut last) = LAST_RECT.lock() {
-        if *last == Some(target) {
-            return Some(target);
-        }
-        *last = Some(target);
-    }
-    unsafe {
-        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE);
-    }
-    Some(target)
-}
-
-#[cfg(not(windows))]
-fn position(_window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
-    None
-}

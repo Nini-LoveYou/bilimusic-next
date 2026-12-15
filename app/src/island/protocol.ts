@@ -25,6 +25,8 @@ export interface IslandSnapshot {
   muted: boolean;
   /** 当前歌词句（同步歌词才有）；null 时胶囊显示歌名。 */
   lyric: string | null;
+  /** 贴边偏好：右模式胶囊内容右对齐，透明尾巴甩向空白侧。 */
+  side: "left" | "right";
   /** 主窗口软件主题，悬停卡片配色跟它走。 */
   theme: "light" | "dark";
 }
@@ -56,5 +58,6 @@ export const EMPTY_ISLAND_SNAPSHOT: IslandSnapshot = {
   liked: false,
   muted: false,
   lyric: null,
+  side: "left",
   theme: "light",
 };

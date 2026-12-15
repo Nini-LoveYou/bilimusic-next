@@ -8544,21 +8544,15 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      width: 100%;
+      /* 触发区=可见胶囊：宽度随歌词自然伸缩，透明尾巴不触发悬停。 */
+      width: fit-content;
+      max-width: 100%;
       height: 100%;
       padding: 0 10px 0 5px;
       border-radius: 999px;
       background: transparent;
       color: var(--island-ink);
       animation: island-in .26s cubic-bezier(.34, 1.4, .5, 1);
-    }
-    /* 展开时胶囊钉在窗口底部（任务栏原位），卡片浮在它上方。 */
-    .island-root[data-expanded="true"] .island-pill {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 40px;
     }
     @keyframes island-in {
       from { opacity: 0; transform: scale(.92); }
@@ -8680,10 +8674,18 @@
     .island-control:disabled { opacity: .35; cursor: default; }
     .island-control:disabled:hover { background: transparent; }
     .island-control-main { width: 30px; height: 30px; }
+    /* 右贴边：胶囊整体靠右贴着托盘间隙收尾，短歌词的透明尾巴甩左侧。 */
+    .island-root[data-side="right"] .island-pill { margin-left: auto; }
 
-    /* ── 悬停展开卡片：封面骑在卡片上沿，配色跟主窗口软件主题黑白切 ──
-       窗口由 Rust 撑到 380×140，底部锚在胶囊原位；卡片高 92，封面 88
-       往上探出 44。字色变量与胶囊的 --island-* 分开，互不干扰。 */
+    /* ── 悬停卡片：独立 "island-card" 窗口，只 show/hide 不 resize ──
+       封面骑在卡片上沿，配色跟主窗口软件主题黑白切。
+       字色变量与胶囊的 --island-* 分开，互不干扰。 */
+    .island-card-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 2px;
+    }
     .island-card {
       --card-bg: #ffffff;
       --card-ink: #111718;
@@ -8695,15 +8697,16 @@
       --card-hover: rgba(0, 0, 0, .07);
       --card-red: #e5484d;
       position: absolute;
-      left: 0;
-      right: 0;
-      /* 底部让出胶囊 40 + 间隙 12，卡片整体浮到任务栏上方。 */
-      bottom: 52px;
+      /* 绝对定位参照 padding box，补回 root 的 2px 内边距。 */
+      left: 2px;
+      right: 2px;
+      bottom: 2px;
       height: 92px;
       border-radius: 16px;
       background: var(--card-bg);
       color: var(--card-ink);
-      animation: island-card-in .18s ease;
+      transform-origin: 50% 100%;
+      animation: island-card-grow .3s cubic-bezier(.3, 1.35, .45, 1);
     }
     .island-card[data-card-theme="dark"] {
       --card-bg: #151517;
@@ -8716,9 +8719,18 @@
       --card-hover: rgba(255, 255, 255, .1);
       --card-red: #ff6b6e;
     }
-    @keyframes island-card-in {
-      from { opacity: 0; transform: translateY(6px) scale(.97); }
+    /* 从任务栏方向生长：先压扁藏在底边，再弹开到位。 */
+    @keyframes island-card-grow {
+      from { opacity: 0; transform: translateY(46px) scale(.86, .5); }
+      60% { opacity: 1; }
       to { opacity: 1; transform: none; }
+    }
+    .island-card.is-exiting {
+      animation: island-card-out .2s ease-in forwards;
+    }
+    @keyframes island-card-out {
+      from { opacity: 1; transform: none; }
+      to { opacity: 0; transform: translateY(40px) scale(.9, .45); }
     }
     .island-card-cover {
       position: absolute;
@@ -8738,6 +8750,11 @@
       color: var(--card-muted);
       box-shadow: 0 4px 14px rgba(0, 0, 0, .22);
       cursor: pointer;
+      animation: island-cover-pop .34s cubic-bezier(.34, 1.5, .5, 1) .06s backwards;
+    }
+    @keyframes island-cover-pop {
+      from { opacity: 0; transform: scale(.6); }
+      to { opacity: 1; transform: scale(1); }
     }
     .island-card-cover img {
       width: 100%;
@@ -8748,21 +8765,25 @@
     .island-card-transport {
       position: absolute;
       left: 12px;
-      bottom: 12px;
+      bottom: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 6px;
       width: 88px;
     }
-    .island-card .island-control { color: var(--card-ink); }
+    .island-card .island-control {
+      width: 22px;
+      height: 22px;
+      color: var(--card-ink);
+    }
     .island-card .island-control:hover { background: var(--card-hover); }
     .island-card .island-control:active { background: var(--card-track); }
     .island-card-play {
       display: grid;
       place-items: center;
-      width: 28px;
-      height: 28px;
+      width: 22px;
+      height: 22px;
       padding: 0;
       border: none;
       border-radius: 50%;
