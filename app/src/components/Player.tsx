@@ -1,4 +1,4 @@
-// v1.4 ｜ 2026-12-15 ｜ 封面可点击打开沉浸式播放页
+// v1.5 ｜ 2026-12-15 ｜ 进度条预览式拖动定位，圆点按需浮现
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
@@ -54,8 +54,13 @@ export function Player({
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
 
   const hasTrack = Boolean(currentTrack);
-  const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const elapsed = formatTime(currentTime);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [scrubTime, setScrubTime] = useState(0);
+  const scrubTimeRef = useRef(0);
+  // 拖动期间纯预览、精确跟手，松手才 seek，与沉浸式播放页同一套手感。
+  const displayTime = scrubbing ? scrubTime : currentTime;
+  const progress = duration > 0 ? Math.min(100, (displayTime / duration) * 100) : 0;
+  const elapsed = formatTime(displayTime);
   const total = formatTime(duration || currentTrack?.durationSeconds || 0);
   const subtitle = currentTrack
     ? [
@@ -132,11 +137,12 @@ export function Player({
     onNotify(`已切换到${PLAY_MODE_LABELS[nextMode]}`);
   };
 
-  const seekFromClientX = (clientX: number) => {
+  const timeFromClientX = (clientX: number) => {
     const element = trackRef.current;
-    if (!element || duration <= 0) return;
+    if (!element || duration <= 0) return null;
     const rect = element.getBoundingClientRect();
-    seek(((clientX - rect.left) / rect.width) * duration);
+    const ratio = (clientX - rect.left) / rect.width;
+    return Math.min(duration, Math.max(0, ratio * duration));
   };
 
   return (
@@ -251,24 +257,47 @@ export function Player({
         <div className="timeline">
           <span id="elapsed">{elapsed}</span>
           <div
-            className="progress-track"
+            className={`progress-track${scrubbing ? " is-scrubbing" : ""}`}
             id="progress-track"
             role="slider"
             aria-label="播放进度"
             aria-valuemin={0}
             aria-valuemax={Math.max(0, Math.round(duration))}
-            aria-valuenow={Math.round(currentTime)}
+            aria-valuenow={Math.round(displayTime)}
             tabIndex={0}
             ref={trackRef}
-            onClick={(event) => seekFromClientX(event.clientX)}
+            onPointerDown={(event) => {
+              const target = timeFromClientX(event.clientX);
+              if (target === null) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              event.currentTarget.focus({ preventScroll: true });
+              scrubTimeRef.current = target;
+              setScrubTime(target);
+              setScrubbing(true);
+            }}
+            onPointerMove={(event) => {
+              if (!scrubbing) return;
+              const target = timeFromClientX(event.clientX);
+              if (target === null) return;
+              scrubTimeRef.current = target;
+              setScrubTime(target);
+            }}
+            onPointerUp={(event) => {
+              if (!scrubbing) return;
+              event.currentTarget.releasePointerCapture(event.pointerId);
+              seek(scrubTimeRef.current);
+              setScrubbing(false);
+            }}
+            onPointerCancel={() => setScrubbing(false)}
             onKeyDown={(event) => {
               if (event.key === "ArrowRight") {
                 event.preventDefault();
-                seek(currentTime + 10);
+                seek(displayTime + 10);
               }
               if (event.key === "ArrowLeft") {
                 event.preventDefault();
-                seek(currentTime - 10);
+                seek(displayTime - 10);
               }
             }}
           >

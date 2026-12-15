@@ -5868,6 +5868,7 @@
       position: relative;
       height: 14px;
       cursor: pointer;
+      touch-action: none;
     }
 
     .progress-track::before {
@@ -5902,6 +5903,14 @@
       border-radius: 50%;
       background: var(--ink);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
+      opacity: 0;
+      transition: opacity .15s ease;
+    }
+    /* 圆点与沉浸式播放页同一套：默认隐藏，悬停 / 拖动 / 键盘聚焦时淡入。 */
+    .progress-track:hover .progress-fill::after,
+    .progress-track.is-scrubbing .progress-fill::after,
+    .progress-track:focus-visible .progress-fill::after {
+      opacity: 1;
     }
 
     .player-actions { justify-content: flex-end; gap: 6px; }
