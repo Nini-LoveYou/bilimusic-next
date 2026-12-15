@@ -1,7 +1,8 @@
 // v1.0 ｜ 2026-12-06 ｜ 视频分 P、音频流解析与音质选择（从 bilibili.rs 拆出）
 
 use super::models::{
-    BiliAudioOption, BiliPart, BiliPlayback, BiliVideo, DashStream, DetailData, PlayData,
+    BiliAudioOption, BiliPart, BiliPlayback, BiliVideo, BiliVideoSource, DashStream, DetailData,
+    PlayData,
 };
 use super::util::{clean_html, normalize_cover_url, valid_bvid};
 use super::{API_BASE, BilibiliClient};
@@ -57,8 +58,22 @@ impl BilibiliClient {
         cid: i64,
         requested_quality: u32,
     ) -> Result<SelectedAudio, String> {
+        let play = self.play_data(bvid, cid).await?;
+        select_audio(&play, requested_quality).ok_or_else(|| "这个视频没有可用的音频流。".into())
+    }
+
+    pub(super) async fn video_source(
+        &self,
+        bvid: &str,
+        cid: i64,
+    ) -> Result<SelectedVideo, String> {
+        let play = self.play_data(bvid, cid).await?;
+        select_video(&play).ok_or_else(|| "这个视频没有可用的视频流。".into())
+    }
+
+    async fn play_data(&self, bvid: &str, cid: i64) -> Result<PlayData, String> {
         if !valid_bvid(bvid) || cid <= 0 {
-            return Err("音频来源参数无效。".into());
+            return Err("播放来源参数无效。".into());
         }
         let mut url = Url::parse(&format!("{API_BASE}/x/player/playurl"))
             .map_err(|_| "播放地址无效。".to_string())?;
@@ -70,8 +85,7 @@ impl BilibiliClient {
             .append_pair("fnver", "0")
             .append_pair("fnval", "4048")
             .append_pair("fourk", "1");
-        let play: PlayData = self.get_data(url).await?;
-        select_audio(&play, requested_quality).ok_or_else(|| "这个视频没有可用的音频流。".into())
+        self.get_data(url).await
     }
 }
 
@@ -117,6 +131,23 @@ pub async fn get_bilibili_playback(
     })
 }
 
+#[tauri::command]
+pub async fn get_bilibili_video_source(
+    client: tauri::State<'_, BilibiliClient>,
+    media: tauri::State<'_, LocalMedia>,
+    bvid: String,
+    cid: i64,
+) -> Result<BiliVideoSource, String> {
+    let source = client.video_source(&bvid, cid).await?;
+    let video_url = media.register_remote(source.urls.clone(), "video/mp4".into())?;
+    Ok(BiliVideoSource {
+        video_url,
+        codecs: source.codecs,
+        width: source.width,
+        height: source.height,
+    })
+}
+
 #[derive(Debug)]
 pub(super) struct SelectedAudio {
     pub(super) urls: Vec<String>,
@@ -129,6 +160,74 @@ pub(super) struct SelectedAudio {
     pub(super) fallback: bool,
     pub(super) fallback_message: String,
     pub(super) options: Vec<BiliAudioOption>,
+}
+
+#[derive(Debug)]
+pub(super) struct SelectedVideo {
+    pub(super) urls: Vec<String>,
+    pub(super) codecs: String,
+    pub(super) width: u32,
+    pub(super) height: u32,
+}
+
+pub(super) fn video_streams(play: &PlayData) -> Vec<&DashStream> {
+    play.dash
+        .as_ref()
+        .and_then(|dash| dash.video.as_ref())
+        .map(|streams| {
+            streams
+                .iter()
+                .filter(|stream| !stream_url(stream).is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+// WebView2 解 H.264 最稳，HEVC/AV1 依赖系统扩展：优先 avc1、1080p 封顶，
+// 都没有时才拿其余编码兜底，解码失败由前端退回封面。
+pub(super) fn select_video(play: &PlayData) -> Option<SelectedVideo> {
+    let streams = video_streams(play);
+    let preferred: Vec<&DashStream> = streams
+        .iter()
+        .copied()
+        .filter(|stream| stream.codecs.to_ascii_lowercase().starts_with("avc1"))
+        .collect();
+    let pool = if preferred.is_empty() { streams } else { preferred };
+    let capped: Vec<&DashStream> = pool
+        .iter()
+        .copied()
+        .filter(|stream| stream.height <= 1080)
+        .collect();
+    let chosen = capped
+        .iter()
+        .copied()
+        .max_by_key(|stream| stream.height)
+        .or_else(|| pool.iter().copied().max_by_key(|stream| stream.height));
+    if let Some(chosen) = chosen {
+        let mut urls = vec![stream_url(chosen)];
+        urls.extend(stream_backups(chosen));
+        return Some(SelectedVideo {
+            urls,
+            codecs: chosen.codecs.clone(),
+            width: chosen.width,
+            height: chosen.height,
+        });
+    }
+
+    play.durl
+        .as_ref()
+        .and_then(|segments| segments.first())
+        .filter(|segment| segment.url.starts_with("https://"))
+        .map(|segment| {
+            let mut urls = vec![segment.url.clone()];
+            urls.extend(segment.backup_url.clone().unwrap_or_default());
+            SelectedVideo {
+                urls,
+                codecs: String::new(),
+                width: 0,
+                height: 0,
+            }
+        })
 }
 
 pub(super) fn audio_streams(play: &PlayData) -> Vec<&DashStream> {

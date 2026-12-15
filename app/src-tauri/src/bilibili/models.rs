@@ -49,6 +49,15 @@ pub struct BiliPart {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BiliVideoSource {
+    pub video_url: String,
+    pub codecs: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BiliPlayback {
     pub stream_url: String,
     pub requested_quality_id: u32,
@@ -399,6 +408,8 @@ pub(super) struct PlayData {
 pub(super) struct DashData {
     pub(super) audio: Option<Vec<DashStream>>,
     pub(super) flac: Option<FlacData>,
+    #[serde(default)]
+    pub(super) video: Option<Vec<DashStream>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -426,6 +437,10 @@ pub(super) struct DashStream {
     pub(super) codecs: String,
     #[serde(default)]
     pub(super) bandwidth: u64,
+    #[serde(default)]
+    pub(super) width: u32,
+    #[serde(default)]
+    pub(super) height: u32,
 }
 
 #[derive(Debug, Deserialize)]

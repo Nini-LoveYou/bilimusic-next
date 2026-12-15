@@ -79,6 +79,11 @@ const PROGRESS_SAVE_INTERVAL_MS = 3000;
 const audio = new Audio();
 audio.preload = "metadata";
 
+/** 视频画面同步用的主时钟：直接读音频元素，比 store 的 timeupdate 更新更密。 */
+export function playbackClock() {
+  return Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+}
+
 function setAudioTime(seconds: number) {
   if (!audio.src) return;
   try {

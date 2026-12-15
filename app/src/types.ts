@@ -77,6 +77,8 @@ export type IconName =
   | "moon"
   | "play"
   | "pause"
+  | "video"
+  | "image"
   | "arrow"
   | "sequential"
   | "shuffle"

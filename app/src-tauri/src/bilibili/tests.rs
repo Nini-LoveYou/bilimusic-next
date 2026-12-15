@@ -6,7 +6,7 @@ use super::models::{
     BiliFavoriteFolder, BiliFavoriteMedia, BiliFavoritePage, BiliSearchItem, FavoriteFolderInfo,
     FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo,
 };
-use super::playback::{audio_options, quality_label, select_audio};
+use super::playback::{audio_options, quality_label, select_audio, select_video};
 use super::search::{
     is_editorial_title, is_music_search_result, normalize_search_text, query_terms,
     rerank_music_results,
@@ -863,4 +863,51 @@ async fn live_logged_in_account_can_request_hires() {
 
     let _ = fs::remove_file(&cookie_file);
     let _ = fs::remove_file(cookie_file.with_extension("bin"));
+}
+
+#[test]
+fn selects_avc1_video_capped_at_1080p() {
+    let play: PlayData = serde_json::from_value(serde_json::json!({
+        "dash": {
+            "video": [
+                {"id": 120, "baseUrl": "https://cdn/4k", "codecs": "avc1.640033", "width": 3840, "height": 2160},
+                {"id": 80, "baseUrl": "https://cdn/1080", "codecs": "avc1.640032", "width": 1920, "height": 1080},
+                {"id": 64, "baseUrl": "https://cdn/720", "codecs": "avc1.640028", "width": 1280, "height": 720},
+                {"id": 80, "baseUrl": "https://cdn/hevc", "codecs": "hev1.1.6.L120.90", "width": 1920, "height": 1080}
+            ]
+        }
+    }))
+    .unwrap();
+    let video = select_video(&play).unwrap();
+    assert_eq!(video.urls[0], "https://cdn/1080");
+    assert!(video.codecs.starts_with("avc1"));
+    assert_eq!(video.height, 1080);
+}
+
+#[test]
+fn falls_back_to_other_codecs_when_no_avc1_video_exists() {
+    let play: PlayData = serde_json::from_value(serde_json::json!({
+        "dash": {
+            "video": [
+                {"id": 80, "baseUrl": "https://cdn/hevc", "codecs": "hev1.1.6.L120.90", "width": 1920, "height": 1080}
+            ]
+        }
+    }))
+    .unwrap();
+    let video = select_video(&play).unwrap();
+    assert_eq!(video.urls[0], "https://cdn/hevc");
+    assert_eq!(video.codecs, "hev1.1.6.L120.90");
+}
+
+#[test]
+fn falls_back_to_durl_when_dash_has_no_video() {
+    let play: PlayData = serde_json::from_value(serde_json::json!({
+        "dash": {"audio": []},
+        "durl": [{"url": "https://cdn/progressive.mp4"}]
+    }))
+    .unwrap();
+    let video = select_video(&play).unwrap();
+    assert_eq!(video.urls[0], "https://cdn/progressive.mp4");
+    assert_eq!(video.height, 0);
+    assert!(select_video(&serde_json::from_value::<PlayData>(serde_json::json!({})).unwrap()).is_none());
 }

@@ -18,6 +18,7 @@ import { useTrackLyrics } from "../useTrackLyrics";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { PLAY_MODE_LABELS } from "./Player";
+import { SyncedVideo } from "./SyncedVideo";
 import { WindowControls } from "./WindowControls";
 
 interface NowPlayingViewProps {
@@ -70,6 +71,14 @@ export function NowPlayingView({
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const scrubTimeRef = useRef(0);
+  // 封面 ↔ 视频：偏好持久化；B 站源且有 cid 才允许切视频，失败按曲目退回封面。
+  const [mediaPreference, setMediaPreference] = useState<"cover" | "video">(() =>
+    localStorage.getItem("bilimusic-now-playing-media") === "video" ? "video" : "cover",
+  );
+  const [videoFailedId, setVideoFailedId] = useState<string | null>(null);
+  const [videoSource, setVideoSource] = useState<{ id: string; url: string } | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const videoRequest = useRef(0);
   // 进场后收起标志先亮 1 秒提示入口在哪，再隐去等鼠标靠近。
   const [introVisible, setIntroVisible] = useState(false);
   const cover = useCoverImage(
@@ -77,6 +86,52 @@ export function NowPlayingView({
     "detail",
   );
   const { mounted, exiting } = useExitPresence(open);
+
+  const bilibiliSource =
+    currentTrack?.source === "bilibili" ? (currentTrack.bilibili ?? null) : null;
+  const canVideo = Boolean(bilibiliSource?.bvid && bilibiliSource.cid > 0);
+  const mediaMode =
+    canVideo && videoFailedId !== currentTrack?.id ? mediaPreference : "cover";
+
+  const toggleMedia = useCallback(() => {
+    if (!currentTrack) return;
+    if (!canVideo) {
+      onNotify(
+        currentTrack.source === "local"
+          ? "本地音频没有视频画面"
+          : "这首曲目缺少 B 站视频信息，无法播放画面",
+      );
+      return;
+    }
+    const next = mediaPreference === "video" ? "cover" : "video";
+    setMediaPreference(next);
+    localStorage.setItem("bilimusic-now-playing-media", next);
+    // 手动切回视频视为重试：清掉上一次的失败标记。
+    if (next === "video") setVideoFailedId(null);
+  }, [currentTrack, canVideo, mediaPreference, onNotify]);
+
+  useEffect(() => {
+    setVideoReady(false);
+    if (!open || mediaMode !== "video" || !bilibiliSource || !currentTrack) return;
+    const request = ++videoRequest.current;
+    const trackId = currentTrack.id;
+    invoke<{ videoUrl: string }>("get_bilibili_video_source", {
+      bvid: bilibiliSource.bvid,
+      cid: bilibiliSource.cid,
+    })
+      .then((source) => {
+        if (request !== videoRequest.current) return;
+        setVideoSource({ id: trackId, url: source.videoUrl });
+      })
+      .catch(() => {
+        if (request !== videoRequest.current) return;
+        setVideoFailedId(trackId);
+        onNotify("视频画面加载失败，已退回封面");
+      });
+    return () => {
+      videoRequest.current += 1;
+    };
+  }, [open, mediaMode, currentTrack, bilibiliSource, onNotify]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -220,13 +275,55 @@ export function NowPlayingView({
 
       <div className="now-playing-body">
         <section className="now-playing-left" aria-label="播放控制">
-          <div className="now-playing-cover">
+          <div
+            className={`now-playing-cover${canVideo ? " is-switchable" : ""}${mediaMode === "video" ? " is-video" : ""}`}
+            role={canVideo ? "button" : undefined}
+            tabIndex={canVideo ? 0 : undefined}
+            aria-label={
+              canVideo ? (mediaMode === "video" ? "显示封面" : "播放视频") : undefined
+            }
+            title={
+              canVideo ? (mediaMode === "video" ? "显示封面" : "播放视频") : undefined
+            }
+            onClick={canVideo ? toggleMedia : undefined}
+            onKeyDown={
+              canVideo
+                ? (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      toggleMedia();
+                    }
+                  }
+                : undefined
+            }
+          >
             {cover.src ? (
               <img src={cover.src} alt={currentTrack?.title ?? "封面"} onError={cover.handleError} />
             ) : (
               <div className="now-playing-cover-fallback" aria-hidden="true">
                 <Icon name="disc" />
               </div>
+            )}
+            {mediaMode === "video" && videoSource?.id === currentTrack?.id && (
+              <SyncedVideo
+                key={videoSource.url}
+                src={videoSource.url}
+                onReady={() => setVideoReady(true)}
+                onFailed={(message) => {
+                  setVideoFailedId(currentTrack.id);
+                  onNotify(message);
+                }}
+              />
+            )}
+            {canVideo && (
+              <span className="now-playing-media-hint" aria-hidden="true">
+                <Icon name={mediaMode === "video" ? "image" : "video"} />
+                {mediaMode === "video"
+                  ? videoReady
+                    ? "显示封面"
+                    : "视频加载中…"
+                  : "播放视频"}
+              </span>
             )}
           </div>
 

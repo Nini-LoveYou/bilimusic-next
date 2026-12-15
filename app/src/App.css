@@ -6544,6 +6544,7 @@
       border-radius: 14px;
       background: linear-gradient(145deg, #274e55, #0f1719 68%);
       box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
+      position: relative;
     }
     .now-playing-cover img {
       display: block;
@@ -6559,6 +6560,42 @@
       color: rgba(255, 255, 255, .5);
     }
     .now-playing-cover-fallback .icon { width: 64px; height: 64px; }
+    .now-playing-cover.is-switchable { cursor: pointer; }
+    .now-playing-cover.is-switchable:focus-visible {
+       outline: 2px solid var(--accent);
+       outline-offset: 3px;
+    }
+    /* 视频解码出帧前保持透明，封面垫在下面，避免闪黑帧。 */
+    .now-playing-cover .now-playing-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity .25s ease;
+    }
+    .now-playing-cover .now-playing-video.is-ready { opacity: 1; }
+    .now-playing-media-hint {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(10, 14, 16, .62);
+      color: rgba(255, 255, 255, .85);
+      font-size: .75rem;
+      opacity: 0;
+      transition: opacity .2s ease;
+      pointer-events: none;
+    }
+    .now-playing-media-hint .icon { width: 14px; height: 14px; }
+    .now-playing-cover.is-switchable:hover .now-playing-media-hint,
+    .now-playing-cover.is-switchable:focus-visible .now-playing-media-hint,
+    .now-playing-cover.is-video .now-playing-media-hint { opacity: 1; }
 
     .now-playing-meta { display: flex; align-items: center; gap: 12px; }
     .now-playing-copy { flex: 1; min-width: 0; }

@@ -92,6 +92,7 @@ pub fn run() {
             bilibili::auth::logout_bilibili,
             bilibili::playback::get_bilibili_parts,
             bilibili::playback::get_bilibili_playback,
+            bilibili::playback::get_bilibili_video_source,
             bilibili::download::download_bilibili_audio,
             bilibili::favorites::get_cached_bilibili_favorite_folders,
             bilibili::favorites::get_cached_bilibili_favorite_items,

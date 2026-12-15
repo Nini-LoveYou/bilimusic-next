@@ -112,6 +112,15 @@ export function IconSprite() {
           <rect x="7.7" y="4.8" width="2.9" height="14.4" rx="1.45" fill="currentColor" stroke="none" />
           <rect x="13.4" y="4.8" width="2.9" height="14.4" rx="1.45" fill="currentColor" stroke="none" />
         </symbol>
+        <symbol id="i-video" viewBox="0 0 24 24">
+          <rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2.4" />
+          <path d="M10.2 9.1 14.6 12l-4.4 2.9Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="i-image" viewBox="0 0 24 24">
+          <rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2.4" />
+          <circle cx="9" cy="10" r="1.5" />
+          <path d="m5.4 16.4 4.2-4 3 2.8 3.4-3.6 2.6 2.8" />
+        </symbol>
         <symbol id="i-arrow" viewBox="0 0 24 24">
           <path d="m9 5 7 7-7 7" />
         </symbol>
