@@ -17,6 +17,7 @@ mod models;
 pub(crate) mod playback;
 pub(crate) mod search;
 pub(crate) mod share;
+pub(crate) mod subtitles;
 #[cfg(test)]
 mod tests;
 mod util;
