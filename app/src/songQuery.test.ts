@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chooseAutomaticLyrics } from "./automaticLyrics";
 import type { PlayerTrack } from "./playerStore";
 import { buildLyricQueries, cleanSongTitle, extractArtist } from "./songQuery";
 
@@ -74,5 +75,22 @@ describe("songQuery", () => {
       bilibili: null,
     };
     expect(buildLyricQueries(track)[0]).toEqual({ title: "想自由", artist: "林宥嘉" });
+  });
+
+  it("accepts singer-confirmed title inclusion despite intro-length drift", () => {
+    const track = biliTrack("在百万豪装录音棚大声听 杨丞琳《匿名的好友》【Hi-res】", "JLRS-LeoFM");
+    track.durationSeconds = 264;
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "qq",
+        id: "1",
+        title: "匿名的好友",
+        artist: "杨丞琳",
+        album: "Rainie & Love",
+        durationSeconds: 232,
+        synced: false,
+      },
+    ]);
+    expect(chosen?.id).toBe("1");
   });
 });

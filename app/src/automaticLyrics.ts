@@ -2,7 +2,7 @@
 
 import type { LyricCandidate } from "./lyricsOnline";
 import type { PlayerTrack } from "./playerStore";
-import { cleanSongTitle } from "./songQuery";
+import { cleanSongTitle, extractArtist } from "./songQuery";
 
 /** 归一化：去空白、括注与常见标点，小写；用于标题/歌手比对。 */
 export function normalizeName(raw: string) {
@@ -17,7 +17,10 @@ export function chooseAutomaticLyrics(
   candidates: LyricCandidate[],
 ): LyricCandidate | undefined {
   const title = normalizeName(track.title);
-  const artist = normalizeName(track.artist);
+  // B 站 metadata 歌手是 UP 主，不能当信用；用标题抽出的真歌手（杨丞琳这类）。
+  const artist = normalizeName(
+    track.source === "bilibili" ? extractArtist(track.title) : track.artist,
+  );
   const trackVersions = cleanSongTitle(track.title).versions;
   let best: LyricCandidate | undefined;
   let bestScore = 0;
@@ -29,11 +32,20 @@ export function chooseAutomaticLyrics(
       (title.length > 1 && candidateTitle.includes(title)) ||
       (candidateTitle.length > 1 && title.includes(candidateTitle));
     if (!titleHit) continue;
+    const artistHit =
+      artist.length > 1 &&
+      (candidateArtist === artist ||
+        candidateArtist.includes(artist) ||
+        artist.includes(candidateArtist));
     const bothKnown = track.durationSeconds > 0 && candidate.durationSeconds > 0;
     const diff = Math.abs(candidate.durationSeconds - track.durationSeconds);
-    // 长视频容差按比例放宽（参照 licpp：max(15, 8%)）。
-    if (bothKnown && diff > Math.max(15, track.durationSeconds * 0.08)) continue;
-    let score = candidateTitle === title ? 4 : 2;
+    // 歌手确认时容差放宽（录播/翻唱常含 intro/outro，时长天然不齐）。
+    const tolerance = artistHit
+      ? Math.max(30, track.durationSeconds * 0.15)
+      : Math.max(15, track.durationSeconds * 0.08);
+    if (bothKnown && diff > tolerance) continue;
+    // 歌手确认 + 标题包含 = 强信号，升档到精确档；裸包含仍是弱信号。
+    let score = candidateTitle === title || (artistHit && title.includes(candidateTitle)) ? 4 : 2;
     if (candidateArtist === artist) score += 3;
     else if (artist && candidateArtist.includes(artist)) score += 1;
     if (bothKnown) score += diff <= 3 ? 3 : diff <= 10 ? 1 : 0;
