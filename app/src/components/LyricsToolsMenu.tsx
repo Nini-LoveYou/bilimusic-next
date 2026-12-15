@@ -51,9 +51,9 @@ export function LyricsToolsMenu({
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
+  // 数值恒为数字、固定宽度：状态变化只改字不改几何，鼠标不用重新找按钮。
   const biasSeconds = biasMs / 1000;
-  const biasLabel =
-    biasMs === 0 ? "无偏移" : `${biasSeconds > 0 ? "+" : ""}${biasSeconds.toFixed(1)}s`;
+  const biasLabel = `${biasSeconds > 0 ? "+" : ""}${biasSeconds.toFixed(1)}s`;
 
   return (
     <div
@@ -105,7 +105,7 @@ export function LyricsToolsMenu({
             </label>
           )}
           <div className="lyrics-tools-row">
-            <span>歌词偏移 {biasLabel}</span>
+            <span>歌词偏移</span>
             <span className="lyrics-tools-bias">
               <button
                 type="button"
@@ -114,6 +114,9 @@ export function LyricsToolsMenu({
               >
                 快些
               </button>
+              <span className="lyrics-tools-bias-value" aria-live="polite">
+                {biasLabel}
+              </span>
               <button
                 type="button"
                 title="歌词延后 0.5 秒"
@@ -121,11 +124,14 @@ export function LyricsToolsMenu({
               >
                 慢些
               </button>
-              {biasMs !== 0 && (
-                <button type="button" onClick={onResetBias}>
-                  重置
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onResetBias}
+                disabled={biasMs === 0}
+                title="重置偏移"
+              >
+                重置
+              </button>
             </span>
           </div>
           <button

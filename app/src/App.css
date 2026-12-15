@@ -6616,7 +6616,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
-      width: 232px;
+      width: 268px;
       padding: 10px;
       border: 1px solid var(--line);
       border-radius: 12px;
@@ -6633,6 +6633,13 @@
       color: color-mix(in srgb, var(--ink) 78%, transparent);
     }
     .lyrics-tools-bias { display: inline-flex; gap: 4px; }
+    .lyrics-tools-bias-value {
+      min-width: 5ch;
+      text-align: center;
+      font-size: .72rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
     .lyrics-tools-bias button {
       padding: 3px 8px;
       border: 1px solid var(--line);
@@ -6645,6 +6652,11 @@
     .lyrics-tools-bias button:hover {
       border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
     }
+    .lyrics-tools-bias button:disabled {
+      opacity: .45;
+      cursor: default;
+    }
+    .lyrics-tools-bias button:disabled:hover { border-color: var(--line); }
     .lyrics-tools-item {
       padding: 7px 10px;
       border: 0;
