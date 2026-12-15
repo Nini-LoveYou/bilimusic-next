@@ -340,7 +340,11 @@ function App() {
   };
 
   return (
-    <SongContextMenuProvider onNotify={showToast}>
+    <SongContextMenuProvider
+      onNotify={showToast}
+      account={account}
+      onOpenAccount={() => setAccountPanelOpen(true)}
+    >
       <IconSprite />
       <div className="app-window">
         <Topbar

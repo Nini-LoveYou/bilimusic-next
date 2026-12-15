@@ -17,6 +17,7 @@ import { startTrackDownload } from "../downloadActions";
 import type { DownloadSettings } from "../downloadSettings";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { TrackTransferMode } from "../playlistStore";
+import type { BiliAccount } from "../types";
 import { useExitPresence, useHeldValue } from "../useExitMotion";
 import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
@@ -29,6 +30,8 @@ interface SongMoveOptions {
   initialTransferMode?: TrackTransferMode;
   pickerNote?: string;
   onTracksAdded?: (playlistId: string, addedCount: number) => void;
+  /** 传了 B站视频信息时，歌单选择弹窗同时提供「B站收藏夹」页签，与行内按钮一致。 */
+  bilibiliVideo?: { bvid: string; title: string } | null;
 }
 
 interface SongDeleteOptions {
@@ -88,9 +91,10 @@ interface PickerState {
   track: PlayerTrack;
   sourcePlaylistId: string | null;
   initialTransferMode: TrackTransferMode;
-  label: string;
+  label?: string;
   note?: string;
   onTracksAdded?: (playlistId: string, addedCount: number) => void;
+  bilibiliVideo: { bvid: string; title: string } | null;
 }
 
 interface PendingDownload {
@@ -109,9 +113,13 @@ function errorMessage(error: unknown, fallback: string) {
 export function SongContextMenuProvider({
   children,
   onNotify,
+  account = null,
+  onOpenAccount,
 }: {
   children: ReactNode;
   onNotify: (message: string) => void;
+  account?: BiliAccount | null;
+  onOpenAccount?: () => void;
 }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [picker, setPicker] = useState<PickerState | null>(null);
@@ -277,11 +285,17 @@ export function SongContextMenuProvider({
           initialTransferMode:
             move?.initialTransferMode ??
             (move?.sourcePlaylistId ? "move" : "copy"),
+          // 有 B站目标且未显式指定标题时沿用弹窗自己的「保存音乐」，与行内按钮一致。
           label:
             move?.label ??
-            (move?.sourcePlaylistId ? "移动到其他歌单" : "加入歌单"),
+            (move?.bilibiliVideo
+              ? undefined
+              : move?.sourcePlaylistId
+                ? "移动到其他歌单"
+                : "加入歌单"),
           note: move?.pickerNote,
           onTracksAdded: move?.onTracksAdded,
+          bilibiliVideo: move?.bilibiliVideo ?? null,
         });
       } catch (error) {
         onNotify(errorMessage(error, "读取歌曲信息失败。"));
@@ -610,6 +624,9 @@ export function SongContextMenuProvider({
         <PlaylistPickerDialog
           open={picker !== null}
           tracks={[shownPicker.track]}
+          bilibiliVideo={shownPicker.bilibiliVideo}
+          account={account}
+          onOpenAccount={onOpenAccount}
           excludedPlaylistId={shownPicker.sourcePlaylistId}
           sourcePlaylistId={shownPicker.sourcePlaylistId}
           initialTransferMode={shownPicker.initialTransferMode}

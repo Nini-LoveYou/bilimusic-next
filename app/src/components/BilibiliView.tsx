@@ -788,7 +788,10 @@ export function BilibiliView({
                           track,
                           onPlay: () => playPart(selectedVideo, part),
                           move: {
-                            label: "加入歌单",
+                            bilibiliVideo: {
+                              bvid: selectedVideo.bvid,
+                              title: selectedVideo.title,
+                            },
                           },
                         })
                       }
@@ -998,7 +1001,10 @@ export function BilibiliView({
                           onPlay: () => openVideo(item),
                           resolveTrack: () => resolveTrackForItem(item),
                           move: {
-                            label: "加入歌单",
+                            bilibiliVideo: {
+                              bvid: item.bvid,
+                              title: item.title,
+                            },
                           },
                         })
                       }
