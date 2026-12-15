@@ -6597,6 +6597,129 @@
     .now-playing-cover.is-switchable:focus-visible .now-playing-media-hint,
     .now-playing-cover.is-video .now-playing-media-hint { opacity: 1; }
 
+    /* 歌词来源控制条：沉浸页右栏与歌词抽屉共用。 */
+    .lyrics-source-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .lyrics-source-label {
+      font-size: .75rem;
+      color: color-mix(in srgb, var(--ink) 62%, transparent);
+    }
+    .lyrics-source-notice {
+      font-size: .75rem;
+      color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+    }
+    .lyrics-source-select {
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-raised);
+      color: var(--ink);
+      font-size: .75rem;
+    }
+    .lyrics-source-action {
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: transparent;
+      color: color-mix(in srgb, var(--ink) 78%, transparent);
+      font-size: .75rem;
+      cursor: pointer;
+    }
+    .lyrics-source-action:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+      color: var(--ink);
+    }
+
+    /* 歌词挑选器：叠在沉浸页(57)/抽屉(58)/常规模态(65) 之上。 */
+    .lyrics-chooser-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 68;
+      display: grid;
+      place-items: center;
+      background: rgba(8, 10, 12, .55);
+      backdrop-filter: blur(4px);
+    }
+    .lyrics-chooser {
+      display: flex;
+      flex-direction: column;
+      width: min(560px, calc(100vw - 48px));
+      max-height: min(70vh, 640px);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .45);
+    }
+    .lyrics-chooser-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .lyrics-chooser-head strong { display: block; font-size: 1rem; }
+    .lyrics-chooser-head span {
+      display: block;
+      overflow: hidden;
+      font-size: .75rem;
+      color: color-mix(in srgb, var(--ink) 62%, transparent);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lyrics-chooser-close {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--ink);
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .lyrics-chooser-close:hover { background: var(--panel-soft); }
+    .lyrics-chooser-body { overflow-y: auto; padding: 12px 16px 16px; }
+    .lyrics-chooser-group + .lyrics-chooser-group { margin-top: 14px; }
+    .lyrics-chooser-group h3 {
+      margin: 0 0 8px;
+      font-size: .75rem;
+      font-weight: 600;
+      color: color-mix(in srgb, var(--ink) 62%, transparent);
+    }
+    .lyrics-chooser-row {
+      display: block;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+    }
+    .lyrics-chooser-row:hover {
+      border-color: var(--line);
+      background: var(--panel-soft);
+    }
+    .lyrics-chooser-row:disabled { opacity: .6; cursor: default; }
+    .lyrics-chooser-row strong { display: block; font-size: .9rem; color: var(--ink); }
+    .lyrics-chooser-row span {
+      display: block;
+      margin-top: 2px;
+      font-size: .75rem;
+      color: color-mix(in srgb, var(--ink) 62%, transparent);
+    }
+    .lyrics-chooser-state {
+      margin: 4px 0;
+      font-size: .8rem;
+      color: color-mix(in srgb, var(--ink) 62%, transparent);
+    }
+    .lyrics-chooser-state.is-error { color: var(--danger, #e5484d); }
+
     .now-playing-meta { display: flex; align-items: center; gap: 12px; }
     .now-playing-copy { flex: 1; min-width: 0; }
     .now-playing-copy strong {

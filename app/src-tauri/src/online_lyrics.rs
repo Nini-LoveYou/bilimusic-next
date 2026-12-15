@@ -1,0 +1,513 @@
+// v1.0 ｜ 2026-12-15 ｜ 在线歌词三源（lrclib/网易云/QQ音乐）匿名链路：聚合候选与按 id 取词
+// 接口规格参照 licpp/BiliMusic-Desktop 实测：网易云匿名搜索/歌词、QQ musics.fcg zzc 签名、
+// QQ 歌词 qrc=0 取 base64 明文 LRC（不移植自定义 DES 的 QRC 解密）。
+
+use base64::Engine;
+use serde::Serialize;
+use sha1::{Digest, Sha1};
+use std::time::Duration;
+
+const LRCLIB_ORIGIN: &str = "https://lrclib.net";
+const NETEASE_ORIGIN: &str = "https://music.163.com";
+const QQ_ORIGIN: &str = "https://u.y.qq.com";
+const SOURCE_BUDGET: Duration = Duration::from_secs(8);
+const SEARCH_LIMIT: u32 = 8;
+const LYRIC_MAX_CHARS: usize = 2_000_000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineLyricCandidate {
+    pub provider: String,
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_seconds: f64,
+    pub synced: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineLyricText {
+    pub text: String,
+}
+
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 BiliMusicNext/0.1")
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|_| "歌词请求客户端创建失败。".to_string())
+}
+
+/// 是否带 LRC 时间戳：纯文本不能当滚动歌词（前端 parseLrc 也会再判一次）。
+pub(crate) fn has_lrc_timing(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte != b'[' {
+            continue;
+        }
+        let mut cursor = index + 1;
+        let mut digits = 0;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() && digits < 3 {
+            cursor += 1;
+            digits += 1;
+        }
+        if digits == 0 || cursor >= bytes.len() || bytes[cursor] != b':' {
+            continue;
+        }
+        cursor += 1;
+        let mut seconds = 0;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() && seconds < 2 {
+            cursor += 1;
+            seconds += 1;
+        }
+        if seconds > 0 && cursor < bytes.len() && matches!(bytes[cursor], b']' | b'.' | b':') {
+            return true;
+        }
+    }
+    false
+}
+
+fn usable_text(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > LYRIC_MAX_CHARS {
+        return None;
+    }
+    // 最终闸门：至少一行以 '[' 开头或存在时间戳，否则不把任意响应体当歌词。
+    if !trimmed.lines().any(|line| line.trim_start().starts_with('[')) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+// ── lrclib ────────────────────────────────────────────────────────────────
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LrclibRow {
+    id: i64,
+    #[serde(default)]
+    track_name: String,
+    #[serde(default)]
+    artist_name: String,
+    #[serde(default)]
+    album_name: String,
+    #[serde(default)]
+    duration: f64,
+    #[serde(default)]
+    instrumental: bool,
+    #[serde(default)]
+    plain_lyrics: Option<String>,
+    #[serde(default)]
+    synced_lyrics: Option<String>,
+}
+
+impl LrclibRow {
+    fn text(&self) -> Option<String> {
+        self.synced_lyrics
+            .as_deref()
+            .and_then(usable_text)
+            .or_else(|| self.plain_lyrics.as_deref().and_then(usable_text))
+    }
+    fn candidate(&self) -> OnlineLyricCandidate {
+        OnlineLyricCandidate {
+            provider: "lrclib".into(),
+            id: self.id.to_string(),
+            title: self.track_name.clone(),
+            artist: self.artist_name.clone(),
+            album: self.album_name.clone(),
+            duration_seconds: self.duration,
+            synced: self.synced_lyrics.as_deref().is_some_and(has_lrc_timing),
+        }
+    }
+}
+
+async fn search_lrclib(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate>, String> {
+    let client = http_client()?;
+    let mut url = reqwest::Url::parse(&format!("{LRCLIB_ORIGIN}/api/search"))
+        .map_err(|_| "lrclib 地址无效。".to_string())?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        if artist.trim().is_empty() {
+            pairs.append_pair("q", title);
+        } else {
+            pairs.append_pair("track_name", title);
+            pairs.append_pair("artist_name", artist);
+        }
+    }
+    let rows: Vec<LrclibRow> = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "LRCLIB 歌词请求失败，请稍后重新搜索".to_string())?
+        .error_for_status()
+        .map_err(|_| "LRCLIB 歌词请求失败，请稍后重新搜索".to_string())?
+        .json()
+        .await
+        .map_err(|_| "LRCLIB 返回了无法读取的数据。".to_string())?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| !row.instrumental && row.text().is_some())
+        .map(|row| row.candidate())
+        .collect())
+}
+
+async fn fetch_lrclib(id: &str) -> Result<OnlineLyricText, String> {
+    let client = http_client()?;
+    let row: LrclibRow = client
+        .get(format!("{LRCLIB_ORIGIN}/api/get/{id}"))
+        .send()
+        .await
+        .map_err(|_| "LRCLIB 歌词请求失败，请稍后重新搜索".to_string())?
+        .error_for_status()
+        .map_err(|_| "这条歌词在 LRCLIB 上已不可用。".to_string())?
+        .json()
+        .await
+        .map_err(|_| "LRCLIB 返回了无法读取的数据。".to_string())?;
+    row.text()
+        .map(|text| OnlineLyricText { text })
+        .ok_or_else(|| "这条候选没有歌词文本。".into())
+}
+
+// ── 网易云（匿名，绝不复用 B 站 client）─────────────────────────────────────
+
+async fn netease_get(url: reqwest::Url) -> Result<serde_json::Value, String> {
+    let client = http_client()?;
+    let value: serde_json::Value = client
+        .get(url)
+        .header(reqwest::header::REFERER, "https://music.163.com/")
+        .send()
+        .await
+        .map_err(|_| "网易云歌词请求失败，请稍后重新搜索".to_string())?
+        .json()
+        .await
+        .map_err(|_| "网易云返回了无法读取的数据。".to_string())?;
+    if value["code"].as_i64() != Some(200) {
+        return Err("网易云歌词请求失败，请稍后重新搜索".into());
+    }
+    Ok(value)
+}
+
+async fn search_netease(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate>, String> {
+    let keyword = format!("{} {}", title.trim(), artist.trim());
+    let mut url = reqwest::Url::parse(&format!("{NETEASE_ORIGIN}/api/search/get/web"))
+        .map_err(|_| "网易云地址无效。".to_string())?;
+    url.query_pairs_mut()
+        .append_pair("s", &keyword)
+        .append_pair("type", "1")
+        .append_pair("limit", &SEARCH_LIMIT.to_string());
+    let value = netease_get(url).await?;
+    let songs = value["result"]["songs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let futures: Vec<_> = songs
+        .into_iter()
+        .filter_map(|song| {
+            let id = song["id"].as_i64()?;
+            let title = song["name"].as_str()?.to_string();
+            let artist = song["ar"]
+                .as_array()
+                .map(|credits| {
+                    credits
+                        .iter()
+                        .filter_map(|credit| credit["name"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                })
+                .unwrap_or_default();
+            let album = song["al"]["name"].as_str().unwrap_or_default().to_string();
+            // dt 是毫秒。
+            let duration = song["dt"].as_f64().unwrap_or(0.0) / 1000.0;
+            Some(async move {
+                let text = netease_lyric_text(id).await.ok()?;
+                Some(OnlineLyricCandidate {
+                    provider: "netease".into(),
+                    id: id.to_string(),
+                    title,
+                    artist,
+                    album,
+                    duration_seconds: duration,
+                    synced: has_lrc_timing(&text),
+                })
+            })
+        })
+        .collect();
+    Ok(futures_util::future::join_all(futures)
+        .await
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+async fn netease_lyric_text(id: i64) -> Result<String, String> {
+    let mut url = reqwest::Url::parse(&format!("{NETEASE_ORIGIN}/api/song/lyric"))
+        .map_err(|_| "网易云地址无效。".to_string())?;
+    url.query_pairs_mut()
+        .append_pair("id", &id.to_string())
+        .append_pair("lv", "-1")
+        .append_pair("kv", "-1")
+        .append_pair("tv", "-1")
+        .append_pair("rv", "-1");
+    let value = netease_get(url).await?;
+    let original = value["lrc"]["lyric"].as_str().unwrap_or_default();
+    if let Some(text) = usable_text(original) {
+        return Ok(text);
+    }
+    // 原词为空但有翻译时，翻译也比空面板强。
+    usable_text(value["tlyric"]["lyric"].as_str().unwrap_or_default())
+        .ok_or_else(|| "这条候选没有歌词文本。".into())
+}
+
+// ── QQ 音乐 ───────────────────────────────────────────────────────────────
+
+const QQ_SIGN_MASK: [u8; 20] = [
+    89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179,
+];
+
+fn pick(hex: &str, indices: &[usize]) -> String {
+    indices
+        .iter()
+        .filter_map(|index| hex.chars().nth(*index))
+        .collect()
+}
+
+/// zzc 签名：对实际发送的 body 字节做 SHA1，XOR mask 后 base64 去特殊字符再拼接。
+pub(crate) fn qq_search_signature(body: &str) -> String {
+    let digest = Sha1::digest(body.as_bytes());
+    let hex = format!("{:x}", digest);
+    let mixed: Vec<u8> = digest
+        .iter()
+        .zip(QQ_SIGN_MASK.iter())
+        .map(|(byte, mask)| byte ^ mask)
+        .collect();
+    let middle: String = base64::engine::general_purpose::STANDARD
+        .encode(mixed)
+        .chars()
+        .filter(|ch| !matches!(ch, '/' | '+' | '=' | '\\'))
+        .collect();
+    format!(
+        "zzc{}{}{}",
+        pick(&hex, &[23, 14, 6, 36, 16, 40, 7, 19]),
+        middle,
+        pick(&hex, &[16, 1, 32, 12, 19, 27, 8, 5])
+    )
+    .to_lowercase()
+}
+
+async fn search_qq(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandidate>, String> {
+    let keyword = format!("{} {}", title.trim(), artist.trim());
+    let body = serde_json::json!({
+        "comm": {"ct": "19", "cv": "2151", "uin": "0"},
+        "music.search.SearchCgiService": {
+            "module": "music.search.SearchCgiService",
+            "method": "DoSearchForQQMusicDesktop",
+            "param": {
+                "grp": 1,
+                "num_per_page": SEARCH_LIMIT,
+                "page_num": 1,
+                "query": keyword,
+                "search_type": 0,
+                "remoteplace": "txt.newclient.top"
+            }
+        }
+    })
+    .to_string();
+    let sign = qq_search_signature(&body);
+    let client = http_client()?;
+    let value: serde_json::Value = client
+        .post(format!("{QQ_ORIGIN}/cgi-bin/musics.fcg?sign={sign}"))
+        .header(reqwest::header::REFERER, "https://y.qq.com/")
+        .header(reqwest::header::USER_AGENT, "QQMusic 14090508(android 12)")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|_| "QQ音乐歌词请求失败，请稍后重新搜索".to_string())?
+        .json()
+        .await
+        .map_err(|_| "QQ音乐返回了无法读取的数据。".to_string())?;
+    let service = &value["data"]["music.search.SearchCgiService"];
+    if value["code"].as_i64() != Some(0) || service["code"].as_i64() != Some(0) {
+        return Err("QQ音乐歌词请求失败，请稍后重新搜索".into());
+    }
+    let songs = service["data"]["body"]["song"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let futures: Vec<_> = songs
+        .into_iter()
+        .filter_map(|song| {
+            let id = song["songid"]
+                .as_i64()
+                .or_else(|| song["id"].as_i64())
+                .filter(|id| *id > 0)?;
+            let title = song["songname"]
+                .as_str()
+                .or_else(|| song["name"].as_str())?
+                .to_string();
+            let artist = song["singer"]
+                .as_array()
+                .map(|singers| {
+                    singers
+                        .iter()
+                        .filter_map(|singer| singer["name"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                })
+                .unwrap_or_default();
+            let album = song["albumname"]
+                .as_str()
+                .or_else(|| song["album"]["name"].as_str())
+                .unwrap_or_default()
+                .to_string();
+            // interval 是秒，不是毫秒。
+            let duration = song["interval"].as_f64().unwrap_or(0.0);
+            Some(async move {
+                let text = qq_lyric_text(id).await.ok()?;
+                Some(OnlineLyricCandidate {
+                    provider: "qq".into(),
+                    id: id.to_string(),
+                    title,
+                    artist,
+                    album,
+                    duration_seconds: duration,
+                    synced: has_lrc_timing(&text),
+                })
+            })
+        })
+        .collect();
+    Ok(futures_util::future::join_all(futures)
+        .await
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+async fn qq_lyric_text(id: i64) -> Result<String, String> {
+    // qrc=0：取 base64 明文 LRC，避开自定义置换 DES 的 QRC 密文。
+    let data = serde_json::json!({
+        "comm": {"ct": 19, "cv": 1859, "uin": 0},
+        "req": {
+            "module": "music.musichallSong.PlayLyricInfo",
+            "method": "GetPlayLyricInfo",
+            "param": {"songID": id, "crypt": 0, "qrc": 0, "roma": 0, "trans": 0, "type": -1, "ct": 19, "cv": 1873}
+        }
+    })
+    .to_string();
+    let mut url = reqwest::Url::parse(&format!("{QQ_ORIGIN}/cgi-bin/musicu.fcg"))
+        .map_err(|_| "QQ音乐地址无效。".to_string())?;
+    url.query_pairs_mut().append_pair("data", &data);
+    let client = http_client()?;
+    let value: serde_json::Value = client
+        .get(url)
+        .header(reqwest::header::REFERER, "https://y.qq.com/")
+        .send()
+        .await
+        .map_err(|_| "QQ音乐歌词请求失败，请稍后重新搜索".to_string())?
+        .json()
+        .await
+        .map_err(|_| "QQ音乐返回了无法读取的数据。".to_string())?;
+    if value["code"].as_i64() != Some(0) || value["req"]["code"].as_i64() != Some(0) {
+        return Err("这条候选没有歌词文本。".into());
+    }
+    let raw = value["req"]["data"]["lyric"].as_str().unwrap_or_default();
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(raw.trim())
+        .map_err(|_| "这条候选没有歌词文本。".to_string())?;
+    let text = String::from_utf8(decoded).map_err(|_| "这条候选没有歌词文本。".to_string())?;
+    usable_text(&text).ok_or_else(|| "这条候选没有歌词文本。".into())
+}
+
+// ── 聚合与命令 ────────────────────────────────────────────────────────────
+
+async fn budgeted(
+    future: impl std::future::Future<Output = Result<Vec<OnlineLyricCandidate>, String>>,
+) -> Result<Vec<OnlineLyricCandidate>, String> {
+    match tokio::time::timeout(SOURCE_BUDGET, future).await {
+        Ok(result) => result,
+        Err(_) => Err("歌词源响应超时。".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn search_online_lyrics(
+    title: String,
+    artist: String,
+    duration_seconds: f64,
+) -> Result<Vec<OnlineLyricCandidate>, String> {
+    let _ = duration_seconds;
+    let (lrclib, netease, qq) = tokio::join!(
+        budgeted(search_lrclib(&title, &artist)),
+        budgeted(search_netease(&title, &artist)),
+        budgeted(search_qq(&title, &artist)),
+    );
+    let mut candidates = Vec::new();
+    let mut failures = 0;
+    for result in [lrclib, netease, qq] {
+        match result {
+            Ok(found) => candidates.extend(found),
+            Err(error) => {
+                failures += 1;
+                eprintln!("online lyrics source failed: {error}");
+            }
+        }
+    }
+    // 某源失败≠空结果：三源全挂才报不可用，不完整结果不当完整缓存。
+    if failures == 3 {
+        return Err("在线歌词服务暂时不可用，请稍后再试。".into());
+    }
+    Ok(candidates)
+}
+
+#[tauri::command]
+pub async fn fetch_online_lyrics(provider: String, id: String) -> Result<OnlineLyricText, String> {
+    match provider.as_str() {
+        "lrclib" => fetch_lrclib(&id).await,
+        "netease" => {
+            let id = id.parse::<i64>().map_err(|_| "歌词标识无效。".to_string())?;
+            netease_lyric_text(id)
+                .await
+                .map(|text| OnlineLyricText { text })
+        }
+        "qq" => qq_lyric_text(id.parse::<i64>().map_err(|_| "歌词标识无效。".to_string())?)
+            .await
+            .map(|text| OnlineLyricText { text }),
+        _ => Err("未知歌词来源。".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{has_lrc_timing, qq_search_signature, usable_text};
+
+    #[test]
+    fn detects_lrc_timing_and_rejects_plain_text() {
+        assert!(has_lrc_timing("[00:12.34]第一行"));
+        assert!(has_lrc_timing("[1:02]行"));
+        assert!(!has_lrc_timing("纯文本歌词\n第二行"));
+        assert!(!has_lrc_timing("[ti:标题]\n[ar:歌手]"));
+    }
+
+    #[test]
+    fn usable_text_requires_bracket_line_and_bounds() {
+        assert!(usable_text("[00:01.00]词").is_some());
+        assert!(usable_text("没有括号的行").is_none());
+        assert!(usable_text("   ").is_none());
+    }
+
+    #[test]
+    fn qq_signature_is_stable_lowercase_and_prefixed() {
+        let body = "{\"comm\":{\"ct\":\"19\"}}";
+        let first = qq_search_signature(body);
+        let second = qq_search_signature(body);
+        assert_eq!(first, second);
+        assert!(first.starts_with("zzc"));
+        assert_eq!(first, first.to_lowercase());
+        assert!(!first.contains('+'));
+        assert!(!first.contains('/'));
+        assert!(!first.contains('='));
+    }
+}

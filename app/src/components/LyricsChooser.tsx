@@ -1,0 +1,187 @@
+// v1.0 ｜ 2026-12-15 ｜ 歌词挑选器：B 站字幕语言 + 在线候选手动选定存库
+
+import { useEffect, useState } from "react";
+import { lyricQueries } from "../automaticLyrics";
+import {
+  fetchOnlineLyrics,
+  searchOnlineLyrics,
+  type LyricCandidate,
+  type SubtitleChoice,
+} from "../lyricsOnline";
+import { useLyricsStore } from "../lyricsStore";
+import type { PlayerTrack } from "../playerStore";
+import { ModalOverlay } from "./ModalOverlay";
+
+interface LyricsChooserProps {
+  open: boolean;
+  onClose: () => void;
+  track: PlayerTrack | null;
+  subtitleChoices: SubtitleChoice[];
+  onSelectLanguage: (language: string) => void;
+}
+
+const PROVIDER_LABELS: Record<LyricCandidate["provider"], string> = {
+  lrclib: "LRCLIB",
+  netease: "网易云",
+  qq: "QQ音乐",
+};
+
+function formatDuration(seconds: number) {
+  if (!(seconds > 0)) return "--:--";
+  const safe = Math.floor(seconds);
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+export function LyricsChooser({
+  open,
+  onClose,
+  track,
+  subtitleChoices,
+  onSelectLanguage,
+}: LyricsChooserProps) {
+  const [candidates, setCandidates] = useState<LyricCandidate[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+
+  useEffect(() => {
+    if (!open || !track) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    setCandidates([]);
+    const run = async () => {
+      const seen = new Set<string>();
+      const collected: LyricCandidate[] = [];
+      try {
+        for (const query of lyricQueries(track)) {
+          const found = await searchOnlineLyrics(
+            query,
+            track.artist,
+            track.durationSeconds,
+          );
+          if (cancelled) return;
+          for (const candidate of found) {
+            const key = `${candidate.provider}:${candidate.id}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            collected.push(candidate);
+          }
+        }
+        if (!cancelled) setCandidates(collected);
+      } catch (reason) {
+        if (!cancelled) {
+          setError(typeof reason === "string" ? reason : "搜索歌词失败，请稍后再试。");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, track]);
+
+  const pickCandidate = async (candidate: LyricCandidate) => {
+    if (!track || busyId) return;
+    setBusyId(`${candidate.provider}:${candidate.id}`);
+    setError("");
+    try {
+      const fetched = await fetchOnlineLyrics(candidate.provider, candidate.id);
+      if (!fetched.text.trim()) {
+        setError("这条候选没有歌词文本。");
+        return;
+      }
+      useLyricsStore.getState().save(track.id, {
+        kind: "manual",
+        provider: candidate.provider,
+        candidateId: candidate.id,
+        title: candidate.title,
+        artist: candidate.artist,
+        rawText: fetched.text,
+        savedAt: Date.now(),
+      });
+      onClose();
+    } catch (reason) {
+      setError(typeof reason === "string" ? reason : "读取这条歌词失败。");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  return (
+    <ModalOverlay open={open} className="lyrics-chooser-backdrop" onClose={onClose}>
+      <div className="lyrics-chooser" role="dialog" aria-modal="true" aria-label="挑选歌词">
+        <header className="lyrics-chooser-head">
+          <div>
+            <strong>挑选歌词</strong>
+            <span>{track?.title ?? "当前曲目"}</span>
+          </div>
+          <button className="lyrics-chooser-close" type="button" aria-label="关闭" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <div className="lyrics-chooser-body">
+          {subtitleChoices.length > 0 && (
+            <section className="lyrics-chooser-group">
+              <h3>B站字幕</h3>
+              {subtitleChoices.map((choice) => (
+                <button
+                  key={choice.language}
+                  className="lyrics-chooser-row"
+                  type="button"
+                  onClick={() => {
+                    onSelectLanguage(choice.language);
+                    onClose();
+                  }}
+                >
+                  <strong>{choice.label}</strong>
+                  <span>{choice.ai ? "AI 字幕" : "人工字幕"}</span>
+                </button>
+              ))}
+            </section>
+          )}
+          <section className="lyrics-chooser-group">
+            <h3>在线候选</h3>
+            {loading ? (
+              <p className="lyrics-chooser-state">正在搜索歌词…</p>
+            ) : candidates.length === 0 ? (
+              <p className="lyrics-chooser-state">
+                {error || "没有搜到候选；换个歌名来源或稍后再试。"}
+              </p>
+            ) : (
+              candidates.map((candidate) => {
+                const key = `${candidate.provider}:${candidate.id}`;
+                return (
+                  <button
+                    key={key}
+                    className="lyrics-chooser-row"
+                    type="button"
+                    disabled={Boolean(busyId)}
+                    onClick={() => void pickCandidate(candidate)}
+                  >
+                    <strong>
+                      {candidate.title}
+                      {busyId === key ? "（读取中…）" : ""}
+                    </strong>
+                    <span>
+                      {candidate.artist}
+                      {candidate.album ? ` · ${candidate.album}` : ""}
+                      {` · ${formatDuration(candidate.durationSeconds)}`}
+                      {` · ${PROVIDER_LABELS[candidate.provider]}`}
+                      {candidate.synced ? " · 有时间轴" : ""}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+            {error && candidates.length > 0 && (
+              <p className="lyrics-chooser-state is-error">{error}</p>
+            )}
+          </section>
+        </div>
+      </div>
+    </ModalOverlay>
+  );
+}

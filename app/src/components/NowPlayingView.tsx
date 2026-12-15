@@ -12,11 +12,14 @@ import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { findActiveLyric } from "../lyrics";
+import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { LyricsChooser } from "./LyricsChooser";
+import { LyricsSourceBar } from "./LyricsSourceBar";
 import { PLAY_MODE_LABELS } from "./Player";
 import { SyncedVideo } from "./SyncedVideo";
 import { WindowControls } from "./WindowControls";
@@ -38,7 +41,7 @@ function formatTime(seconds: number) {
 
 /** 全屏页之上还可能叠抽屉/弹窗；它们在场时 Esc 归它们处理。 */
 const UPPER_OVERLAYS =
-  ".queue-drawer-backdrop, .lyrics-drawer-backdrop, .account-modal-backdrop, .playlist-modal-backdrop, .clipboard-video-backdrop, .song-context-backdrop";
+  ".queue-drawer-backdrop, .lyrics-drawer-backdrop, .account-modal-backdrop, .playlist-modal-backdrop, .clipboard-video-backdrop, .song-context-backdrop, .lyrics-chooser-backdrop";
 
 export function NowPlayingView({
   open,
@@ -67,7 +70,20 @@ export function NowPlayingView({
   const toggleMute = usePlayerStore((state) => state.toggleMute);
   const cyclePlayMode = usePlayerStore((state) => state.cyclePlayMode);
 
-  const { lyrics, loading, error } = useTrackLyrics(open);
+  const {
+    lyrics,
+    loading,
+    error,
+    kind,
+    subtitleChoices,
+    subtitleLanguage,
+    selectSubtitleLanguage,
+    notice,
+  } = useTrackLyrics(open);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const hasSavedLyrics = useLyricsStore((state) =>
+    currentTrack ? Boolean(state.saved[currentTrack.id]) : false,
+  );
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const scrubTimeRef = useRef(0);
@@ -248,11 +264,11 @@ export function NowPlayingView({
   let emptyTitle = "还没有选择音乐";
   let emptyText = "从 B站搜索或本地导入播放歌曲后，这里会显示歌词。";
   if (currentTrack && currentTrack.source !== "local") {
-    emptyTitle = "B站曲目暂无歌词";
-    emptyText = "B站音频暂未接入字幕歌词；本地音频会读取同名 .lrc 或内嵌歌词。";
+    emptyTitle = "没找到歌词";
+    emptyText = "这段视频没有字幕，在线也没匹配到。点「挑选歌词」手动选一条。";
   } else if (currentTrack) {
     emptyTitle = "没有找到歌词";
-    emptyText = "把同名 .lrc 文件放在音频旁边，或把歌词写入音频标签后再试。";
+    emptyText = "把同名 .lrc 放在音频旁边、写入标签，或点「挑选歌词」在线匹配。";
   }
 
   return createPortal(
@@ -509,6 +525,20 @@ export function NowPlayingView({
         </section>
 
         <section className="now-playing-lyrics" aria-label="歌词">
+          {hasTrack && (
+            <LyricsSourceBar
+              kind={kind}
+              notice={notice}
+              subtitleChoices={subtitleChoices}
+              subtitleLanguage={subtitleLanguage}
+              onSelectLanguage={selectSubtitleLanguage}
+              onOpenChooser={() => setChooserOpen(true)}
+              hasSaved={hasSavedLyrics}
+              onClearSaved={() => {
+                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+              }}
+            />
+          )}
           {loading ? (
             <div className="now-playing-lyrics-state">
               <strong>正在读取歌词…</strong>
@@ -552,6 +582,14 @@ export function NowPlayingView({
           )}
         </section>
       </div>
+
+      <LyricsChooser
+        open={chooserOpen}
+        onClose={() => setChooserOpen(false)}
+        track={currentTrack}
+        subtitleChoices={subtitleChoices}
+        onSelectLanguage={selectSubtitleLanguage}
+      />
 
       {/* 收起入口：与播放栏封面同位（左下 48px 方块），鼠标靠近角落才浮现；
           进场先亮 1 秒提示入口位置。 */}

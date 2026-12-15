@@ -7,6 +7,7 @@ use super::models::{
     FavoriteFolderListData, FavoriteResourceData, PlayData, SearchVideo,
 };
 use super::playback::{audio_options, quality_label, select_audio, select_video};
+use super::subtitles::language_key;
 use super::search::{
     is_editorial_title, is_music_search_result, normalize_search_text, query_terms,
     rerank_music_results,
@@ -882,6 +883,18 @@ fn selects_avc1_video_capped_at_1080p() {
     assert_eq!(video.urls[0], "https://cdn/1080");
     assert!(video.codecs.starts_with("avc1"));
     assert_eq!(video.height, 1080);
+}
+
+#[test]
+fn subtitle_language_keys_normalize_ai_and_region_tags() {
+    assert_eq!(language_key("ai-zh"), "zh");
+    assert_eq!(language_key("zh-CN"), "zh");
+    assert_eq!(language_key("ai-cmn-Hans"), "zh");
+    assert_eq!(language_key("AI-jpn"), "ja");
+    assert_eq!(language_key("en"), "en");
+    assert_eq!(language_key("chi-yue"), "yue");
+    assert_eq!(language_key("kr"), "ko");
+    assert_eq!(language_key("zh_TW"), "zh");
 }
 
 #[test]

@@ -6,6 +6,7 @@ mod clipboard;
 mod diagnostics;
 mod downloads;
 mod local_media;
+mod online_lyrics;
 mod session_crypto;
 mod storage;
 mod window_shell;
@@ -93,6 +94,10 @@ pub fn run() {
             bilibili::playback::get_bilibili_parts,
             bilibili::playback::get_bilibili_playback,
             bilibili::playback::get_bilibili_video_source,
+            bilibili::subtitles::get_bilibili_subtitles,
+            bilibili::subtitles::get_bilibili_subtitle_lines,
+            online_lyrics::search_online_lyrics,
+            online_lyrics::fetch_online_lyrics,
             bilibili::download::download_bilibili_audio,
             bilibili::favorites::get_cached_bilibili_favorite_folders,
             bilibili::favorites::get_cached_bilibili_favorite_items,

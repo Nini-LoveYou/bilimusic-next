@@ -1,11 +1,14 @@
 // v1.2 ｜ 2026-12-15 ｜ 歌词加载抽取到 useTrackLyrics，与沉浸式播放页共用
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { findActiveLyric } from "../lyrics";
+import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { Icon } from "./Icon";
+import { LyricsChooser } from "./LyricsChooser";
+import { LyricsSourceBar } from "./LyricsSourceBar";
 
 interface LyricsDrawerProps {
   open: boolean;
@@ -20,13 +23,28 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   const seek = usePlayerStore((state) => state.seek);
   const closeRef = useRef<HTMLButtonElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const { lyrics, loading, error } = useTrackLyrics(open);
+  const {
+    lyrics,
+    loading,
+    error,
+    kind,
+    subtitleChoices,
+    subtitleLanguage,
+    selectSubtitleLanguage,
+    notice,
+  } = useTrackLyrics(open);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const hasSavedLyrics = useLyricsStore((state) =>
+    currentTrack ? Boolean(state.saved[currentTrack.id]) : false,
+  );
 
   useEffect(() => {
     if (!open) return;
     closeRef.current?.focus();
     const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (document.querySelector(".lyrics-chooser-backdrop")) return;
+      onClose();
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
@@ -60,11 +78,11 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   let emptyTitle = "还没有选择音乐";
   let emptyText = "从 B站搜索或本地导入播放歌曲后，这里会显示歌词。";
   if (currentTrack && currentTrack.source !== "local") {
-    emptyTitle = "B站曲目暂无歌词";
-    emptyText = "B站音频暂未接入字幕歌词；本地音频会读取同名 .lrc 或内嵌歌词。";
+    emptyTitle = "没找到歌词";
+    emptyText = "这段视频没有字幕，在线也没匹配到。点「挑选歌词」手动选一条。";
   } else if (currentTrack) {
     emptyTitle = "没有找到歌词";
-    emptyText = "把同名 .lrc 文件放在音频旁边，或把歌词写入音频标签后再试。";
+    emptyText = "把同名 .lrc 放在音频旁边、写入标签，或点「挑选歌词」在线匹配。";
   }
 
   return (
@@ -85,7 +103,17 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
             <span className="lyrics-drawer-eyebrow">
               歌词
               {lyrics ? (
-                <em>{lyrics.source === "embedded" ? "内嵌" : "同名 LRC"}</em>
+                <em>
+                  {kind === "local"
+                    ? lyrics.source === "embedded"
+                      ? "内嵌"
+                      : "同名 LRC"
+                    : kind === "subtitle"
+                      ? "B站字幕"
+                      : kind === "match"
+                        ? "在线匹配"
+                        : "手动挑选"}
+                </em>
               ) : null}
             </span>
             <h2 id="lyrics-drawer-title">
@@ -105,6 +133,20 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
         </header>
 
         <div className="lyrics-drawer-body">
+          {currentTrack && (
+            <LyricsSourceBar
+              kind={kind}
+              notice={notice}
+              subtitleChoices={subtitleChoices}
+              subtitleLanguage={subtitleLanguage}
+              onSelectLanguage={selectSubtitleLanguage}
+              onOpenChooser={() => setChooserOpen(true)}
+              hasSaved={hasSavedLyrics}
+              onClearSaved={() => {
+                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+              }}
+            />
+          )}
           {loading ? (
             <div className="lyrics-drawer-state">
               <span>
@@ -158,6 +200,13 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
             </ol>
           )}
         </div>
+        <LyricsChooser
+          open={chooserOpen}
+          onClose={() => setChooserOpen(false)}
+          track={currentTrack}
+          subtitleChoices={subtitleChoices}
+          onSelectLanguage={selectSubtitleLanguage}
+        />
       </aside>
     </div>
   );
