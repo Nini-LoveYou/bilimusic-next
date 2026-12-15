@@ -60,6 +60,7 @@ pub fn run() {
             window_shell::start_window_drag,
             island::island_enter,
             island::island_leave,
+            island::island_set_expanded,
             diagnostics::log_frontend_error,
             diagnostics::read_frontend_errors,
             diagnostics::get_log_location,

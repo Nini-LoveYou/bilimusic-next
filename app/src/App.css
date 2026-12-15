@@ -8520,6 +8520,7 @@
       width: 100%;
       height: 100%;
       padding: 2px;
+      position: relative;
       /* 全透明形态：无底色，字色/图标随系统明暗主题切换，
          浅色任务栏用深字，深色任务栏用白字。 */
       --island-ink: #16181a;
@@ -8550,6 +8551,14 @@
       background: transparent;
       color: var(--island-ink);
       animation: island-in .26s cubic-bezier(.34, 1.4, .5, 1);
+    }
+    /* 展开时胶囊钉在窗口底部（任务栏原位），卡片浮在它上方。 */
+    .island-root[data-expanded="true"] .island-pill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 40px;
     }
     @keyframes island-in {
       from { opacity: 0; transform: scale(.92); }
@@ -8671,3 +8680,216 @@
     .island-control:disabled { opacity: .35; cursor: default; }
     .island-control:disabled:hover { background: transparent; }
     .island-control-main { width: 30px; height: 30px; }
+
+    /* ── 悬停展开卡片：封面骑在卡片上沿，配色跟主窗口软件主题黑白切 ──
+       窗口由 Rust 撑到 380×140，底部锚在胶囊原位；卡片高 92，封面 88
+       往上探出 44。字色变量与胶囊的 --island-* 分开，互不干扰。 */
+    .island-card {
+      --card-bg: #ffffff;
+      --card-ink: #111718;
+      --card-muted: #59686b;
+      --card-line: #e5e9e6;
+      --card-track: rgba(0, 0, 0, .12);
+      --card-play-bg: #111718;
+      --card-play-ink: #ffffff;
+      --card-hover: rgba(0, 0, 0, .07);
+      --card-red: #e5484d;
+      position: absolute;
+      left: 0;
+      right: 0;
+      /* 底部让出胶囊 40 + 间隙 12，卡片整体浮到任务栏上方。 */
+      bottom: 52px;
+      height: 92px;
+      border-radius: 16px;
+      background: var(--card-bg);
+      color: var(--card-ink);
+      animation: island-card-in .18s ease;
+    }
+    .island-card[data-card-theme="dark"] {
+      --card-bg: #151517;
+      --card-ink: #f5f5f4;
+      --card-muted: #a7a7a4;
+      --card-line: #2c2c30;
+      --card-track: rgba(255, 255, 255, .16);
+      --card-play-bg: #f5f5f4;
+      --card-play-ink: #111111;
+      --card-hover: rgba(255, 255, 255, .1);
+      --card-red: #ff6b6e;
+    }
+    @keyframes island-card-in {
+      from { opacity: 0; transform: translateY(6px) scale(.97); }
+      to { opacity: 1; transform: none; }
+    }
+    .island-card-cover {
+      position: absolute;
+      left: 12px;
+      /* 相对卡片负顶：骑在卡片上沿，探出 40px。 */
+      top: -40px;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 88px;
+      height: 88px;
+      padding: 0;
+      border: none;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--card-track);
+      color: var(--card-muted);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .22);
+      cursor: pointer;
+    }
+    .island-card-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .island-card-transport {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: 88px;
+    }
+    .island-card .island-control { color: var(--card-ink); }
+    .island-card .island-control:hover { background: var(--card-hover); }
+    .island-card .island-control:active { background: var(--card-track); }
+    .island-card-play {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: var(--card-play-bg);
+      color: var(--card-play-ink);
+      cursor: pointer;
+      transition: opacity .15s ease, transform .15s ease;
+    }
+    .island-card-play:active { transform: scale(.92); }
+    .island-card-play:disabled { opacity: .4; cursor: default; }
+    .island-card-divider {
+      position: absolute;
+      left: 112px;
+      top: 14px;
+      bottom: 14px;
+      width: 1px;
+      background: var(--card-line);
+    }
+    .island-card-body {
+      position: absolute;
+      left: 128px;
+      right: 14px;
+      top: 12px;
+      bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .island-card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .island-card-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .island-heart {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--card-muted);
+      cursor: pointer;
+      transition: color .15s ease, transform .15s ease;
+    }
+    .island-heart:hover { color: var(--card-red); }
+    .island-heart:active { transform: scale(.88); }
+    .island-heart.is-liked { color: var(--card-red); }
+    .island-heart.is-liked .icon { fill: currentColor; }
+    .island-heart:disabled { opacity: .4; cursor: default; }
+    .island-card-artist {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: 11.5px;
+      color: var(--card-muted);
+    }
+    .island-card-progressrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .island-card-seek {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      height: 14px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .island-card-seek::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--card-track);
+    }
+    .island-card-seek-fill {
+      position: relative;
+      display: block;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--card-red);
+    }
+    .island-card-seek-knob {
+      position: absolute;
+      right: -4px;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--card-red);
+      box-shadow: 0 0 0 2px var(--card-bg);
+      transform: translateY(-50%);
+    }
+    .island-card-volume {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--card-muted);
+      cursor: pointer;
+      transition: color .15s ease, background .15s ease;
+    }
+    .island-card-volume:hover {
+      color: var(--card-ink);
+      background: var(--card-hover);
+    }

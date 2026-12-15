@@ -1,18 +1,22 @@
-// v1.0 ｜ 2026-12-15 ｜ 主窗口侧的灵动岛事件桥：收控制指令、发播放快照
+// v1.1 ｜ 2026-12-15 ｜ 悬停卡片：快照补喜欢/静音/主题，指令补 seek/like/mute
 //
 // 音频元素和播放逻辑都留在主窗口，胶囊窗口只是遥控器。这里把 store 的
 // 变化压成快照推给胶囊：曲目/播放态变化立即发，纯进度变化最多每秒一条，
 // 胶囊那边靠 CSS 过渡把进度线补平滑。
 
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { findActiveLyric } from "./lyrics";
+import { readIslandLyricSource, subscribeIslandLyrics } from "./islandLyrics";
 import {
   ISLAND_CONTROL_EVENT,
   ISLAND_READY_EVENT,
   ISLAND_STATE_EVENT,
-  type IslandControlAction,
+  type IslandControl,
   type IslandSnapshot,
 } from "./island/protocol";
+import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { usePlayerStore } from "./playerStore";
+import { subscribeThemeChange } from "./theme";
 
 const PROGRESS_PUSH_INTERVAL_MS = 1000;
 
@@ -21,6 +25,20 @@ let installed = false;
 function buildSnapshot(): IslandSnapshot {
   const state = usePlayerStore.getState();
   const track = state.queue[state.currentIndex] ?? null;
+  const likedPlaylist = usePlaylistStore
+    .getState()
+    .playlists.find((playlist) => playlist.id === LIKED_PLAYLIST_ID);
+  const liked = Boolean(
+    track && likedPlaylist?.tracks.some((item) => item.id === track.id),
+  );
+  // 歌词馈送与当前曲目对齐才取句；首句前/纯文本/空句都回退歌名。
+  let lyric: string | null = null;
+  const lyricSource = readIslandLyricSource();
+  if (track && lyricSource.trackId === track.id && lyricSource.lines) {
+    const active = findActiveLyric(lyricSource.lines, state.currentTime);
+    const text = active >= 0 ? lyricSource.lines[active]?.text.trim() : "";
+    lyric = text ? text : null;
+  }
   return {
     hasTrack: Boolean(track),
     trackId: track?.id ?? "",
@@ -31,6 +49,10 @@ function buildSnapshot(): IslandSnapshot {
     isLoading: state.isLoading,
     currentTime: state.currentTime,
     duration: state.duration,
+    liked,
+    muted: state.muted,
+    lyric,
+    theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   };
 }
 
@@ -61,9 +83,11 @@ export function ensureIslandBridge() {
 
   void listen(ISLAND_READY_EVENT, () => pushNow());
 
-  void listen<{ action: IslandControlAction }>(ISLAND_CONTROL_EVENT, (event) => {
+  void listen<IslandControl>(ISLAND_CONTROL_EVENT, (event) => {
+    const control = event.payload;
+    if (!control) return;
     const store = usePlayerStore.getState();
-    switch (event.payload?.action) {
+    switch (control.action) {
       case "toggle":
         void store.toggle();
         break;
@@ -72,6 +96,18 @@ export function ensureIslandBridge() {
         break;
       case "previous":
         void store.previous();
+        break;
+      case "seek":
+        if (typeof control.seconds === "number") store.seek(control.seconds);
+        break;
+      case "like": {
+        const track = store.queue[store.currentIndex];
+        if (track) usePlaylistStore.getState().toggleTrackLike(track);
+        pushNow();
+        break;
+      }
+      case "mute":
+        store.toggleMute();
         break;
     }
   });
@@ -82,11 +118,17 @@ export function ensureIslandBridge() {
     const playbackChanged =
       state.isPlaying !== previous.isPlaying ||
       state.isLoading !== previous.isLoading ||
-      state.duration !== previous.duration;
+      state.duration !== previous.duration ||
+      state.muted !== previous.muted;
     if (trackChanged || playbackChanged) {
       pushNow();
       return;
     }
     if (state.currentTime !== previous.currentTime) pushThrottled();
   });
+
+  // 喜欢状态和软件主题不在 playerStore 里，各自订阅补推。
+  usePlaylistStore.subscribe(() => pushThrottled());
+  subscribeThemeChange(() => pushNow());
+  subscribeIslandLyrics(() => pushNow());
 }

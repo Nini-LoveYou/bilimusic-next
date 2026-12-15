@@ -1,4 +1,4 @@
-// v1.3 ｜ 2026-12-06 ｜ 四态播放、队列、共享音质与 B 站离线副本回退
+// v1.4 ｜ 2026-12-15 ｜ 上一首永远切上一首，去掉超 3 秒回开头逻辑
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
@@ -872,14 +872,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     previous: async () => {
-      const { queue, currentIndex, currentTime, playMode } = get();
+      const { queue, currentIndex, playMode } = get();
       if (queue.length === 0) return;
-      if (currentTime > 3) {
-        set({ currentTime: 0 });
-        setAudioTime(0);
-        persistProgressNow();
-        return;
-      }
+      // 上一首永远切上一首：不做「播放超 3 秒先回开头」那套，用户明确不要。
       if (playMode === "shuffle" && shuffleHistory.length > 0) {
         const previousIndex = shuffleHistory.pop();
         if (previousIndex !== undefined && previousIndex < queue.length) {

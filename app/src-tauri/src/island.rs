@@ -10,11 +10,14 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 const ISLAND_LABEL: &str = "island";
 const ISLAND_WIDTH: f64 = 380.0;
 const ISLAND_HEIGHT: f64 = 44.0;
+/// 悬停展开态窗口高度：胶囊 44 + 间隙 12 + 卡片 92 + 封面探出 42。
+const ISLAND_EXPANDED_HEIGHT: f64 = 190.0;
 /// 胶囊距任务栏左缘的逻辑像素间距。
 const ISLAND_LEFT_GAP: f64 = 12.0;
 
 pub struct IslandState {
     active: AtomicBool,
+    expanded: AtomicBool,
 }
 
 /// 最小化进岛：创建/显示胶囊，隐藏主窗口。
@@ -26,9 +29,12 @@ pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
     eprintln!("[island] enter: begin");
     let window = ensure_island_window(&app)?;
     eprintln!("[island] enter: window ready");
+    app.state::<IslandState>().expanded.store(false, Ordering::Relaxed);
+    let _ = app.emit_to(ISLAND_LABEL, "island:reset", serde_json::json!({}));
     position(&window);
     eprintln!("[island] enter: positioned");
     window.show().map_err(|error| error.to_string())?;
+    assert_topmost(&window);
     eprintln!("[island] enter: island shown");
     if let Some(main) = app.get_webview_window("main") {
         main.hide().map_err(|error| error.to_string())?;
@@ -41,11 +47,25 @@ pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
 /// 点胶囊回主窗口：隐藏胶囊，恢复并聚焦主窗口。async 理由同 island_enter。
 #[tauri::command]
 pub async fn island_leave(app: tauri::AppHandle) -> Result<(), String> {
+    eprintln!("[island] leave: begin");
     app.state::<IslandState>().active.store(false, Ordering::Relaxed);
+    app.state::<IslandState>().expanded.store(false, Ordering::Relaxed);
+    let _ = app.emit_to(ISLAND_LABEL, "island:reset", serde_json::json!({}));
     if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
         island.hide().map_err(|error| error.to_string())?;
     }
     show_main(&app);
+    Ok(())
+}
+
+/// 悬停展开/收起：只改展开标记并重算几何，窗口底部锚在胶囊原位不动。
+#[tauri::command]
+pub async fn island_set_expanded(app: tauri::AppHandle, expanded: bool) -> Result<(), String> {
+    eprintln!("[island] set_expanded: {expanded}");
+    app.state::<IslandState>().expanded.store(expanded, Ordering::Relaxed);
+    if let Some(window) = app.get_webview_window(ISLAND_LABEL) {
+        position(&window);
+    }
     Ok(())
 }
 
@@ -82,7 +102,18 @@ fn ensure_island_window(app: &tauri::AppHandle) -> Result<WebviewWindow, String>
 
 /// 注册托盘、启动定位/避让巡检。在 setup 里调用一次。
 pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
-    app.manage(IslandState { active: AtomicBool::new(false) });
+    app.manage(IslandState {
+        active: AtomicBool::new(false),
+        expanded: AtomicBool::new(false),
+    });
+    {
+        use tauri::Listener;
+        let handle = app.clone();
+        app.listen("island:ping", move |event| {
+            eprintln!("[island] ping {}", event.payload());
+            let _ = &handle;
+        });
+    }
     install_tray(app)?;
     spawn_watcher(app.clone());
     Ok(())
@@ -100,8 +131,14 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
-            "quit" => app.exit(0),
+            "show" => {
+                eprintln!("[island] tray: show");
+                show_main(app);
+            }
+            "quit" => {
+                eprintln!("[island] tray: quit");
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -111,6 +148,7 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
+                eprintln!("[island] tray: left click");
                 show_main(tray.app_handle());
             }
         });
@@ -157,6 +195,9 @@ fn spawn_watcher(app: tauri::AppHandle) {
             if matches!(window.is_visible(), Ok(false)) {
                 let _ = window.show();
             }
+            // Explorer 会不定期把任务栏重新抬到顶层 band 最前，把胶囊压到
+            // 半透明任务栏下面（看着还在、点击全落空）。每秒重新声明置顶。
+            assert_topmost(&window);
             if let Some((x, y, width, height)) = position(&window) {
                 if let Some(luminance) = background_luminance(x + width, y + height / 2) {
                     // 迟滞：已在深底要明显变浅才切黑字，反之亦然，避免临界亮度来回跳。
@@ -181,6 +222,30 @@ fn spawn_watcher(app: tauri::AppHandle) {
 
 #[cfg(not(windows))]
 fn spawn_watcher(_app: tauri::AppHandle) {}
+
+/// 重新声明置顶：hide/show 循环或 Explorer 刷新后，任务栏可能抢回
+/// 顶层 Z 序，把胶囊压在下面（半透明任务栏下看着还在，点击全落空）。
+#[cfg(windows)]
+fn assert_topmost(window: &WebviewWindow) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+    let Ok(hwnd) = window.hwnd() else { return };
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn assert_topmost(_window: &WebviewWindow) {}
 
 /// 采样胶囊右缘外一条任务栏区域的平均亮度（0=纯黑，1=纯白）。
 /// 取胶囊外面而不是正下方，避免采到自己的文字造成反馈震荡。
@@ -239,9 +304,20 @@ fn position(window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
     let Ok(hwnd) = window.hwnd() else { return None };
     let scale = window.scale_factor().unwrap_or(1.0);
     let width = (ISLAND_WIDTH * scale).round() as i32;
-    let height = (ISLAND_HEIGHT * scale).round() as i32;
+    let pill_height = (ISLAND_HEIGHT * scale).round() as i32;
+    let expanded = window
+        .app_handle()
+        .state::<IslandState>()
+        .expanded
+        .load(Ordering::Relaxed);
+    let height = if expanded {
+        (ISLAND_EXPANDED_HEIGHT * scale).round() as i32
+    } else {
+        pill_height
+    };
     let x = rect.left + (ISLAND_LEFT_GAP * scale).round() as i32;
-    let y = rect.top + (rect.bottom - rect.top - height) / 2;
+    // 底部锚定：展开时向上长高，胶囊底边位置不变。
+    let y = rect.top + (rect.bottom - rect.top - pill_height) / 2 + pill_height - height;
     let target = (x, y, width, height);
     if let Ok(mut last) = LAST_RECT.lock() {
         if *last == Some(target) {

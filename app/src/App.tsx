@@ -27,6 +27,7 @@ import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
 import { ensureDownloadProgressSync } from "./downloadProgressSync";
 import { ensureIslandBridge } from "./islandBridge";
+import { IslandLyricsFeed } from "./islandLyrics";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
@@ -356,6 +357,7 @@ function App() {
       onOpenAccount={() => setAccountPanelOpen(true)}
     >
       <IconSprite />
+      <IslandLyricsFeed />
       <div className="app-window">
         <Topbar
           activeView={activeView}
