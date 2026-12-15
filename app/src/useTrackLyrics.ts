@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { chooseAutomaticLyrics, lyricQueries } from "./automaticLyrics";
+import { chooseAutomaticLyrics } from "./automaticLyrics";
 import { reportError } from "./errorReporting";
 import { parseLrc, type ParsedLyrics } from "./lyrics";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./lyricsOnline";
 import { useLyricsStore, type SavedTrackLyrics } from "./lyricsStore";
 import { usePlayerStore } from "./playerStore";
+import { buildLyricQueries } from "./songQuery";
 
 export interface LoadedLyrics extends ParsedLyrics {
   source: string;
@@ -112,10 +113,10 @@ export function useTrackLyrics(enabled: boolean) {
       attempted.current.add(track.id);
       try {
         let chosen = undefined as ReturnType<typeof chooseAutomaticLyrics>;
-        for (const query of lyricQueries(track)) {
+        for (const query of buildLyricQueries(track)) {
           const candidates = await searchOnlineLyrics(
-            query,
-            track.artist,
+            query.title,
+            query.artist,
             track.durationSeconds,
           );
           if (!alive()) return;

@@ -1,7 +1,7 @@
 // v1.0 ｜ 2026-12-15 ｜ 歌词挑选器：B 站字幕语言 + 在线候选手动选定存库
 
 import { useEffect, useState } from "react";
-import { lyricQueries } from "../automaticLyrics";
+import { buildLyricQueries, cleanSongTitle } from "../songQuery";
 import {
   fetchOnlineLyrics,
   searchOnlineLyrics,
@@ -43,6 +43,7 @@ export function LyricsChooser({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [queryText, setQueryText] = useState("");
 
   useEffect(() => {
     if (!open || !track) return;
@@ -50,14 +51,15 @@ export function LyricsChooser({
     setLoading(true);
     setError("");
     setCandidates([]);
+    setQueryText(cleanSongTitle(track.title).core);
     const run = async () => {
       const seen = new Set<string>();
       const collected: LyricCandidate[] = [];
       try {
-        for (const query of lyricQueries(track)) {
+        for (const query of buildLyricQueries(track)) {
           const found = await searchOnlineLyrics(
-            query,
-            track.artist,
+            query.title,
+            query.artist,
             track.durationSeconds,
           );
           if (cancelled) return;
@@ -82,6 +84,20 @@ export function LyricsChooser({
       cancelled = true;
     };
   }, [open, track]);
+
+  const submitManual = async () => {
+    if (!track || !queryText.trim() || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const found = await searchOnlineLyrics(queryText.trim(), "", track.durationSeconds);
+      setCandidates(found);
+    } catch (reason) {
+      setError(typeof reason === "string" ? reason : "搜索歌词失败，请稍后再试。");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const pickCandidate = async (candidate: LyricCandidate) => {
     if (!track || busyId) return;
@@ -123,6 +139,21 @@ export function LyricsChooser({
           </button>
         </header>
         <div className="lyrics-chooser-body">
+          <form
+            className="lyrics-chooser-search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitManual();
+            }}
+          >
+            <input
+              value={queryText}
+              onChange={(event) => setQueryText(event.target.value)}
+              placeholder="歌名，或 歌手 - 歌名"
+              aria-label="搜索歌词"
+            />
+            <button type="submit">搜索</button>
+          </form>
           {subtitleChoices.length > 0 && (
             <section className="lyrics-chooser-group">
               <h3>B站字幕</h3>

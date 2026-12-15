@@ -2,6 +2,7 @@
 
 import type { LyricCandidate } from "./lyricsOnline";
 import type { PlayerTrack } from "./playerStore";
+import { cleanSongTitle } from "./songQuery";
 
 /** 归一化：去空白、括注与常见标点，小写；用于标题/歌手比对。 */
 export function normalizeName(raw: string) {
@@ -11,20 +12,13 @@ export function normalizeName(raw: string) {
     .replace(/[\s\u3000\-–—_·.,，!！?？'"“”]/g, "");
 }
 
-/** 搜索查询序列：原标题优先，其次去掉括注的干净标题。 */
-export function lyricQueries(track: PlayerTrack) {
-  const queries = [track.title];
-  const stripped = track.title.replace(/[（(【\[].*?[)）】\]]/g, "").trim();
-  if (stripped && stripped !== track.title) queries.push(stripped);
-  return queries;
-}
-
 export function chooseAutomaticLyrics(
   track: PlayerTrack,
   candidates: LyricCandidate[],
 ): LyricCandidate | undefined {
   const title = normalizeName(track.title);
   const artist = normalizeName(track.artist);
+  const trackVersions = cleanSongTitle(track.title).versions;
   let best: LyricCandidate | undefined;
   let bestScore = 0;
   for (const candidate of candidates) {
@@ -44,6 +38,12 @@ export function chooseAutomaticLyrics(
     else if (artist && candidateArtist.includes(artist)) score += 1;
     if (bothKnown) score += diff <= 3 ? 3 : diff <= 10 ? 1 : 0;
     if (candidate.synced) score += 1;
+    // 版本冲突（live/翻唱/伴奏…不对称）降权：词可能同但演绎不同，宁可选更贴的。
+    const candidateVersions = cleanSongTitle(candidate.title).versions;
+    const conflict =
+      trackVersions.some((version) => !candidateVersions.includes(version)) ||
+      candidateVersions.some((version) => !trackVersions.includes(version));
+    if (conflict) score -= 2;
     const providerRank = { qq: 0, netease: 1, lrclib: 2 }[candidate.provider];
     const bestRank = best ? { qq: 0, netease: 1, lrclib: 2 }[best.provider] : 9;
     // 同分按源优先级 qq > netease > lrclib，保证结果稳定不随返回顺序抖。

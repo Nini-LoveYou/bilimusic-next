@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import type { PlayerTrack } from "./playerStore";
+import { buildLyricQueries, cleanSongTitle, extractArtist } from "./songQuery";
+
+function biliTrack(title: string, uploader: string): PlayerTrack {
+  return {
+    id: "bilibili:BV1test:1",
+    title,
+    artist: uploader,
+    album: null,
+    coverUrl: null,
+    streamUrl: "",
+    durationSeconds: 200,
+    source: "bilibili",
+    bilibili: { bvid: "BV1test", cid: 1 },
+  };
+}
+
+describe("songQuery", () => {
+  it("strips marketing brackets and keeps the bracketed core title", () => {
+    const cleaned = cleanSongTitle("【Hi-Res无损音质】《Whatever Happens》- Michael Jackson");
+    expect(cleaned.core).toBe("Whatever Happens");
+    expect(cleaned.versions).toEqual([]);
+  });
+
+  it("extracts the trailing artist after the core title", () => {
+    expect(extractArtist("【Hi-Res无损音质】《Whatever Happens》- Michael Jackson")).toBe(
+      "Michael Jackson",
+    );
+  });
+
+  it("extracts the singer before the core and drops the marketing prefix", () => {
+    const title = "在百万豪装录音棚大声听 林宥嘉《想自由》";
+    expect(cleanSongTitle(title).core).toBe("想自由");
+    expect(extractArtist(title)).toBe("林宥嘉");
+  });
+
+  it("collects version tags from brackets and trailing words", () => {
+    expect(cleanSongTitle("想自由 (Live)").versions).toContain("live");
+    expect(cleanSongTitle("想自由 (Live)").core).toBe("想自由");
+    expect(cleanSongTitle("想自由 - Live").versions).toContain("live");
+    expect(cleanSongTitle("想自由 - Live").core).toBe("想自由");
+  });
+
+  it("keeps plain titles untouched", () => {
+    expect(cleanSongTitle("小声地说 多么爱我").core).toBe("小声地说 多么爱我");
+    expect(extractArtist("小声地说 多么爱我")).toBe("");
+  });
+
+  it("orders bilibili queries as cleaned+artist, cleaned bare, raw+uploader", () => {
+    const title = "在百万豪装录音棚大声听 林宥嘉《想自由》";
+    expect(buildLyricQueries(biliTrack(title, "大声听电台"))).toEqual([
+      { title: "想自由", artist: "林宥嘉" },
+      { title: "想自由", artist: "" },
+      { title, artist: "大声听电台" },
+    ]);
+  });
+
+  it("trusts local metadata artist first", () => {
+    const track: PlayerTrack = {
+      ...biliTrack("想自由", "林宥嘉"),
+      source: "local",
+      localPath: "C:\\music\\想自由.flac",
+      bilibili: null,
+    };
+    expect(buildLyricQueries(track)[0]).toEqual({ title: "想自由", artist: "林宥嘉" });
+  });
+});
