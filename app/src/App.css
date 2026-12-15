@@ -6510,7 +6510,8 @@
     }
     .now-playing-collapse:hover { background: rgba(10, 14, 15, .62); }
     .now-playing-collapse .icon { width: 18px; height: 18px; }
-    .now-playing-top .window-controls { margin-left: auto; display: flex; }
+    /* 顶栏那套分隔竖线在模糊铺底上像一道黑痕，全屏页里去掉。 */
+    .now-playing-top .window-controls { margin-left: auto; display: flex; border-left: 0; padding-left: 0; }
     .now-playing .window-control { color: rgba(255, 255, 255, .7); }
     .now-playing .window-control:hover { color: #fff; background: rgba(255, 255, 255, .12); }
     .now-playing .window-control-close:hover { color: #fff; background: #d94248; }
