@@ -6639,6 +6639,9 @@
       font-size: .72rem;
       font-variant-numeric: tabular-nums;
       color: var(--ink);
+      /* inline-flex 默认 stretch 会把文字顶到行上沿：自身居中才与按钮文字齐平。 */
+      align-self: center;
+      line-height: 1;
     }
     .lyrics-tools-bias button {
       padding: 3px 8px;
