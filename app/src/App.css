@@ -6597,35 +6597,16 @@
     .now-playing-cover.is-switchable:focus-visible .now-playing-media-hint,
     .now-playing-cover.is-video .now-playing-media-hint { opacity: 1; }
 
-    /* 歌词工具：⋯ 默认隐形，鼠标靠近/聚焦/菜单展开才亮（与收起入口同款语义）。 */
-    .lyrics-tools-zone {
-      position: relative;
+    /* 歌词工具：⋯ 显式常驻，尺寸/hover 复用 window-control；菜单向下展开。 */
+    .lyrics-tools { position: relative; display: flex; }
+    .lyrics-tools-trigger .icon { width: 15px; height: 15px; }
+    .now-playing-top-actions {
+      margin-left: auto;
       display: flex;
-      justify-content: flex-end;
-      min-height: 28px;
-      margin-bottom: 4px;
-      opacity: 0;
-      transition: opacity .18s ease;
+      align-items: center;
+      gap: 4px;
     }
-    .lyrics-tools-zone:hover,
-    .lyrics-tools-zone:focus-within,
-    .lyrics-tools-zone.is-open { opacity: 1; }
-    .lyrics-tools-trigger {
-      display: grid;
-      place-items: center;
-      width: 28px;
-      height: 28px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: color-mix(in srgb, var(--panel) 72%, transparent);
-      color: color-mix(in srgb, var(--ink) 78%, transparent);
-      cursor: pointer;
-    }
-    .lyrics-tools-trigger:hover {
-      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-      color: var(--ink);
-    }
-    .lyrics-tools-trigger .icon { width: 16px; height: 16px; }
+    .lyrics-drawer-head-actions { display: flex; align-items: center; gap: 4px; }
     .lyrics-tools-menu {
       position: absolute;
       top: calc(100% + 6px);

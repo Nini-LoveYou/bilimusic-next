@@ -30,11 +30,12 @@ const SUBTITLE_LANG_KEY = "bilimusic-lyrics-subtitle-lang";
 
 function preferredSubtitleLanguage(choices: SubtitleChoice[]) {
   const stored = localStorage.getItem(SUBTITLE_LANG_KEY);
-  if (stored && choices.some((choice) => choice.language === stored)) return stored;
+  const storedChoice = choices.find((choice) => choice.language === stored);
+  // AI 字幕不默认显示：全局偏好也只认非 AI；AI 只能按曲目显式选。
+  if (storedChoice && !storedChoice.ai) return storedChoice.language;
   return (
     choices.find((choice) => choice.language === "zh" && !choice.ai)?.language ??
-    choices.find((choice) => choice.language === "zh")?.language ??
-    choices[0]?.language ??
+    choices.find((choice) => !choice.ai)?.language ??
     ""
   );
 }
@@ -218,9 +219,10 @@ export function useTrackLyrics(enabled: boolean) {
       }
       if (!alive()) return;
       setSubtitleChoices(choices);
-      if (choices.length > 0) {
-        const language = langOverride || preferredSubtitleLanguage(choices);
-        setSubtitleLanguage(language);
+      const language =
+        langOverride === "off" ? "" : langOverride || preferredSubtitleLanguage(choices);
+      setSubtitleLanguage(language);
+      if (language) {
         try {
           const lines = await getBiliSubtitleLines(bvid, cid, language);
           if (!alive()) return;
@@ -240,8 +242,6 @@ export function useTrackLyrics(enabled: boolean) {
           if (!alive()) return;
           reportError("lyrics-subtitle-lines", reason);
         }
-      } else {
-        setSubtitleLanguage("");
       }
       if (saved) {
         applySaved(saved, "match");

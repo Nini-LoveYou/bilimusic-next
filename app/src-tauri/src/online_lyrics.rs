@@ -137,16 +137,32 @@ async fn search_lrclib(title: &str, artist: &str) -> Result<Vec<OnlineLyricCandi
             pairs.append_pair("artist_name", artist);
         }
     }
-    let rows: Vec<LrclibRow> = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| "LRCLIB 歌词请求失败，请稍后重新搜索".to_string())?
-        .error_for_status()
-        .map_err(|_| "LRCLIB 歌词请求失败，请稍后重新搜索".to_string())?
-        .json()
-        .await
-        .map_err(|_| "LRCLIB 返回了无法读取的数据。".to_string())?;
+    // 超时/连接失败/429/5xx 重试两次（400ms 退避），解析失败不重试。
+    let mut attempt = 0;
+    let rows: Vec<LrclibRow> = loop {
+        match client.get(url.clone()).send().await {
+            Ok(response) => {
+                let status = response.status();
+                if status.is_success() {
+                    break response
+                        .json()
+                        .await
+                        .map_err(|_| "LRCLIB 返回了无法读取的数据。".to_string())?;
+                }
+                if attempt < 2 && (status.as_u16() == 429 || status.is_server_error()) {
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
+                    continue;
+                }
+                return Err("LRCLIB 歌词请求失败，请稍后重新搜索".into());
+            }
+            Err(_) if attempt < 2 => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
+            }
+            Err(_) => return Err("LRCLIB 歌词请求失败，请稍后重新搜索".into()),
+        }
+    };
     Ok(rows
         .into_iter()
         .filter(|row| !row.instrumental && row.text().is_some())
@@ -447,12 +463,23 @@ pub async fn search_online_lyrics(
     );
     let mut candidates = Vec::new();
     let mut failures = 0;
-    for result in [lrclib, netease, qq] {
+    for (label, result) in [("LRCLIB", lrclib), ("网易云", netease), ("QQ音乐", qq)] {
         match result {
             Ok(found) => candidates.extend(found),
             Err(error) => {
                 failures += 1;
-                eprintln!("online lyrics source failed: {error}");
+                // 每源每进程只报一次，避免控制台被重复失败刷屏。
+                static WARNED: std::sync::OnceLock<
+                    std::sync::Mutex<std::collections::HashSet<String>>,
+                > = std::sync::OnceLock::new();
+                let warned = WARNED.get_or_init(Default::default);
+                let first = warned
+                    .lock()
+                    .map(|mut set| set.insert(label.to_string()))
+                    .unwrap_or(true);
+                if first {
+                    eprintln!("online lyrics source failed: {label}: {error}");
+                }
             }
         }
     }
@@ -520,5 +547,14 @@ mod tests {
             .expect("qq search should succeed");
         assert!(!found.is_empty(), "qq search returned no songs");
         assert!(found.iter().all(|c| c.provider == "qq"));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires network to lrclib"]
+    async fn live_lrclib_search_returns_candidates() {
+        let found = super::search_lrclib("夜曲", "周杰伦")
+            .await
+            .expect("lrclib search should succeed");
+        assert!(!found.is_empty(), "lrclib search returned no candidates");
     }
 }

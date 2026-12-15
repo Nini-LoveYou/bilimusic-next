@@ -124,35 +124,37 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
             </h2>
             <p>{subtitle}</p>
           </div>
-          <button
-            className="lyrics-drawer-close"
-            type="button"
-            aria-label="关闭歌词"
-            ref={closeRef}
-            onClick={onClose}
-          >
-            <Icon name="close" />
-          </button>
+          <div className="lyrics-drawer-head-actions">
+            {currentTrack && (
+              <LyricsToolsMenu
+                kind={kind}
+                notice={notice}
+                subtitleChoices={subtitleChoices}
+                subtitleLanguage={subtitleLanguage}
+                onSelectLanguage={selectSubtitleLanguage}
+                onOpenChooser={() => setChooserOpen(true)}
+                hasSaved={hasSavedLyrics}
+                onClearSaved={() => {
+                  if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+                }}
+                biasMs={biasMs}
+                onAdjustBias={adjustBias}
+                onResetBias={resetBias}
+              />
+            )}
+            <button
+              className="lyrics-drawer-close"
+              type="button"
+              aria-label="关闭歌词"
+              ref={closeRef}
+              onClick={onClose}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
         </header>
 
         <div className="lyrics-drawer-body">
-          {currentTrack && (
-            <LyricsToolsMenu
-              kind={kind}
-              notice={notice}
-              subtitleChoices={subtitleChoices}
-              subtitleLanguage={subtitleLanguage}
-              onSelectLanguage={selectSubtitleLanguage}
-              onOpenChooser={() => setChooserOpen(true)}
-              hasSaved={hasSavedLyrics}
-              onClearSaved={() => {
-                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
-              }}
-              biasMs={biasMs}
-              onAdjustBias={adjustBias}
-              onResetBias={resetBias}
-            />
-          )}
           {loading ? (
             <div className="lyrics-drawer-state">
               <span>

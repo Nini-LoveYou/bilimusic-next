@@ -289,7 +289,26 @@ export function NowPlayingView({
       <div className="now-playing-scrim" aria-hidden="true" />
 
       <header className="now-playing-top" onMouseDown={handleTopMouseDown}>
-        <WindowControls />
+        <div className="now-playing-top-actions">
+          {hasTrack && (
+            <LyricsToolsMenu
+              kind={kind}
+              notice={notice}
+              subtitleChoices={subtitleChoices}
+              subtitleLanguage={subtitleLanguage}
+              onSelectLanguage={selectSubtitleLanguage}
+              onOpenChooser={() => setChooserOpen(true)}
+              hasSaved={hasSavedLyrics}
+              onClearSaved={() => {
+                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+              }}
+              biasMs={biasMs}
+              onAdjustBias={adjustBias}
+              onResetBias={resetBias}
+            />
+          )}
+          <WindowControls />
+        </div>
       </header>
 
       <div className="now-playing-body">
@@ -528,23 +547,6 @@ export function NowPlayingView({
         </section>
 
         <section className="now-playing-lyrics" aria-label="歌词">
-          {hasTrack && (
-            <LyricsToolsMenu
-              kind={kind}
-              notice={notice}
-              subtitleChoices={subtitleChoices}
-              subtitleLanguage={subtitleLanguage}
-              onSelectLanguage={selectSubtitleLanguage}
-              onOpenChooser={() => setChooserOpen(true)}
-              hasSaved={hasSavedLyrics}
-              onClearSaved={() => {
-                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
-              }}
-              biasMs={biasMs}
-              onAdjustBias={adjustBias}
-              onResetBias={resetBias}
-            />
-          )}
           {loading ? (
             <div className="now-playing-lyrics-state">
               <strong>正在读取歌词…</strong>

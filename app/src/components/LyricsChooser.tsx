@@ -126,6 +126,17 @@ export function LyricsChooser({
           {subtitleChoices.length > 0 && (
             <section className="lyrics-chooser-group">
               <h3>B站字幕</h3>
+              <button
+                className="lyrics-chooser-row"
+                type="button"
+                onClick={() => {
+                  onSelectLanguage("off");
+                  onClose();
+                }}
+              >
+                <strong>关闭字幕</strong>
+                <span>不显示字幕，走在线匹配或本地歌词</span>
+              </button>
               {subtitleChoices.map((choice) => (
                 <button
                   key={choice.language}

@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-15 ｜ 歌词工具菜单：⋯ 悬停/聚焦才亮，收纳来源、语言、偏移与挑选入口
+// v1.1 ｜ 2026-12-15 ｜ 歌词工具菜单：⋯ 显式常驻（窗口三键同款尺寸/hover），收纳来源、语言、偏移与挑选
 
 import { useEffect, useRef, useState } from "react";
 import type { SubtitleChoice } from "../lyricsOnline";
@@ -57,7 +57,7 @@ export function LyricsToolsMenu({
 
   return (
     <div
-      className={`lyrics-tools-zone${open ? " is-open" : ""}`}
+      className="lyrics-tools"
       ref={zoneRef}
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
@@ -67,7 +67,7 @@ export function LyricsToolsMenu({
       }}
     >
       <button
-        className="lyrics-tools-trigger"
+        className="window-control lyrics-tools-trigger"
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -90,10 +90,11 @@ export function LyricsToolsMenu({
               <span>字幕语言</span>
               <select
                 className="lyrics-source-select"
-                value={subtitleLanguage}
+                value={subtitleLanguage || "off"}
                 aria-label="字幕语言"
                 onChange={(event) => onSelectLanguage(event.target.value)}
               >
+                <option value="off">关闭字幕</option>
                 {subtitleChoices.map((choice) => (
                   <option key={choice.language} value={choice.language}>
                     {choice.label}
