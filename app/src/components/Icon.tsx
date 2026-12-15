@@ -120,19 +120,19 @@ export function IconSprite() {
           <path d="M14.2 8.3v7.4l6.4-3.7Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-shuffle" viewBox="0 0 24 24">
-          <path d="M3.5 7h3.1c2.4 0 3.8 2.2 5.1 4.4l.6 1.2c1.3 2.2 2.7 4.4 5.1 4.4h2.1" />
-          <path d="M3.5 17h3.1c2.2 0 3.5-1.9 4.7-3.9" />
-          <path d="M13.1 10.5c1.2-2 2.5-3.5 4.3-3.5h2.1" />
+          <path d="M3.5 17h3.1c2.4 0 3.8-2.2 5.1-4.4l.6-1.2c1.3-2.2 2.7-4.4 5.1-4.4h2.1" />
+          <path d="M3.5 7h3.1c1.8 0 2.7 1 3.4 2.2" />
+          <path d="M14 14.8c.7 1.2 1.6 2.2 3.4 2.2h2.1" />
           <path d="m16.8 4.6 2.7 2.4-2.7 2.4" />
           <path d="m16.8 14.6 2.7 2.4-2.7 2.4" />
         </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24">
-          <path d="M11.2 5.9 3.6 12l7.6 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-          <path d="M20.4 5.9 12.8 12l7.6 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+          <path d="M13 5.9 3.6 12l9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+          <path d="M20.4 5.9 11 12l9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-next" viewBox="0 0 24 24">
-          <path d="M3.6 5.9 11.2 12l-7.6 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-          <path d="M12.8 5.9 20.4 12l-7.6 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+          <path d="M3.6 5.9 13 12l-9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+          <path d="M11 5.9 20.4 12l-9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-repeat" viewBox="0 0 24 24">
           <path d="M3.6 11.2v-1.1a3.7 3.7 0 0 1 3.7-3.7h12.8" />
