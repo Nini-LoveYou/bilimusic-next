@@ -1,4 +1,4 @@
-// v1.5 ｜ 2026-12-12 ｜ 切走再回来沿用搜索会话，不再重搜顶栏关键词
+// v1.6 ｜ 2026-12-15 ｜ 搜索结果与范围页签并成一条标签轨，抬头换成自定义音质面板
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -28,6 +28,7 @@ import type { BiliAccount, GlobalSearchRequest } from "../types";
 import { useHoldForExit } from "../useExitMotion";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { QualityPicker } from "./QualityPicker";
 import { useSongContextMenu } from "./SongContextMenu";
 import { TrackActions } from "./TrackActions";
 
@@ -642,27 +643,14 @@ export function BilibiliView({
           <p>不用复制 BV 号，直接搜索歌曲或视频，点开就能听。</p>
         </div>
         <div className="bili-head-actions">
-          <label
-            className="bili-quality-picker"
-            title="Hi-Res 需要大会员；不可用时会自动回退到当前账号可用的最高 AAC。"
-          >
-            <span>音质</span>
-            <select
-              value={preferredQualityId}
-              disabled={playingCid !== null}
-              onChange={(event) => changeQuality(Number(event.target.value))}
-              aria-label="B站播放音质"
-            >
-              {qualityChoices.map((choice) => (
-                <option value={choice.id} key={choice.id}>
-                  {choice.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <QualityPicker
+            value={preferredQualityId}
+            disabled={playingCid !== null}
+            onChange={(qualityId) => changeQuality(qualityId)}
+          />
           <div className={`source-status ${account?.isLoggedIn ? "is-green" : "is-orange"}`}>
             <span className="dot" aria-hidden="true" />
-            {account?.isLoggedIn ? `已登录 ${account.name}` : "匿名搜索"} · 音频经本地代理播放
+            {account?.isLoggedIn ? `已登录 ${account.name}` : "匿名搜索"}
           </div>
         </div>
       </header>
@@ -704,21 +692,6 @@ export function BilibiliView({
           {isSearching ? "搜索中..." : "搜索 B站"}
         </button>
       </form>
-
-      <div className="bili-search-tip">
-        <span>
-          {searchMode === "music"
-            ? "音乐优先：保留音乐区结果，按标题和 UP 主相关度重排，过滤教学与谱例"
-            : "全部 B站：显示 B站原生视频搜索结果"}
-        </span>
-        {hasSearched && !isSearching && total > 0 ? (
-          <span>
-            {searchMode === "music"
-              ? `相关度优先 · B站约 ${formatCount(total)} 个 · 已加载 ${results.length} 个`
-              : `找到 ${formatCount(total)} 个结果 · 已加载 ${results.length} 个`}
-          </span>
-        ) : null}
-      </div>
 
       {shownBvid ? (
         <section
@@ -853,70 +826,75 @@ export function BilibiliView({
       ) : null}
 
       <section className="bili-results-section">
-        <div className="bili-results-head">
-          <div>
-            <h2>{hasSearched ? "搜索结果" : "从这里开始"}</h2>
-            <span>
-              {hasSearched
-                ? isSearching
-                  ? "正在向 B站发起搜索..."
-                  : results.length > 0
-                    ? "点击直接播放；歌单图标收藏、爱心喜欢；多 P 视频会展开分 P"
-                    : "没有可以显示的条目"
-                : "搜索后会显示视频封面、UP 主和时长"}
-            </span>
-          </div>
-          <div className="bili-results-tools">
-            {hasSearched && results.length > 0 ? (
-              <div className="bili-batch-actions">
+        {hasSearched ? (
+          <div className="bili-results-bar">
+            <div className="bili-results-tabs">
+              <span className="bili-results-tabs-label">搜索结果</span>
+              <div className="bili-results-tablist" role="tablist" aria-label="搜索结果范围">
                 <button
+                  className={searchMode === "music" ? "is-active" : ""}
                   type="button"
-                  disabled={batchAction !== null}
-                  onClick={() => void enqueueItems(results)}
+                  role="tab"
+                  aria-selected={searchMode === "music"}
+                  onClick={() => changeSearchMode("music")}
                 >
-                  {batchAction === "queue" ? `准备中 ${batchProgress}` : "全部加入队列"}
+                  音乐优先
                 </button>
                 <button
+                  className={searchMode === "all" ? "is-active" : ""}
                   type="button"
-                  disabled={batchAction !== null}
-                  onClick={() => void downloadItems(results)}
+                  role="tab"
+                  aria-selected={searchMode === "all"}
+                  onClick={() => changeSearchMode("all")}
                 >
-                  {batchAction === "download" ? `准备中 ${batchProgress}` : "全部下载"}
-                </button>
-                <button
-                  className={selectMode ? "is-active" : ""}
-                  type="button"
-                  aria-pressed={selectMode}
-                  disabled={batchAction !== null}
-                  onClick={() => {
-                    setSelectMode((current) => !current);
-                    setSelectedBvids([]);
-                  }}
-                >
-                  {selectMode ? "退出选择" : "批量管理"}
+                  全部 B站
                 </button>
               </div>
-            ) : null}
-            <div className="bili-filter-toggle" role="group" aria-label="搜索范围">
-              <button
-                className={searchMode === "music" ? "is-active" : ""}
-                type="button"
-                aria-pressed={searchMode === "music"}
-                onClick={() => changeSearchMode("music")}
-              >
-                音乐优先
-              </button>
-              <button
-                className={searchMode === "all" ? "is-active" : ""}
-                type="button"
-                aria-pressed={searchMode === "all"}
-                onClick={() => changeSearchMode("all")}
-              >
-                全部 B站
-              </button>
+            </div>
+            <div className="bili-results-tools">
+              {isSearching ? (
+                <span className="bili-results-meta">正在向 B站发起搜索...</span>
+              ) : results.length > 0 ? (
+                <span className="bili-results-meta">
+                  {searchMode === "music"
+                    ? `相关度优先 · 约 ${formatCount(total)} 个`
+                    : `找到 ${formatCount(total)} 个`}
+                  {" · "}已加载 {results.length} 个
+                </span>
+              ) : null}
+              {results.length > 0 ? (
+                <div className="bili-batch-actions">
+                  <button
+                    type="button"
+                    disabled={batchAction !== null}
+                    onClick={() => void enqueueItems(results)}
+                  >
+                    {batchAction === "queue" ? `准备中 ${batchProgress}` : "全部加入队列"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={batchAction !== null}
+                    onClick={() => void downloadItems(results)}
+                  >
+                    {batchAction === "download" ? `准备中 ${batchProgress}` : "全部下载"}
+                  </button>
+                  <button
+                    className={selectMode ? "is-active" : ""}
+                    type="button"
+                    aria-pressed={selectMode}
+                    disabled={batchAction !== null}
+                    onClick={() => {
+                      setSelectMode((current) => !current);
+                      setSelectedBvids([]);
+                    }}
+                  >
+                    {selectMode ? "退出选择" : "批量管理"}
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
-        </div>
+        ) : null}
 
         {selectMode && results.length > 0 ? (
           <div className="bili-select-bar" role="toolbar" aria-label="批量操作">
