@@ -6487,7 +6487,7 @@
       max-width: 440px;
       min-width: 0;
       flex-direction: column;
-      gap: 18px;
+      gap: 26px;
       margin-inline: auto;
     }
     .now-playing-cover {
@@ -6556,7 +6556,7 @@
     .now-playing-icon.favorite-button.is-liked { color: var(--coral); }
     .now-playing-icon.favorite-button.is-liked .icon { fill: currentColor; }
 
-    .now-playing-timeline { display: flex; flex-direction: column; gap: 7px; }
+    .now-playing-timeline { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
     .now-playing-progress {
       position: relative;
       height: 6px;
@@ -6593,9 +6593,12 @@
     .now-playing-transport .play-button:hover { background: rgba(255, 255, 255, .24); }
     .now-playing-transport .play-button .icon { width: 24px; height: 24px; }
 
-    .now-playing-volume { display: flex; align-items: center; gap: 10px; padding-inline: 4px; }
+    /* 音量行整体居中，滑块固定短行程，不再拉满整列；
+       数字 HUD 绝对定位在滑块右端外侧，不占布局、不挤偏居中。 */
+    .now-playing-volume { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; }
     .now-playing-volume-range {
-      flex: 1;
+      flex: 0 1 200px;
+      width: 200px;
       height: 18px;
       margin: 0;
       padding: 0;
@@ -6626,11 +6629,15 @@
       box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
     }
     .now-playing-volume-value {
+      position: absolute;
+      left: calc(50% + 132px);
+      top: 50%;
+      transform: translateY(-50%);
       min-width: 40px;
       color: rgba(255, 255, 255, .6);
       font-size: 0.6875rem;
       font-variant-numeric: tabular-nums;
-      text-align: right;
+      text-align: left;
       opacity: 0;
       transition: opacity .2s ease;
     }
