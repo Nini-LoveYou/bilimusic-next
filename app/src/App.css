@@ -6668,6 +6668,22 @@
       cursor: pointer;
     }
     .lyrics-tools-item:hover { background: var(--panel-soft); }
+    /* 空态直达入口：颜色跟随所在容器（沉浸页白字 / 抽屉主题字），两套底都成立。 */
+    .lyrics-empty-action {
+      margin-top: 12px;
+      padding: 6px 16px;
+      border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+      border-radius: 999px;
+      background: color-mix(in srgb, currentColor 8%, transparent);
+      color: inherit;
+      font-size: .8rem;
+      cursor: pointer;
+      transition: background .16s ease, border-color .16s ease;
+    }
+    .lyrics-empty-action:hover {
+      border-color: color-mix(in srgb, currentColor 60%, transparent);
+      background: color-mix(in srgb, currentColor 14%, transparent);
+    }
     .lyrics-source-label {
       font-size: .75rem;
       color: color-mix(in srgb, var(--ink) 62%, transparent);

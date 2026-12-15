@@ -88,10 +88,10 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   let emptyText = "从 B站搜索或本地导入播放歌曲后，这里会显示歌词。";
   if (currentTrack && currentTrack.source !== "local") {
     emptyTitle = "没找到歌词";
-    emptyText = "这段视频没有字幕，在线也没匹配到。点「挑选歌词」手动选一条。";
+    emptyText = "这段视频没有字幕，在线也没匹配到。";
   } else if (currentTrack) {
     emptyTitle = "没有找到歌词";
-    emptyText = "把同名 .lrc 放在音频旁边、写入标签，或点「挑选歌词」在线匹配。";
+    emptyText = "把同名 .lrc 放在音频旁边，或把歌词写入音频标签。";
   }
 
   return (
@@ -183,6 +183,15 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
               </span>
               <strong>{emptyTitle}</strong>
               <p>{emptyText}</p>
+              {currentTrack && (
+                <button
+                  className="lyrics-empty-action"
+                  type="button"
+                  onClick={() => setChooserOpen(true)}
+                >
+                  挑选歌词
+                </button>
+              )}
             </div>
           ) : (
             <ol
