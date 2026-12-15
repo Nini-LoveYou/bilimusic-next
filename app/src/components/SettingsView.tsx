@@ -437,7 +437,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             {loading ? "读取中…" : "刷新"}
           </button>
           <button
-            className="collection-primary"
+            className="collection-secondary"
             type="button"
             onClick={() => void handleExport()}
             disabled={exporting}
