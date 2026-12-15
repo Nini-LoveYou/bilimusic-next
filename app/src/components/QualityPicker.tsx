@@ -21,28 +21,29 @@ interface QualityPickerProps {
 interface QualityFace {
   /** 简短名称，直接显示在「音质」右侧。 */
   name: string;
-  /** 面板里的第二行说明。 */
-  detail: string;
+  /** 左侧格式徽标里的文字；自动档没有格式，留空占位。 */
+  chip?: string;
+  /** 右端规格里的档位：数字负责「多高」，无损档写「无损」、自动档写「自适应」。 */
+  level: string;
   /** 可选徽标，例如「大会员」。 */
   badge?: string;
-  /** 信号格数，1–4。 */
-  meter: number;
-  lossless?: boolean;
+  /** 徽标只区分类型：策略 / 无损 / 有损，不表达高低。 */
+  kind: "auto" | "lossless" | "lossy";
 }
 
-/** 音质的展示信息：原生 select 只能塞一行文字，面板要把规格拆开显示。 */
+/** 音质的展示信息：格式徽标标类型，数字标档位，两者不重复编码。 */
 const qualityFaces: Record<number, QualityFace> = {
-  0: { name: "自动", detail: "跟随账号与网络，取最高可用 AAC", meter: 3 },
+  0: { name: "自动", chip: "AUTO", level: "自适应", kind: "auto" },
   30251: {
     name: "Hi-Res 无损",
-    detail: "FLAC 无损流体，需大会员",
+    chip: "FLAC",
+    level: "无损",
     badge: "大会员",
-    meter: 4,
-    lossless: true,
+    kind: "lossless",
   },
-  30280: { name: "高品质", detail: "AAC 192 Kbps", meter: 3 },
-  30232: { name: "标准", detail: "AAC 132 Kbps", meter: 2 },
-  30216: { name: "流畅", detail: "AAC 64 Kbps", meter: 1 },
+  30280: { name: "高品质", chip: "AAC", level: "192K", kind: "lossy" },
+  30232: { name: "标准", chip: "AAC", level: "132K", kind: "lossy" },
+  30216: { name: "流畅", chip: "AAC", level: "64K", kind: "lossy" },
 };
 
 const PANEL_WIDTH = 276;
@@ -53,8 +54,8 @@ function faceOf(choice: QualityChoice): QualityFace {
   return (
     qualityFaces[choice.id] ?? {
       name: choice.shortLabel,
-      detail: choice.label,
-      meter: 2,
+      level: choice.label,
+      kind: "lossy",
     }
   );
 }
@@ -206,7 +207,7 @@ export function QualityPicker({ value, disabled = false, onChange }: QualityPick
             >
               <header className="quality-pop-head">
                 <span className="quality-pop-eyebrow">播放音质</span>
-                <span className="quality-pop-hint">当前优先取最高可用</span>
+                <span className="quality-pop-hint">数字为码率</span>
               </header>
 
               <div className="quality-pop-list">
@@ -221,32 +222,30 @@ export function QualityPicker({ value, disabled = false, onChange }: QualityPick
                       type="button"
                       role="option"
                       aria-selected={active}
-                      className={[
-                        "quality-pop-option",
-                        active ? "is-active" : "",
-                        face.lossless ? "is-lossless" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
+                      className={`quality-pop-option${active ? " is-active" : ""}`}
                       key={choice.id}
                       onClick={() => choose(choice.id)}
                     >
-                      <span className="quality-meter" aria-hidden="true">
-                        {[1, 2, 3, 4].map((level) => (
-                          <i
-                            className={level <= face.meter ? "is-on" : ""}
-                            key={level}
-                          />
-                        ))}
+                      <span
+                        className={[
+                          "quality-chip",
+                          face.kind === "lossless" ? "is-lossless" : "",
+                          face.chip ? "" : "is-empty",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        aria-hidden="true"
+                      >
+                        {face.chip ?? ""}
                       </span>
-                      <span className="quality-pop-copy">
-                        <span className="quality-pop-name">
-                          {face.name}
-                          {face.badge ? (
-                            <em className="quality-pop-badge">{face.badge}</em>
-                          ) : null}
-                        </span>
-                        <span className="quality-pop-detail">{face.detail}</span>
+                      <span className="quality-pop-name">
+                        {face.name}
+                        {face.badge ? (
+                          <em className="quality-pop-badge">{face.badge}</em>
+                        ) : null}
+                      </span>
+                      <span className="quality-spec">
+                        {face.level ? <span>{face.level}</span> : null}
                       </span>
                       <span className="quality-pop-check" aria-hidden="true">
                         {active ? "✓" : ""}
