@@ -6632,6 +6632,13 @@
       -webkit-appearance: none;
       background: #fff;
       box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+      opacity: 0;
+      transition: opacity .15s ease;
+    }
+    .now-playing-volume-range:hover::-webkit-slider-thumb,
+    .now-playing-volume-range:active::-webkit-slider-thumb,
+    .now-playing-volume-range:focus-visible::-webkit-slider-thumb {
+      opacity: 1;
     }
     .now-playing-volume-value {
       position: absolute;
