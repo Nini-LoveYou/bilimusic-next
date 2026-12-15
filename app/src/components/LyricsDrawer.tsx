@@ -22,6 +22,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   const currentTime = usePlayerStore((state) => state.currentTime);
   const seek = usePlayerStore((state) => state.seek);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const lyricsBodyRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const {
     lyrics,
@@ -58,10 +59,15 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
 
   useEffect(() => {
     if (!open || activeIndex < 0) return;
-    lineRefs.current[activeIndex]?.scrollIntoView({
-      block: "center",
-      behavior: "smooth",
-    });
+    const line = lineRefs.current[activeIndex];
+    const box = lyricsBodyRef.current;
+    if (!line || !box) return;
+    // 只滚抽屉 body：scrollIntoView 会连 overflow:hidden 的祖先一起滚，把整页顶上去。
+    const lineRect = line.getBoundingClientRect();
+    const boxRect = box.getBoundingClientRect();
+    const target =
+      box.scrollTop + (lineRect.top - boxRect.top) - (box.clientHeight - lineRect.height) / 2;
+    box.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
   }, [open, activeIndex]);
 
   const { mounted, exiting } = useExitPresence(open);
@@ -154,7 +160,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
           </div>
         </header>
 
-        <div className="lyrics-drawer-body">
+        <div className="lyrics-drawer-body" ref={lyricsBodyRef}>
           {loading ? (
             <div className="lyrics-drawer-state">
               <span>

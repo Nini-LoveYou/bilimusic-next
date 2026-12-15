@@ -6446,7 +6446,8 @@
     }
     .now-playing-top {
       position: relative;
-      z-index: 2;
+      /* 高于 body 的 z2：否则 ⋯ 菜单被 body 的命中区盖住，点击穿透到歌词行。 */
+      z-index: 3;
       display: flex;
       align-items: center;
       gap: 14px;

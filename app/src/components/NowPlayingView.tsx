@@ -154,6 +154,7 @@ export function NowPlayingView({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const lyricsScrollRef = useRef<HTMLElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const volumeInputRef = useRef<HTMLInputElement>(null);
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
@@ -185,10 +186,15 @@ export function NowPlayingView({
 
   useEffect(() => {
     if (!open || activeIndex < 0) return;
-    lineRefs.current[activeIndex]?.scrollIntoView({
-      block: "center",
-      behavior: "smooth",
-    });
+    const line = lineRefs.current[activeIndex];
+    const box = lyricsScrollRef.current;
+    if (!line || !box) return;
+    // 只滚歌词容器：scrollIntoView 会连 overflow:hidden 的祖先一起滚，把整页顶上去。
+    const lineRect = line.getBoundingClientRect();
+    const boxRect = box.getBoundingClientRect();
+    const target =
+      box.scrollTop + (lineRect.top - boxRect.top) - (box.clientHeight - lineRect.height) / 2;
+    box.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
   }, [open, activeIndex]);
 
   const revealVolumeHud = useCallback(() => {
@@ -546,7 +552,7 @@ export function NowPlayingView({
           </div>
         </section>
 
-        <section className="now-playing-lyrics" aria-label="歌词">
+        <section className="now-playing-lyrics" aria-label="歌词" ref={lyricsScrollRef}>
           {loading ? (
             <div className="now-playing-lyrics-state">
               <strong>正在读取歌词…</strong>
