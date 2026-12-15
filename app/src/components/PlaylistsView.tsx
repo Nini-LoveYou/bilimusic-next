@@ -1117,25 +1117,6 @@ export function PlaylistsView({
             </div>
           </SortableContext>
         </DndContext>
-      ) : visiblePlaylists.length === 0 ? (
-        <div className="collection-empty-detail">
-          <span>
-            <Icon name={playlists.length > 0 ? "eye-off" : "playlist"} />
-          </span>
-          <h2>{playlists.length > 0 ? "没有显示的歌单" : "从第一个歌单开始"}</h2>
-          <p>
-            {playlists.length > 0
-              ? "「我喜欢的音乐」已隐藏，可以在管理歌单里重新显示它。"
-              : "新建一个歌单，然后去 B站收藏夹把喜欢的音乐逐首放进来。"}
-          </p>
-          <button
-            className="collection-primary"
-            type="button"
-            onClick={() => (playlists.length > 0 ? setManaging(true) : openCreate())}
-          >
-            {playlists.length > 0 ? "管理歌单" : "新建歌单"}
-          </button>
-        </div>
       ) : (
         <div className="collection-grid">
           {visiblePlaylists.map((playlist) => (

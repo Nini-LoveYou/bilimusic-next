@@ -28,6 +28,8 @@ interface FavoritesViewProps {
   importPlaylistId?: string | null;
   /** 导入完成或用户取消后清掉目标歌单。 */
   onClearImportTarget?: () => void;
+  /** 整夹导入到目标歌单成功后，打开该歌单详情。 */
+  onImportedToPlaylist?: (playlistId: string) => void;
 }
 
 interface FavoriteFolder {
@@ -188,6 +190,7 @@ export function FavoritesView({
   onNotify,
   importPlaylistId = null,
   onClearImportTarget,
+  onImportedToPlaylist,
 }: FavoritesViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const [folders, setFolders] = useState<FavoriteFolder[]>([]);
@@ -806,8 +809,12 @@ export function FavoritesView({
             ? `已将 ${added} 首音乐导入「${targetPlaylist.title}」${note}`
             : `没有新歌可导入「${targetPlaylist.title}」${note}`,
         );
-        onClearImportTarget?.();
         setBulkAction(null);
+        if (onImportedToPlaylist) {
+          onImportedToPlaylist(targetPlaylist.id);
+        } else {
+          onClearImportTarget?.();
+        }
         return;
       } else {
         const playlist = createPlaylist({

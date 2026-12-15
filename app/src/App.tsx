@@ -50,6 +50,7 @@ function App() {
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
   const [playlistFocusId, setPlaylistFocusId] = useState<string | null>(null);
+  const [playlistFocusFromHome, setPlaylistFocusFromHome] = useState(false);
   const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
   const [favoriteImportPlaylistId, setFavoriteImportPlaylistId] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -190,6 +191,7 @@ function App() {
       setPlaylistRailRequest((current) => current + 1);
       // 侧栏点进歌单默认回到列表；首页卡片会在 navigate 之后再把定位补上。
       setPlaylistFocusId(null);
+      setPlaylistFocusFromHome(false);
     }
     // 已经在收藏夹里点时也让视图重挂载，从收藏夹详情退回列表。
     if (view === "favorites") {
@@ -207,10 +209,12 @@ function App() {
   const openPlaylistFromHome = (playlistId: string) => {
     navigate("playlists");
     setPlaylistFocusId(playlistId);
+    setPlaylistFocusFromHome(true);
   };
 
   // 从首页进来的歌单详情，返回时回首页：清掉定位，下次从侧栏进歌单仍然是列表。
   const leavePlaylistToHome = () => {
+    setPlaylistFocusFromHome(false);
     setPlaylistFocusId(null);
     navigate("home");
   };
@@ -219,6 +223,13 @@ function App() {
   const importPlaylistFromFavorites = (playlistId: string) => {
     navigate("favorites");
     setFavoriteImportPlaylistId(playlistId);
+  };
+
+  // 收藏夹导入完成后直接打开目标歌单详情；返回键回到「我的歌单」列表。
+  const openImportedPlaylist = (playlistId: string) => {
+    setFavoriteImportPlaylistId(null);
+    navigate("playlists");
+    setPlaylistFocusId(playlistId);
   };
 
   const toggleLike = () => {
@@ -268,7 +279,7 @@ function App() {
           <PlaylistsView
             key={playlistRailRequest}
             initialPlaylistId={playlistFocusId}
-            onBackToHome={leavePlaylistToHome}
+            onBackToHome={playlistFocusFromHome ? leavePlaylistToHome : undefined}
             onNotify={showToast}
             onImportFromFavorites={importPlaylistFromFavorites}
           />
@@ -282,6 +293,7 @@ function App() {
             onNotify={showToast}
             importPlaylistId={favoriteImportPlaylistId}
             onClearImportTarget={() => setFavoriteImportPlaylistId(null)}
+            onImportedToPlaylist={openImportedPlaylist}
           />
         );
       case "history":
