@@ -1105,20 +1105,16 @@ export function FavoritesView({
                 <Icon name="play" />
                 {bulkAction === "play" ? "正在整理..." : "播放全部"}
               </button>
-              <button
-                className="collection-secondary"
-                type="button"
-                disabled={isBulkBusy || mediaCount === 0}
-                onClick={() => void importFolder("playlist")}
-              >
-                {bulkAction === "playlist"
-                  ? targetPlaylist
-                    ? "正在导入..."
-                    : "正在生成..."
-                  : targetPlaylist
-                    ? "导入歌单"
-                    : "导入为歌单"}
-              </button>
+              {targetPlaylist ? null : (
+                <button
+                  className="collection-secondary"
+                  type="button"
+                  disabled={isBulkBusy || mediaCount === 0}
+                  onClick={() => void importFolder("playlist")}
+                >
+                  {bulkAction === "playlist" ? "正在生成..." : "导入为歌单"}
+                </button>
+              )}
               <button
                 className="collection-secondary"
                 type="button"
@@ -1195,19 +1191,29 @@ export function FavoritesView({
             <Icon name="playlist-plus" />
           </span>
           <div className="fav-import-guide-copy">
-            <strong>正在导入到歌单「{targetPlaylist.title}」</strong>
-            <span>点上方「导入歌单」，这个收藏夹里的全部歌曲都会加入该歌单。</span>
+            <strong>把收藏夹导入到歌单「{targetPlaylist.title}」</strong>
+            <span>点「导入歌单」，这个收藏夹里的全部歌曲都会加入该歌单。</span>
           </div>
-          {onClearImportTarget ? (
+          <div className="fav-import-guide-actions">
+            {onClearImportTarget ? (
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isBulkBusy}
+                onClick={onClearImportTarget}
+              >
+                取消导入
+              </button>
+            ) : null}
             <button
-              className="collection-secondary"
+              className="collection-primary"
               type="button"
-              disabled={isBulkBusy}
-              onClick={onClearImportTarget}
+              disabled={isBulkBusy || mediaCount === 0}
+              onClick={() => void importFolder("playlist")}
             >
-              取消导入
+              {bulkAction === "playlist" ? "正在导入..." : "导入歌单"}
             </button>
-          ) : null}
+          </div>
         </div>
       ) : null}
 

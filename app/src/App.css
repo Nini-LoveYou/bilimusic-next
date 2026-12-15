@@ -3022,6 +3022,7 @@
     /* 收藏夹详情：从空歌单跳过来时的导入引导。 */
     .fav-import-guide {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 12px;
       margin: 0 4px 14px;
@@ -3059,7 +3060,15 @@
       font-size: 0.71875rem;
       line-height: 1.5;
     }
-    .fav-import-guide .collection-secondary { flex: 0 0 auto; }
+    .fav-import-guide-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+    .fav-import-guide-actions .collection-primary,
+    .fav-import-guide-actions .collection-secondary { flex: 0 0 auto; }
 
     .fav-list-toolbar {
       display: flex;
