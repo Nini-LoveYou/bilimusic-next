@@ -46,6 +46,10 @@ function App() {
   const [account, setAccount] = useState<BiliAccount | null>(null);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
+  const [playlistPickerBilibiliVideo, setPlaylistPickerBilibiliVideo] = useState<{
+    bvid: string;
+    title: string;
+  } | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [playlistRailRequest, setPlaylistRailRequest] = useState(0);
@@ -322,7 +326,9 @@ function App() {
             onNotify={showToast}
             onLikeToggle={toggleLike}
             onAddToPlaylist={() => {
-              if (currentTrack) setPlaylistPickerTracks([currentTrack]);
+              if (!currentTrack) return;
+              setPlaylistPickerBilibiliVideo(null);
+              setPlaylistPickerTracks([currentTrack]);
             }}
             onOpenLocal={() => navigate("local")}
             onOpenQueue={openQueueDrawer}
@@ -364,7 +370,9 @@ function App() {
           onLikeToggle={toggleLike}
           onNotify={showToast}
           onAddToPlaylist={() => {
-            if (currentTrack) setPlaylistPickerTracks([currentTrack]);
+            if (!currentTrack) return;
+            setPlaylistPickerBilibiliVideo(null);
+            setPlaylistPickerTracks([currentTrack]);
           }}
           onOpenQueue={openQueueDrawer}
           onOpenLyrics={openLyrics}
@@ -387,6 +395,9 @@ function App() {
       <PlaylistPickerDialog
         open={Boolean(playlistPickerTracks)}
         tracks={shownPickerTracks ?? []}
+        bilibiliVideo={playlistPickerBilibiliVideo}
+        account={account}
+        onOpenAccount={() => setAccountPanelOpen(true)}
         onClose={() => setPlaylistPickerTracks(null)}
         onNotify={showToast}
       />
@@ -403,8 +414,9 @@ function App() {
         defaultPage={clipboardVideo.page}
         onClose={clipboardVideo.close}
         onRetry={clipboardVideo.retry}
-        onAddToPlaylist={(track) => {
+        onAddToPlaylist={(track, videoSource) => {
           clipboardVideo.close();
+          setPlaylistPickerBilibiliVideo(videoSource);
           setPlaylistPickerTracks([track]);
         }}
         onNotify={showToast}

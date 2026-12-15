@@ -28,7 +28,10 @@ interface ClipboardVideoDialogProps {
   defaultPage: number;
   onClose: () => void;
   onRetry: () => void;
-  onAddToPlaylist: (track: PlayerTrack) => void;
+  onAddToPlaylist: (
+    track: PlayerTrack,
+    videoSource: { bvid: string; title: string },
+  ) => void;
   onNotify: (message: string) => void;
 }
 
@@ -179,7 +182,13 @@ export function ClipboardVideoDialog({
                 className="collection-secondary"
                 type="button"
                 disabled={!activePart}
-                onClick={() => activePart && video && onAddToPlaylist(trackFromVideoPart(video, activePart))}
+                onClick={() => {
+                  if (!activePart || !video) return;
+                  onAddToPlaylist(trackFromVideoPart(video, activePart), {
+                    bvid: video.bvid,
+                    title: video.title,
+                  });
+                }}
               >
                 <Icon name="playlist-plus" />
                 保存到歌单
