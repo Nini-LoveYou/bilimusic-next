@@ -6522,11 +6522,12 @@
       z-index: 2;
       display: grid;
       grid-template-columns: minmax(300px, 440px) minmax(0, 1fr);
-      gap: clamp(28px, 6vw, 96px);
+      /* 歌词列整体右移：中间 gap 加宽、右侧留白收窄（右侧原本空一大块）。 */
+      gap: clamp(32px, 9vw, 140px);
       align-items: center;
       flex: 1;
       min-height: 0;
-      padding: 12px clamp(28px, 6vw, 88px) 42px;
+      padding: 12px clamp(20px, 3vw, 44px) 42px clamp(28px, 6vw, 88px);
     }
     .now-playing-left {
       display: flex;
@@ -7012,6 +7013,7 @@
         align-items: start;
         gap: 24px;
         overflow: auto;
+        padding: 12px 20px 32px;
       }
       .now-playing-cover { width: min(100%, 220px); }
       .now-playing-lyrics { height: auto; min-height: 320px; }
