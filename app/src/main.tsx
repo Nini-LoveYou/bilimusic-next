@@ -1,20 +1,36 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { applyAccentHue, readStoredAccentHue } from "./accentTheme";
-import App from "./App";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { installGlobalErrorHandlers } from "./errorReporting";
 import { installScrollQuiet } from "./scrollQuiet";
 
 installGlobalErrorHandlers();
-installScrollQuiet();
-// 首帧前先回放已存色相，避免先闪一下默认蓝再切到用户选的颜色。
-applyAccentHue(readStoredAccentHue(), { persist: false });
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <AppErrorBoundary>
-      <App />
-    </AppErrorBoundary>
-  </React.StrictMode>,
-);
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+
+// 灵动岛胶囊走独立入口：不能静态 import App，否则 playerStore 会在胶囊
+// 窗口里也 new Audio()，破坏「全局只有一个播放音频元素」的约束。
+if (new URLSearchParams(window.location.search).has("island")) {
+  document.documentElement.dataset.island = "true";
+  void import("./island/IslandApp").then(({ IslandApp }) => {
+    root.render(
+      <React.StrictMode>
+        <IslandApp />
+      </React.StrictMode>,
+    );
+  });
+} else {
+  installScrollQuiet();
+  // 首帧前先回放已存色相，避免先闪一下默认蓝再切到用户选的颜色。
+  applyAccentHue(readStoredAccentHue(), { persist: false });
+  void import("./App").then(({ default: App }) => {
+    root.render(
+      <React.StrictMode>
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
+      </React.StrictMode>,
+    );
+  });
+}

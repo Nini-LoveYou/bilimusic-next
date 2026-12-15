@@ -1,10 +1,11 @@
-// v1.4 ｜ 2026-12-12 ｜ 注册标题栏拖动命令，窗口在最大化/还原后不再拖不动
+// v1.5 ｜ 2026-12-15 ｜ 接入灵动岛：最小化收进任务栏胶囊，托盘兜底
 
 mod audio_convert;
 mod bilibili;
 mod clipboard;
 mod diagnostics;
 mod downloads;
+mod island;
 mod local_media;
 mod online_lyrics;
 mod session_crypto;
@@ -51,11 +52,14 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window_shell::install(&window);
             }
+            island::install(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             app_meta,
             window_shell::start_window_drag,
+            island::island_enter,
+            island::island_leave,
             diagnostics::log_frontend_error,
             diagnostics::read_frontend_errors,
             diagnostics::get_log_location,

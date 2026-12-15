@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Icon } from "./Icon";
 
@@ -6,12 +7,15 @@ type WindowAction = "minimize" | "maximize" | "close";
 export function WindowControls() {
   const runAction = (action: WindowAction) => {
     const appWindow = getCurrentWindow();
+    if (action === "minimize") {
+      // 最小化即收进任务栏灵动岛；命令不可用时退回普通最小化。
+      void invoke("island_enter").catch(() => {
+        void appWindow.minimize().catch(() => {});
+      });
+      return;
+    }
     const operation =
-      action === "minimize"
-        ? appWindow.minimize()
-        : action === "maximize"
-          ? appWindow.toggleMaximize()
-          : appWindow.close();
+      action === "maximize" ? appWindow.toggleMaximize() : appWindow.close();
 
     void operation.catch(() => {
       // Window controls are inert when the UI is opened in a normal browser.

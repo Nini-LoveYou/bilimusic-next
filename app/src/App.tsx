@@ -1,4 +1,4 @@
-// v1.7 ｜ 2026-12-15 ｜ 新增沉浸式播放页：点播放栏封面铺满窗口
+// v1.8 ｜ 2026-12-15 ｜ 接入灵动岛事件桥：最小化收进任务栏胶囊
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,6 +26,7 @@ import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
 import { ensureDownloadProgressSync } from "./downloadProgressSync";
+import { ensureIslandBridge } from "./islandBridge";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
@@ -83,6 +84,7 @@ function App() {
 
   useEffect(() => {
     ensureDownloadProgressSync();
+    ensureIslandBridge();
   }, []);
 
   useEffect(() => subscribeThemeChange(setTheme), []);
