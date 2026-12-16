@@ -36,6 +36,40 @@ interface NowPlayingViewProps {
   onOpenQueue: () => void;
 }
 
+/** 铺底封面：挂载时动画不跑（首载下载期间会把 0.5s 耗光），
+    decode 完成后才挂 is-loaded 起淡入；缓存命中 decode 立即 resolve，同样淡入。 */
+function BackgroundCover({ src, onError }: { src: string; onError: () => void }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const img = ref.current;
+    if (!img) return;
+    let cancelled = false;
+    const reveal = () => {
+      if (!cancelled) setLoaded(true);
+    };
+    if (typeof img.decode === "function") {
+      img.decode().then(reveal, () => {});
+    } else if (img.complete && img.naturalWidth > 0) {
+      reveal();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [src]);
+  return (
+    <img
+      key={src}
+      ref={ref}
+      className={loaded ? "is-loaded" : undefined}
+      src={src}
+      alt=""
+      onLoad={() => setLoaded(true)}
+      onError={onError}
+    />
+  );
+}
+
 /** 长按填满进度圈的时长；与 App.css 中 cover-hold-fill 动画时长一致。 */
 const HOLD_FILL_MS = 550;
 /** 进度圈延迟出现的时长：快速单击不闪圈、不吞封面↔视频切换。 */
@@ -391,7 +425,7 @@ export function NowPlayingView({
     >
       <div className="now-playing-bg" aria-hidden="true">
         {cover.src ? (
-          <img key={cover.src} src={cover.src} alt="" onError={cover.handleError} />
+          <BackgroundCover key={cover.src} src={cover.src} onError={cover.handleError} />
         ) : null}
       </div>
       <div className="now-playing-scrim" aria-hidden="true" />

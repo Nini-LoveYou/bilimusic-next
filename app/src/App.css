@@ -6437,7 +6437,11 @@
       object-fit: cover;
       filter: blur(64px) saturate(1.15);
       transform: scale(1.12);
-      /* 封面迟到时淡入而非闪进：key 换源重挂载即重跑动画，缓存命中同样淡入。 */
+      /* 淡入从图片解码完成才起跑（BackgroundCover 挂 is-loaded）：
+         挂载即跑的话首载会在下载期间把动画耗光，出图仍是闪进。 */
+      opacity: 0;
+    }
+    .now-playing-bg img.is-loaded {
       animation: now-playing-bg-in .5s ease both;
     }
     @keyframes now-playing-bg-in {
