@@ -17,7 +17,7 @@ import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
-import { CoverCarousel } from "./CoverCarousel";
+import { CoverCarousel, type CoverOriginRect } from "./CoverCarousel";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { LyricsChooser } from "./LyricsChooser";
@@ -112,6 +112,8 @@ export function NowPlayingView({
   const [introVisible, setIntroVisible] = useState(false);
   // 长按封面/视频 → 光标旁进度圈填满 → 松开进入队列封面轮播。
   const [carouselOpen, setCarouselOpen] = useState(false);
+  const [carouselOrigin, setCarouselOrigin] = useState<CoverOriginRect | null>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
   const [holdRing, setHoldRing] = useState<{ x: number; y: number } | null>(null);
   const [holdReady, setHoldReady] = useState(false);
   const holdTimer = useRef<number | null>(null);
@@ -219,6 +221,10 @@ export function NowPlayingView({
     cancelHold();
     if (armed) {
       suppressCoverClick.current = true;
+      const rect = coverRef.current?.getBoundingClientRect();
+      setCarouselOrigin(
+        rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null,
+      );
       setCarouselOpen(true);
     } else if (heldMs >= HOLD_RING_DELAY_MS) {
       // 圈已出现但没按满：吞掉这次 click，避免顺手触发封面↔视频切换；
@@ -374,7 +380,7 @@ export function NowPlayingView({
 
   return createPortal(
     <div
-      className={exiting ? "now-playing is-exiting" : "now-playing"}
+      className={`now-playing${exiting ? " is-exiting" : ""}${carouselOpen ? " is-carousel" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label="正在播放"
@@ -414,6 +420,7 @@ export function NowPlayingView({
       <div className="now-playing-body">
         <section className="now-playing-left" aria-label="播放控制">
           <div
+            ref={coverRef}
             className={`now-playing-cover${canVideo ? " is-switchable" : ""}${mediaMode === "video" ? " is-video" : ""}`}
             role={canVideo ? "button" : undefined}
             tabIndex={canVideo ? 0 : undefined}
@@ -732,6 +739,7 @@ export function NowPlayingView({
         tracks={queue}
         currentIndex={currentIndex}
         isPlaying={isPlaying}
+        origin={carouselOrigin}
         onClose={() => setCarouselOpen(false)}
         onPlay={(index) => {
           if (index === usePlayerStore.getState().currentIndex) void toggle();

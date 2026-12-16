@@ -6639,72 +6639,52 @@
     }
 
     /* ── 队列封面轮播（长按封面呼出）─────────────────────────
-       盖在播放页之上（59 > 57），队列抽屉 58 被压住、弹窗 65+ 仍在上面。
-       方块底对齐一排：中间最大、两侧按 0.618^距离 缩小并轻微模糊；
-       位移/尺寸全由 CSS 变量驱动，切中心时同一元素平滑滑过去。 */
+       原地变形，不另开页面：透明层从顶栏下沿铺到底（64px），背景/顶栏不动，
+       播放页其余部分加 .is-carousel 淡出。封面从原位（内联坐标）飞到中央，
+       其余封面从它背后展开；退场原路收回后卸载。层级 4：压住页内 body(2)/
+       顶栏(3)，仍在播放页(57)自己的 stacking context 里，抽屉/弹窗照常盖上面。 */
     .cover-carousel {
-      position: fixed;
-      z-index: 59;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 22px;
+      position: absolute;
+      z-index: 4;
+      inset: 64px 0 0;
       overflow: hidden;
       color: #f7f5f2;
-      background: rgba(14, 11, 9, .78);
-      backdrop-filter: blur(26px) saturate(1.1);
-      animation: cover-carousel-in .24s cubic-bezier(.22, .8, .28, 1) both;
       outline: none;
     }
-    .cover-carousel.is-exiting { animation: cover-carousel-out .18s ease both; }
-    @keyframes cover-carousel-in {
-      from { opacity: 0; }
-      to { opacity: 1; }
+    /* 轮播在场：歌词、控制、收起钮淡出让位；封面本体隐去（轮播里的中央块顶上），
+       背景模糊图与深色罩保持原样，看起来是同一页变了形。 */
+    .now-playing.is-carousel .now-playing-lyrics,
+    .now-playing.is-carousel .now-playing-meta,
+    .now-playing.is-carousel .now-playing-timeline,
+    .now-playing.is-carousel .now-playing-transport,
+    .now-playing.is-carousel .now-playing-volume,
+    .now-playing.is-carousel .now-playing-collapse-zone,
+    .now-playing.is-carousel .now-playing-top-actions .lyrics-tools {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .26s ease;
     }
-    @keyframes cover-carousel-out {
-      from { opacity: 1; }
-      to { opacity: 0; }
+    .now-playing.is-carousel .now-playing-cover {
+      opacity: 0;
+      transition: opacity .12s ease;
     }
-    .cover-carousel-close {
-      position: absolute;
-      top: 16px;
-      right: 18px;
-      display: grid;
-      place-items: center;
-      width: 38px;
-      height: 38px;
-      padding: 0;
-      border: 0;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, .08);
-      color: rgba(255, 255, 255, .75);
-      cursor: pointer;
-      transition: background .16s ease, color .16s ease;
-    }
-    .cover-carousel-close:hover { background: rgba(255, 255, 255, .16); color: #fff; }
-    .cover-carousel-close .icon { width: 16px; height: 16px; }
-    .cover-carousel-stage {
-      position: relative;
-      width: 100%;
-      /* 高度交给中央方块（内联 --cover-size），底对齐由 item 的 bottom 实现。 */
-      height: var(--stage-height, 340px);
-      flex: 0 0 auto;
+    .now-playing-lyrics,
+    .now-playing-meta,
+    .now-playing-timeline,
+    .now-playing-transport,
+    .now-playing-volume,
+    .now-playing-cover {
+      transition: opacity .3s ease .06s;
     }
     .cover-carousel-item {
       position: absolute;
-      left: 50%;
-      bottom: 0;
-      width: var(--cover-size);
-      height: var(--cover-size);
-      opacity: var(--cover-opacity);
-      transform: translateX(calc(var(--cover-x) - 50%));
+      left: 0;
+      top: 0;
       transition:
-        transform .34s cubic-bezier(.22, .8, .28, 1),
-        width .34s cubic-bezier(.22, .8, .28, 1),
-        height .34s cubic-bezier(.22, .8, .28, 1),
-        opacity .28s ease;
+        transform .38s cubic-bezier(.22, .8, .28, 1),
+        width .38s cubic-bezier(.22, .8, .28, 1),
+        height .38s cubic-bezier(.22, .8, .28, 1),
+        opacity .3s ease;
       will-change: transform, width, height;
     }
     .cover-carousel-cover {
@@ -6714,10 +6694,10 @@
       height: 100%;
       padding: 0;
       border: 0;
-      border-radius: clamp(8px, calc(var(--cover-size) * .045), 14px);
+      border-radius: 14px;
       overflow: hidden;
       background: linear-gradient(145deg, #274e55, #0f1719 68%);
-      box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
       cursor: pointer;
     }
     .cover-carousel-cover img {
@@ -6790,13 +6770,20 @@
       transform: scale(1);
     }
     .cover-carousel-meta {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 4px;
       max-width: min(560px, 80vw);
       text-align: center;
+      opacity: 0;
+      transition: opacity .3s ease .1s;
+      pointer-events: none;
     }
+    .cover-carousel.is-settled .cover-carousel-meta { opacity: 1; }
     .cover-carousel-meta strong {
       max-width: 100%;
       overflow: hidden;
@@ -6827,7 +6814,10 @@
       letter-spacing: .04em;
       white-space: nowrap;
       pointer-events: none;
+      opacity: 0;
+      transition: opacity .3s ease .16s;
     }
+    .cover-carousel.is-settled .cover-carousel-hint { opacity: 1; }
     @media (max-width: 900px) {
       .cover-carousel-hint { display: none; }
     }

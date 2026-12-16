@@ -1,4 +1,5 @@
-// v1.0 ｜ 2026-12-16 ｜ 氛围播放页长按呼出的队列封面轮播：底对齐一排、中间最大，
+// v1.1 ｜ 2026-12-16 ｜ 氛围播放页长按呼出的队列封面轮播：原地变形，不另开覆盖层。
+// 封面从原位飞到页面中央，其余封面从它背后展开；歌词/控制淡出、背景不动。
 // 点击侧封/滚轮把目标滑到中间，中央悬停播放键点击才真正切歌；不改动播放状态。
 
 import {
@@ -8,16 +9,24 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { createPortal } from "react-dom";
 import type { PlayerTrack } from "../playerStore";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+
+export interface CoverOriginRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 interface CoverCarouselProps {
   open: boolean;
   tracks: PlayerTrack[];
   currentIndex: number;
   isPlaying: boolean;
+  /** 封面在视口中的原始位置：进场从这里飞出，退场收回这里。 */
+  origin: CoverOriginRect | null;
   onClose: () => void;
   onPlay: (index: number) => void;
 }
@@ -25,29 +34,43 @@ interface CoverCarouselProps {
 interface CoverItemProps {
   track: PlayerTrack;
   distance: number;
-  offsetPx: number;
+  x: number;
+  y: number;
   sizePx: number;
+  opacity: number;
   visible: boolean;
   isCurrent: boolean;
   isPlaying: boolean;
   onSelect: () => void;
 }
 
-/** 中央方块边长：跟窗口宽高走，两侧按 0.618^距离 逐级缩小。 */
+/** 中央方块边长上限系数：两侧按 0.618^距离 逐级缩小。 */
 const CENTER_RATIO = 0.618;
 const MAX_VISIBLE_DISTANCE = 4;
 const WHEEL_STEP_PX = 60;
-const EXIT_MS = 180;
+/** 与 App.css 顶部横带高度一致：轮播不遮顶栏，窗口三键仍可用。 */
+const TOP_BAR = 64;
+/** 位移/尺寸过渡时长；退场等它播完再卸载。 */
+const MORPH_MS = 380;
 
-function centerSizeFor(width: number, height: number) {
-  return Math.round(Math.min(Math.max(Math.min(width * 0.3, height * 0.5), 180), 380));
+function measureLayout() {
+  const width = window.innerWidth;
+  const height = Math.max(240, window.innerHeight - TOP_BAR);
+  const centerSize = Math.round(
+    Math.min(Math.max(Math.min(width * 0.3, height * 0.52), 180), 400),
+  );
+  // 中央略偏上，给下方标题/提示留位。
+  const bottomY = Math.round(height * 0.46 + centerSize / 2);
+  return { width, height, centerSize, bottomY };
 }
 
 function CoverItem({
   track,
   distance,
-  offsetPx,
+  x,
+  y,
   sizePx,
+  opacity,
   visible,
   isCurrent,
   isPlaying,
@@ -57,9 +80,10 @@ function CoverItem({
   const abs = Math.abs(distance);
   const centered = distance === 0;
   const style = {
-    "--cover-x": `${Math.round(offsetPx)}px`,
-    "--cover-size": `${Math.round(sizePx)}px`,
-    "--cover-opacity": visible ? (centered ? 1 : Math.max(0.42, 0.82 - (abs - 1) * 0.14)) : 0,
+    width: Math.round(sizePx),
+    height: Math.round(sizePx),
+    transform: `translate(${Math.round(x)}px, ${Math.round(y)}px)`,
+    opacity,
     "--cover-blur": centered ? "0px" : `${Math.min(2.4, (abs - 1) * 0.8)}px`,
     zIndex: 20 - abs,
     pointerEvents: visible ? "auto" : "none",
@@ -105,32 +129,50 @@ export function CoverCarousel({
   tracks,
   currentIndex,
   isPlaying,
+  origin,
   onClose,
   onPlay,
 }: CoverCarouselProps) {
   const [selected, setSelected] = useState(currentIndex);
-  const [exiting, setExiting] = useState(false);
-  const [centerSize, setCenterSize] = useState(() =>
-    centerSizeFor(window.innerWidth, window.innerHeight),
-  );
+  // enter：全部叠在封面原位 → settled：展开到位 → exit：收回原位后卸载。
+  const [phase, setPhase] = useState<"enter" | "settled" | "exit">("enter");
+  const [layout, setLayout] = useState(measureLayout);
   const rootRef = useRef<HTMLDivElement>(null);
   const exitTimer = useRef<number | null>(null);
   const wheelAccum = useRef(0);
   const count = tracks.length;
+  // 退场收回的目标位置：播放页在轮播期间可能已切歌/改布局，关闭时重新量。
+  const [exitOrigin, setExitOrigin] = useState<CoverOriginRect | null>(null);
 
   const requestClose = useCallback(() => {
     if (exitTimer.current !== null) return;
-    setExiting(true);
+    const rect = document
+      .querySelector(".now-playing-cover")
+      ?.getBoundingClientRect();
+    setExitOrigin(
+      rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null,
+    );
+    setPhase("exit");
     exitTimer.current = window.setTimeout(() => {
       exitTimer.current = null;
-      setExiting(false);
       onClose();
-    }, EXIT_MS);
+    }, MORPH_MS);
   }, [onClose]);
 
-  // 每次打开都从正在播的那首开始；卸载时清掉退场计时。
+  // 每次打开：从正在播的那首、封面原位开始，下一帧展开（transition 接管飞行）。
   useEffect(() => {
-    if (open) setSelected(currentIndex);
+    if (!open) return;
+    setSelected(currentIndex);
+    setPhase("enter");
+    setLayout(measureLayout());
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setPhase("settled"));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
   }, [open, currentIndex]);
   useEffect(
     () => () => {
@@ -141,9 +183,7 @@ export function CoverCarousel({
 
   useEffect(() => {
     if (!open) return;
-    const measure = () =>
-      setCenterSize(centerSizeFor(window.innerWidth, window.innerHeight));
-    measure();
+    const measure = () => setLayout(measureLayout());
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [open]);
@@ -198,6 +238,7 @@ export function CoverCarousel({
 
   const safeSelected = Math.min(count - 1, Math.max(0, selected));
   const selectedTrack = tracks[safeSelected];
+  const { width, centerSize, bottomY } = layout;
   const gap = Math.max(10, Math.round(centerSize * 0.045));
   const sizeAt = (distance: number) =>
     centerSize * Math.pow(CENTER_RATIO, Math.abs(distance));
@@ -211,13 +252,19 @@ export function CoverCarousel({
     }
     return sign * offset;
   };
+  // 封面原位换算到轮播坐标系（轮播从顶栏下方开始）。
+  const activeOrigin = phase === "exit" ? (exitOrigin ?? origin) : origin;
+  const originBox = activeOrigin
+    ? { x: activeOrigin.left, y: activeOrigin.top - TOP_BAR, size: activeOrigin.width }
+    : { x: width / 2 - centerSize / 2, y: bottomY - centerSize, size: centerSize };
+  const settled = phase === "settled";
   const subtitle = [selectedTrack.artist, selectedTrack.source === "local" ? "本地音乐" : "B站音乐"]
     .filter(Boolean)
     .join(" / ");
 
-  return createPortal(
+  return (
     <div
-      className={`cover-carousel${exiting ? " is-exiting" : ""}`}
+      className={`cover-carousel is-${phase}`}
       role="dialog"
       aria-modal="true"
       aria-label="浏览播放队列"
@@ -227,50 +274,51 @@ export function CoverCarousel({
         if (event.target === event.currentTarget) requestClose();
       }}
     >
-      <button
-        className="cover-carousel-close"
-        type="button"
-        aria-label="返回播放页"
-        title="返回播放页（Esc）"
-        onClick={requestClose}
-      >
-        <Icon name="close" />
-      </button>
+      {tracks.map((track, index) => {
+        const distance = index - safeSelected;
+        // 只挂中心附近的方块（多渲染一格屏幕外的，滑入时不闪现），
+        // 大队列不会一次性解析全部封面。
+        if (Math.abs(distance) > MAX_VISIBLE_DISTANCE + 1) return null;
+        const visible = settled && Math.abs(distance) <= MAX_VISIBLE_DISTANCE;
+        const centered = distance === 0;
+        const size = settled ? sizeAt(distance) : originBox.size;
+        const x = settled
+          ? width / 2 + offsetAt(distance) - size / 2
+          : originBox.x;
+        const y = settled ? bottomY - size : originBox.y;
+        const opacity = settled
+          ? centered
+            ? 1
+            : Math.max(0.42, 0.82 - (Math.abs(distance) - 1) * 0.14)
+          : centered
+            ? 1
+            : 0;
+        return (
+          <CoverItem
+            key={track.id}
+            track={track}
+            distance={distance}
+            x={x}
+            y={y}
+            sizePx={size}
+            opacity={opacity}
+            visible={visible}
+            isCurrent={index === currentIndex}
+            isPlaying={isPlaying}
+            onSelect={() => {
+              if (centered) {
+                onPlay(index);
+                requestClose();
+              } else setSelected(index);
+            }}
+          />
+        );
+      })}
       <div
-        className="cover-carousel-stage"
-        style={{ "--stage-height": `${centerSize}px` } as CSSProperties}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) requestClose();
-        }}
+        className="cover-carousel-meta"
+        style={{ top: bottomY + 26 }}
+        aria-live="polite"
       >
-        {tracks.map((track, index) => {
-          const distance = index - safeSelected;
-          // 只挂中心附近的方块（多渲染一格屏幕外的，滑入时不闪现），
-          // 大队列不会一次性解析全部封面。
-          if (Math.abs(distance) > MAX_VISIBLE_DISTANCE + 1) return null;
-          const visible = Math.abs(distance) <= MAX_VISIBLE_DISTANCE;
-          const centered = distance === 0;
-          return (
-            <CoverItem
-              key={track.id}
-              track={track}
-              distance={distance}
-              offsetPx={offsetAt(distance)}
-              sizePx={sizeAt(distance)}
-              visible={visible}
-              isCurrent={index === currentIndex}
-              isPlaying={isPlaying}
-              onSelect={() => {
-                if (centered) {
-                  onPlay(index);
-                  requestClose();
-                } else setSelected(index);
-              }}
-            />
-          );
-        })}
-      </div>
-      <div className="cover-carousel-meta" aria-live="polite">
         <strong>{selectedTrack.title}</strong>
         <span>{subtitle}</span>
         <span className="cover-carousel-count">
@@ -280,7 +328,6 @@ export function CoverCarousel({
       <span className="cover-carousel-hint" aria-hidden="true">
         滚轮或点击切换 · 点中央封面播放 · Esc 返回
       </span>
-    </div>,
-    document.body,
+    </div>
   );
 }
