@@ -1,6 +1,6 @@
 [package]
 name = "bilimusic-next"
-version = "0.1.0"
+version = "0.2.0"
 description = "A lightweight desktop music player"
 authors = ["BiliMusic Next"]
 edition = "2024"
