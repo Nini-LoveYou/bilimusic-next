@@ -1,4 +1,4 @@
-// v1.5 ｜ 2026-12-16 ｜ 修饰键钩内自记账；show_main 同步 ShowWindow 兜底
+// v1.6 ｜ 2026-12-16 ｜ 吞抬起后补发注入抬起复位系统按键态，修复 Alt 卡长按
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
@@ -149,6 +149,10 @@ unsafe extern "system" fn keyboard_hook(
             if !STATE.pending.swap(false, Ordering::Relaxed) {
                 return CallNextHookEx(None, code, wparam, lparam);
             }
+            // 吞掉真实抬起会让系统按键态停在「按住」（按下已放行、抬起被拦，
+            // 之后所有输入都带修饰键）。吞键后立刻注入一个空键 + 本键抬起：
+            // 注入抬起把系统状态复位，空键夹在中间取消前台应用的 Alt 菜单激活。
+            release_modifier_system_state(target_vk);
             let now = windows::Win32::System::SystemInformation::GetTickCount() as i32;
             let last = STATE.last_fire_ms.load(Ordering::Relaxed);
             if now.wrapping_sub(last) >= 0 && now.wrapping_sub(last) < 350 {
@@ -190,8 +194,38 @@ unsafe extern "system" fn keyboard_hook(
         if info.flags.0 & 0x80 == 0 {
             STATE.pending.store(true, Ordering::Relaxed);
         }
-        // 按下不吞：吞了 Alt 按下，前台应用的菜单态可能错乱；抬起时再吞。
+        // 按下不吞：吞了按下，Alt+Tab 等系统组合会失灵；抬起时才吞并补注入。
         CallNextHookEx(None, code, wparam, lparam)
+    }
+}
+
+/// 注入「空键按下/抬起 + 目标修饰键抬起」，复位被吞抬起留下的系统按住态。
+/// 注入事件带 INJECTED 标志，本钩子对它们的处理是直通的（pending 已清）。
+#[cfg(windows)]
+unsafe fn release_modifier_system_state(vk: u32) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+        VIRTUAL_KEY,
+    };
+    let key_input = |code: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(code),
+                wScan: 0,
+                dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let inputs = [
+        key_input(0xff, false),
+        key_input(0xff, true),
+        key_input(vk as u16, true),
+    ];
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
     }
 }
 
