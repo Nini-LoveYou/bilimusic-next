@@ -186,6 +186,18 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = main.show();
         let _ = main.unminimize();
         let _ = main.set_focus();
+        // tao 的 show() 走异步事件队列，从钩子线程的命令路径调用时可能
+        // 还没执行到就返回 Ok；这里直接同步 ShowWindow 兜底，确保窗口
+        // 真的可见（重复 SW_SHOW 对已可见窗口无副作用）。
+        #[cfg(windows)]
+        if let Ok(hwnd) = main.hwnd() {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                ShowWindow, SW_SHOW,
+            };
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_SHOW);
+            }
+        }
     }
 }
 

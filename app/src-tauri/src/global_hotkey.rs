@@ -1,10 +1,10 @@
-// v1.1 ｜ 2026-12-16 ｜ 收放热键改在抬起时触发：按下时候选、他键作废、抬起执行
+// v1.5 ｜ 2026-12-16 ｜ 修饰键钩内自记账；show_main 同步 ShowWindow 兜底
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 /// 前端换算好的热键：Win32 修饰键位掩码 + 虚拟键码。
-#[derive(Clone, Copy, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
 pub struct Hotkey {
     pub modifiers: u32,
     pub vk: u32,
@@ -17,6 +17,10 @@ struct HotkeyState {
     /// 按下并通过修饰键校验后成为候选；期间按了别的键就作废，抬起才执行。
     pending: AtomicBool,
     last_fire_ms: AtomicI32,
+    /// 钩内自己记账的修饰键按住位（bit0=Ctrl bit1=Alt bit2=Shift bit3=Win）。
+    /// GetAsyncKeyState 在低级钩子回调里常读到滞后值（按下消息到达时
+    /// 异步状态还没置位），导致 side_match 永远 false、候选立不起来。
+    modifier_bits: AtomicU32,
 }
 
 static STATE: HotkeyState = HotkeyState {
@@ -25,6 +29,7 @@ static STATE: HotkeyState = HotkeyState {
     armed: AtomicBool::new(false),
     pending: AtomicBool::new(false),
     last_fire_ms: AtomicI32::new(0),
+    modifier_bits: AtomicU32::new(0),
 };
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
@@ -82,7 +87,6 @@ unsafe extern "system" fn keyboard_hook(
     wparam: windows::Win32::Foundation::WPARAM,
     lparam: windows::Win32::Foundation::LPARAM,
 ) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
@@ -92,16 +96,31 @@ unsafe extern "system" fn keyboard_hook(
             return CallNextHookEx(None, code, wparam, lparam);
         }
         let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        // 注入事件不处理，避免和自己或自动化工具打架。
-        if info.flags.0 & 0x10 != 0 {
-            return CallNextHookEx(None, code, wparam, lparam);
-        }
         let message = wparam.0 as u32;
         let target_vk = STATE.vk.load(Ordering::Relaxed);
+        // 注入位（0x10 INJECTED / 0x02 LOWER_IL_INJECTED）不拦：
+        // keybd_event 同完整性注入也带 0x10，拦了会丢工具按键；
+        // 0x20 是扩展键位（右 Alt 必带），与注入无关。
+        // 自触发防连发由 last_fire_ms 兜底。
         if target_vk == 0 || info.vkCode != target_vk {
             if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
                 // 期间按了别的键：这是组合键，取消候选，也不吞任何键。
                 STATE.pending.store(false, Ordering::Relaxed);
+            }
+            // 记账所有修饰键的按下/抬起（左右都算进通用位）。
+            let bit = match info.vkCode {
+                0x11 | 0xa2 | 0xa3 => Some(0x1u32),
+                0x12 | 0xa4 | 0xa5 => Some(0x2),
+                0x10 | 0xa0 | 0xa1 => Some(0x4),
+                0x5b | 0x5c => Some(0x8),
+                _ => None,
+            };
+            if let Some(bit) = bit {
+                if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+                    STATE.modifier_bits.fetch_or(bit, Ordering::Relaxed);
+                } else if message == WM_KEYUP || message == WM_SYSKEYUP {
+                    STATE.modifier_bits.fetch_and(!bit, Ordering::Relaxed);
+                }
             }
             return CallNextHookEx(None, code, wparam, lparam);
         }
@@ -109,6 +128,17 @@ unsafe extern "system" fn keyboard_hook(
         let is_up = message == WM_KEYUP || message == WM_SYSKEYUP;
         if !is_down && !is_up {
             return CallNextHookEx(None, code, wparam, lparam);
+        }
+        // 目标修饰键的抬起先清账，再做候选判定。
+        let target_bit = match target_vk {
+            0xa2 | 0xa3 => 0x1u32,
+            0xa4 | 0xa5 => 0x2,
+            0xa0 | 0xa1 => 0x4,
+            0x5b | 0x5c => 0x8,
+            _ => 0,
+        };
+        if is_up && target_bit != 0 {
+            STATE.modifier_bits.fetch_and(!target_bit, Ordering::Relaxed);
         }
         // 只在主窗口不可见时接管：可见时交给 WebView 的 keyup 判定，避免双触发。
         if MAIN_VISIBLE.load(Ordering::Relaxed) {
@@ -133,11 +163,12 @@ unsafe extern "system" fn keyboard_hook(
             return windows::Win32::Foundation::LRESULT(1);
         }
         let modifiers = STATE.modifiers.load(Ordering::Relaxed);
-        let pressed = |vk: i32| GetAsyncKeyState(vk) as u16 & 0x8000 != 0;
-        let ctrl = pressed(0x11);
-        let alt = pressed(0x12);
-        let shift = pressed(0x10);
-        let win = pressed(0x5b) || pressed(0x5c);
+        // 目标键自身的按下消息先记进账，再比对（此刻它刚按下）。
+        let bits = STATE.modifier_bits.load(Ordering::Relaxed) | target_bit;
+        let ctrl = bits & 0x1 != 0;
+        let alt = bits & 0x2 != 0;
+        let shift = bits & 0x4 != 0;
+        let win = bits & 0x8 != 0;
         let want_ctrl = modifiers & 0x2 != 0;
         let want_alt = modifiers & 0x1 != 0;
         let want_shift = modifiers & 0x4 != 0;
@@ -147,22 +178,10 @@ unsafe extern "system" fn keyboard_hook(
         let target_is_alt = target_vk == 0xa4 || target_vk == 0xa5;
         let target_is_shift = target_vk == 0xa0 || target_vk == 0xa1;
         let target_is_win = target_vk == 0x5b || target_vk == 0x5c;
-        let side_match = match target_vk {
-            0xa2 => pressed(0xa2),
-            0xa3 => pressed(0xa3),
-            0xa4 => pressed(0xa4),
-            0xa5 => pressed(0xa5),
-            0xa0 => pressed(0xa0),
-            0xa1 => pressed(0xa1),
-            0x5b => pressed(0x5b),
-            0x5c => pressed(0x5c),
-            _ => true,
-        };
         if (ctrl && !target_is_ctrl) != want_ctrl
             || (alt && !target_is_alt) != want_alt
             || (shift && !target_is_shift) != want_shift
             || (win && !target_is_win) != want_win
-            || !side_match
         {
             STATE.pending.store(false, Ordering::Relaxed);
             return CallNextHookEx(None, code, wparam, lparam);
