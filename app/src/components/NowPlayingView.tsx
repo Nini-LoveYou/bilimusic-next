@@ -37,21 +37,30 @@ interface NowPlayingViewProps {
 }
 
 /** 铺底封面：挂载时动画不跑（首载下载期间会把 0.5s 耗光），
-    decode 完成后才挂 is-loaded 起淡入；缓存命中 decode 立即 resolve，同样淡入。 */
-function BackgroundCover({ src, onError }: { src: string; onError: () => void }) {
+    decode 完成且 reveal 放行才挂 is-loaded 起淡入；缓存命中同样淡入。
+    reveal=false 用于轮播收回期间：新背景先备好，封面落位后才淡入。 */
+function BackgroundCover({
+  src,
+  reveal,
+  onError,
+}: {
+  src: string;
+  reveal: boolean;
+  onError: () => void;
+}) {
   const ref = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     const img = ref.current;
     if (!img) return;
     let cancelled = false;
-    const reveal = () => {
+    const revealNow = () => {
       if (!cancelled) setLoaded(true);
     };
     if (typeof img.decode === "function") {
-      img.decode().then(reveal, () => {});
+      img.decode().then(revealNow, () => {});
     } else if (img.complete && img.naturalWidth > 0) {
-      reveal();
+      revealNow();
     }
     return () => {
       cancelled = true;
@@ -59,9 +68,8 @@ function BackgroundCover({ src, onError }: { src: string; onError: () => void })
   }, [src]);
   return (
     <img
-      key={src}
       ref={ref}
-      className={loaded ? "is-loaded" : undefined}
+      className={loaded && reveal ? "is-loaded" : undefined}
       src={src}
       alt=""
       onLoad={() => setLoaded(true)}
@@ -161,6 +169,10 @@ export function NowPlayingView({
     currentTrack?.sourceCoverUrl || currentTrack?.coverUrl,
     "detail",
   );
+  // 收回期间垫底的旧铺底：切歌瞬间 cover.src 已换新，旧图多留到淡入完成。
+  const lastBgSrc = useRef("");
+  if (cover.src && !carouselClosing) lastBgSrc.current = cover.src;
+  const heldBgSrc = carouselClosing ? lastBgSrc.current : "";
   const { mounted, exiting } = useExitPresence(open);
 
   const bilibiliSource =
@@ -424,8 +436,18 @@ export function NowPlayingView({
       tabIndex={-1}
     >
       <div className="now-playing-bg" aria-hidden="true">
+        {/* 收回期间旧背景垫底不卸：新背景（缓存命中也）等封面落位、
+            carouselClosing 结束才起淡入，叠在旧图上淡入完成后旧的才退。 */}
+        {heldBgSrc && heldBgSrc !== cover.src ? (
+          <img key={`old:${heldBgSrc}`} className="is-loaded bg-outgoing" src={heldBgSrc} alt="" />
+        ) : null}
         {cover.src ? (
-          <BackgroundCover key={cover.src} src={cover.src} onError={cover.handleError} />
+          <BackgroundCover
+            key={cover.src}
+            src={cover.src}
+            reveal={!carouselClosing}
+            onError={cover.handleError}
+          />
         ) : null}
       </div>
       <div className="now-playing-scrim" aria-hidden="true" />
