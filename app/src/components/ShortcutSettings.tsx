@@ -1,4 +1,4 @@
-// v1.1 ｜ 2026-12-16 ｜ 设置页快捷键：任意键/组合键录制、冲突拦截与恢复默认
+// v1.2 ｜ 2026-12-16 ｜ 设置页快捷键：紧凑网格、任意键/组合键录制与恢复默认
 
 import { useEffect, useState } from "react";
 import {
@@ -172,28 +172,17 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
       {SHORTCUT_GROUPS.map((group) => (
         <div className="settings-shortcut-group-block" key={group.name}>
           <h3 className="settings-shortcut-group">{group.name}</h3>
-          {group.actions.map((action) => {
-            const binding = bindings[action.id];
-            const isRecording = recording === action.id;
-            const isCustomized = binding !== action.defaultBinding;
-            const bindingLabel = formatShortcutBinding(binding);
-            return (
-              <div className="settings-field settings-shortcut-row" key={action.id}>
-                <span>
-                  <strong>{action.label}</strong>
-                  <small>{action.description}</small>
-                </span>
-                <div className="settings-shortcut-controls">
-                  {isCustomized ? (
-                    <button
-                      className="settings-shortcut-reset"
-                      type="button"
-                      aria-label={`恢复「${action.label}」默认按键`}
-                      onClick={() => resetOne(action.id)}
-                    >
-                      恢复默认
-                    </button>
-                  ) : null}
+          <div className="settings-shortcut-grid">
+            {group.actions.map((action) => {
+              const binding = bindings[action.id];
+              const isRecording = recording === action.id;
+              const isCustomized = binding !== action.defaultBinding;
+              const bindingLabel = formatShortcutBinding(binding);
+              return (
+                <div
+                  className={`settings-shortcut-item${isCustomized ? " is-customized" : ""}`}
+                  key={action.id}
+                >
                   <button
                     className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
                     type="button"
@@ -203,10 +192,21 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
                   >
                     {isRecording ? "按下新键…" : bindingLabel}
                   </button>
+                  <span className="settings-shortcut-label">{action.label}</span>
+                  {isCustomized ? (
+                    <button
+                      className="settings-shortcut-reset"
+                      type="button"
+                      aria-label={`恢复「${action.label}」默认按键`}
+                      onClick={() => resetOne(action.id)}
+                    >
+                      恢复
+                    </button>
+                  ) : null}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       ))}
 

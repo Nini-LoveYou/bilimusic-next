@@ -19,7 +19,6 @@ export type ShortcutActionId =
 export interface ConfigurableShortcut {
   id: ShortcutActionId;
   label: string;
-  description: string;
   defaultBinding: string;
   group: string;
   /** 按住按键时是否连续触发（进度、音量）。 */
@@ -32,14 +31,12 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "play-pause",
     label: "播放 / 暂停",
-    description: "切换当前歌曲的播放状态。",
     defaultBinding: "Space",
     group: "播放与进度",
   },
   {
     id: "seek-back",
     label: "快退 5 秒",
-    description: "当前进度回退 5 秒，按住可连续回退。",
     defaultBinding: "ArrowLeft",
     group: "播放与进度",
     continuous: true,
@@ -48,7 +45,6 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "seek-forward",
     label: "快进 5 秒",
-    description: "当前进度前进 5 秒，按住可连续前进。",
     defaultBinding: "ArrowRight",
     group: "播放与进度",
     continuous: true,
@@ -57,7 +53,6 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "seek-back-large",
     label: "快退 30 秒",
-    description: "当前进度回退 30 秒，按住可连续回退。",
     defaultBinding: "shift+ArrowLeft",
     group: "播放与进度",
     continuous: true,
@@ -66,7 +61,6 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "seek-forward-large",
     label: "快进 30 秒",
-    description: "当前进度前进 30 秒，按住可连续前进。",
     defaultBinding: "shift+ArrowRight",
     group: "播放与进度",
     continuous: true,
@@ -75,7 +69,6 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "volume-up",
     label: "音量 +5%",
-    description: "音量调高 5%，按住可连续调高。",
     defaultBinding: "ArrowUp",
     group: "音量",
     continuous: true,
@@ -84,7 +77,6 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "volume-down",
     label: "音量 -5%",
-    description: "音量调低 5%，按住可连续调低。",
     defaultBinding: "ArrowDown",
     group: "音量",
     continuous: true,
@@ -93,49 +85,42 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
   {
     id: "toggle-mute",
     label: "静音 / 取消静音",
-    description: "切换当前播放器的静音状态。",
     defaultBinding: "KeyM",
     group: "快捷操作",
   },
   {
     id: "like",
     label: "喜欢 / 取消喜欢",
-    description: "把当前歌曲加入或移出「我喜欢的音乐」。",
     defaultBinding: "KeyL",
     group: "快捷操作",
   },
   {
     id: "next",
     label: "下一首",
-    description: "切到播放队列的下一首。",
     defaultBinding: "KeyN",
     group: "快捷操作",
   },
   {
     id: "previous",
     label: "上一首",
-    description: "回到播放队列的上一首。",
     defaultBinding: "KeyP",
     group: "快捷操作",
   },
   {
     id: "cycle-play-mode",
     label: "切换播放模式",
-    description: "在顺序、列表循环、单曲循环和随机播放之间切换。",
     defaultBinding: "KeyR",
     group: "快捷操作",
   },
   {
     id: "toggle-queue",
     label: "播放队列",
-    description: "打开或关闭播放队列抽屉。",
     defaultBinding: "KeyQ",
     group: "快捷操作",
   },
   {
     id: "toggle-now-playing",
     label: "沉浸式播放页",
-    description: "打开或关闭全屏播放页。",
     defaultBinding: "KeyF",
     group: "快捷操作",
   },

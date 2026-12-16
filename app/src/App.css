@@ -7930,41 +7930,44 @@
       line-height: 1.5;
     }
 
+    .settings-shortcut-group-block + .settings-shortcut-group-block {
+      margin-top: 14px;
+    }
+
     .settings-shortcut-group {
-      margin: 18px 0 0;
+      margin: 0 0 8px;
       color: var(--muted);
       font-size: 0.71875rem;
       font-weight: 620;
       letter-spacing: .06em;
     }
 
-    .settings-card-head + .settings-shortcut-group-block .settings-shortcut-group {
-      margin-top: 0;
+    .settings-shortcut-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px 20px;
     }
 
-    .settings-shortcut-group + .settings-field {
-      margin-top: 10px;
-    }
-
-    .settings-shortcut-controls {
-      display: inline-flex;
+    .settings-shortcut-item {
+      display: flex;
       align-items: center;
-      flex: 0 0 auto;
       gap: 8px;
+      min-width: 0;
     }
 
     .settings-shortcut-key {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 62px;
-      padding: 7px 14px;
+      flex: 0 0 auto;
+      min-width: 46px;
+      padding: 4px 10px;
       border: 1px solid var(--line);
       border-radius: 999px;
       background: var(--panel-soft);
       color: var(--ink-2);
       font: inherit;
-      font-size: 0.75rem;
+      font-size: 0.71875rem;
       font-weight: 620;
       letter-spacing: .04em;
       white-space: nowrap;
@@ -7984,7 +7987,7 @@
     }
 
     .settings-shortcut-key.is-recording {
-      min-width: 96px;
+      min-width: 76px;
       border-color: var(--line-strong);
       border-style: dashed;
       background: var(--panel);
@@ -7992,14 +7995,28 @@
       letter-spacing: 0;
     }
 
+    .settings-shortcut-label {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--settings-body);
+      font-size: 0.8125rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-shortcut-item.is-customized .settings-shortcut-label {
+      color: var(--ink);
+    }
+
     .settings-shortcut-reset {
-      padding: 6px 8px;
+      flex: 0 0 auto;
+      padding: 3px 6px;
       border: 0;
-      border-radius: 8px;
+      border-radius: 6px;
       background: transparent;
       color: var(--muted);
       font: inherit;
-      font-size: 0.71875rem;
+      font-size: 0.6875rem;
       cursor: pointer;
       transition: color .16s ease, background .16s ease;
     }
@@ -8453,8 +8470,8 @@
         gap: 10px;
       }
 
-      .settings-shortcut-controls {
-        justify-content: flex-end;
+      .settings-shortcut-grid {
+        grid-template-columns: 1fr;
       }
 
       .settings-accent-presets {
