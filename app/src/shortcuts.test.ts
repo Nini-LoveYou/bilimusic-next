@@ -1,23 +1,22 @@
 // @vitest-environment jsdom
-// v1.1 ｜ 2026-12-16 ｜ 全局播放快捷键解析与可配置绑定测试
+// v1.2 ｜ 2026-12-16 ｜ 全局播放快捷键：任意键/组合键解析、绑定偏好与旧值迁移测试
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  canonicalizeShortcutBinding,
   DEFAULT_SHORTCUT_BINDINGS,
-  formatShortcutKey,
-  normalizeShortcutKey,
+  formatShortcutBinding,
   readShortcutBindings,
   resolvePlaybackShortcut,
-  SEEK_LARGE_STEP_SECONDS,
-  SEEK_STEP_SECONDS,
+  shortcutBindingFromEvent,
   subscribeShortcutBindingsChange,
-  VOLUME_STEP,
   writeShortcutBindings,
 } from "./shortcuts";
 
-function key(
-  value: string,
+function keyEvent(
+  code: string,
   modifiers: Partial<{
+    key: string;
     ctrlKey: boolean;
     metaKey: boolean;
     altKey: boolean;
@@ -26,7 +25,8 @@ function key(
   }> = {},
 ) {
   return {
-    key: value,
+    code,
+    key: modifiers.key ?? code,
     ctrlKey: false,
     metaKey: false,
     altKey: false,
@@ -41,62 +41,70 @@ describe("resolvePlaybackShortcut", () => {
     localStorage.clear();
   });
 
-  it("方向键调整进度与音量，按住 Shift 大步快进", () => {
-    expect(resolvePlaybackShortcut(key("ArrowRight"))).toEqual({
-      type: "seek",
-      delta: SEEK_STEP_SECONDS,
-    });
-    expect(resolvePlaybackShortcut(key("ArrowLeft"))).toEqual({
-      type: "seek",
-      delta: -SEEK_STEP_SECONDS,
-    });
-    expect(resolvePlaybackShortcut(key("ArrowRight", { shiftKey: true }))).toEqual({
-      type: "seek",
-      delta: SEEK_LARGE_STEP_SECONDS,
-    });
-    expect(resolvePlaybackShortcut(key("ArrowLeft", { shiftKey: true }))).toEqual({
-      type: "seek",
-      delta: -SEEK_LARGE_STEP_SECONDS,
-    });
-    expect(resolvePlaybackShortcut(key("ArrowUp"))).toEqual({
-      type: "volume",
-      delta: VOLUME_STEP,
-    });
-    expect(resolvePlaybackShortcut(key("ArrowDown"))).toEqual({
-      type: "volume",
-      delta: -VOLUME_STEP,
-    });
+  it("默认绑定覆盖播放、进度、音量与全部快捷操作", () => {
+    expect(resolvePlaybackShortcut(keyEvent("Space"))).toBe("play-pause");
+    expect(resolvePlaybackShortcut(keyEvent("ArrowLeft"))).toBe("seek-back");
+    expect(resolvePlaybackShortcut(keyEvent("ArrowRight"))).toBe("seek-forward");
+    expect(resolvePlaybackShortcut(keyEvent("ArrowLeft", { shiftKey: true }))).toBe(
+      "seek-back-large",
+    );
+    expect(resolvePlaybackShortcut(keyEvent("ArrowRight", { shiftKey: true }))).toBe(
+      "seek-forward-large",
+    );
+    expect(resolvePlaybackShortcut(keyEvent("ArrowUp"))).toBe("volume-up");
+    expect(resolvePlaybackShortcut(keyEvent("ArrowDown"))).toBe("volume-down");
+    expect(resolvePlaybackShortcut(keyEvent("KeyM"))).toBe("toggle-mute");
+    expect(resolvePlaybackShortcut(keyEvent("KeyL"))).toBe("like");
+    expect(resolvePlaybackShortcut(keyEvent("KeyN"))).toBe("next");
+    expect(resolvePlaybackShortcut(keyEvent("KeyP"))).toBe("previous");
+    expect(resolvePlaybackShortcut(keyEvent("KeyR"))).toBe("cycle-play-mode");
+    expect(resolvePlaybackShortcut(keyEvent("KeyQ"))).toBe("toggle-queue");
+    expect(resolvePlaybackShortcut(keyEvent("KeyF"))).toBe("toggle-now-playing");
   });
 
-  it("字母键不区分大小写", () => {
-    expect(resolvePlaybackShortcut(key("m"))).toEqual({ type: "toggle-mute" });
-    expect(resolvePlaybackShortcut(key("M"))).toEqual({ type: "toggle-mute" });
-    expect(resolvePlaybackShortcut(key("l"))).toEqual({ type: "like" });
-    expect(resolvePlaybackShortcut(key("N"))).toEqual({ type: "next" });
-    expect(resolvePlaybackShortcut(key("p"))).toEqual({ type: "previous" });
-    expect(resolvePlaybackShortcut(key("R"))).toEqual({ type: "cycle-play-mode" });
-    expect(resolvePlaybackShortcut(key("q"))).toEqual({ type: "toggle-queue" });
-    expect(resolvePlaybackShortcut(key("F"))).toEqual({ type: "toggle-now-playing" });
+  it("支持功能键、导航键、标点键和修饰键组合", () => {
+    const bindings = {
+      ...DEFAULT_SHORTCUT_BINDINGS,
+      next: "F5",
+      previous: "Delete",
+      "toggle-mute": "ctrl+shift+KeyM",
+      like: "alt+Digit1",
+      "toggle-queue": "ctrl+Slash",
+    };
+
+    expect(resolvePlaybackShortcut(keyEvent("F5"), bindings)).toBe("next");
+    expect(resolvePlaybackShortcut(keyEvent("Delete"), bindings)).toBe("previous");
+    expect(
+      resolvePlaybackShortcut(keyEvent("KeyM", { ctrlKey: true, shiftKey: true }), bindings),
+    ).toBe("toggle-mute");
+    expect(resolvePlaybackShortcut(keyEvent("KeyM"), bindings)).toBeNull();
+    expect(resolvePlaybackShortcut(keyEvent("Digit1", { altKey: true }), bindings)).toBe(
+      "like",
+    );
+    expect(
+      resolvePlaybackShortcut(keyEvent("Slash", { ctrlKey: true }), bindings),
+    ).toBe("toggle-queue");
+    expect(resolvePlaybackShortcut(keyEvent("Slash"), bindings)).toBeNull();
   });
 
-  it("忽略输入法组合键、修饰键和未绑定按键", () => {
-    expect(resolvePlaybackShortcut(key("m", { isComposing: true }))).toBeNull();
-    expect(resolvePlaybackShortcut(key("l", { ctrlKey: true }))).toBeNull();
-    expect(resolvePlaybackShortcut(key("n", { metaKey: true }))).toBeNull();
-    expect(resolvePlaybackShortcut(key("p", { altKey: true }))).toBeNull();
-    expect(resolvePlaybackShortcut(key(" "))).toBeNull();
-    expect(resolvePlaybackShortcut(key("x"))).toBeNull();
+  it("忽略输入法组合、纯修饰键、Esc 与未绑定按键", () => {
+    expect(
+      resolvePlaybackShortcut(keyEvent("KeyM", { isComposing: true })),
+    ).toBeNull();
+    expect(
+      resolvePlaybackShortcut(keyEvent("ControlLeft", { key: "Control" })),
+    ).toBeNull();
+    expect(
+      resolvePlaybackShortcut(keyEvent("ShiftLeft", { key: "Shift", shiftKey: true })),
+    ).toBeNull();
+    expect(resolvePlaybackShortcut(keyEvent("KeyX"))).toBeNull();
+    expect(resolvePlaybackShortcut(keyEvent("Escape", { key: "Escape" }))).toBeNull();
   });
 
-  it("按自定义绑定解析字母键，未绑定的旧按键不再生效", () => {
-    const bindings = { ...DEFAULT_SHORTCUT_BINDINGS, next: "x" };
-    expect(resolvePlaybackShortcut(key("x"), bindings)).toEqual({ type: "next" });
-    expect(resolvePlaybackShortcut(key("X"), bindings)).toEqual({ type: "next" });
-    expect(resolvePlaybackShortcut(key("n"), bindings)).toBeNull();
-    expect(resolvePlaybackShortcut(key("ArrowRight"), bindings)).toEqual({
-      type: "seek",
-      delta: SEEK_STEP_SECONDS,
-    });
+  it("自定义绑定替换原按键", () => {
+    const bindings = { ...DEFAULT_SHORTCUT_BINDINGS, next: "KeyX" };
+    expect(resolvePlaybackShortcut(keyEvent("KeyX"), bindings)).toBe("next");
+    expect(resolvePlaybackShortcut(keyEvent("KeyN"), bindings)).toBeNull();
   });
 });
 
@@ -112,7 +120,7 @@ describe("快捷键绑定偏好", () => {
   it("写入自定义绑定后可读回并通知订阅者", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeShortcutBindingsChange(listener);
-    const next = { ...DEFAULT_SHORTCUT_BINDINGS, next: "x" };
+    const next = { ...DEFAULT_SHORTCUT_BINDINGS, next: "F5" };
 
     expect(writeShortcutBindings(next)).toBe(true);
     expect(readShortcutBindings()).toEqual(next);
@@ -120,35 +128,88 @@ describe("快捷键绑定偏好", () => {
     unsubscribe();
   });
 
-  it("读取时忽略非法键，重复按键退回默认", () => {
+  it("旧版小写字母和数字绑定会迁移成物理键码", () => {
     localStorage.setItem(
       "bilimusic-shortcut-bindings",
-      JSON.stringify({ "toggle-mute": "!", like: "m" }),
+      JSON.stringify({ "toggle-mute": "j", like: "7" }),
     );
 
     const bindings = readShortcutBindings();
-    expect(bindings["toggle-mute"]).toBe("m");
-    expect(bindings.like).toBe("l");
+    expect(bindings["toggle-mute"]).toBe("KeyJ");
+    expect(bindings.like).toBe("Digit7");
+  });
+
+  it("读取时忽略非法键并处理重复绑定", () => {
+    localStorage.setItem(
+      "bilimusic-shortcut-bindings",
+      JSON.stringify({ like: "!", next: "KeyM" }),
+    );
+
+    const bindings = readShortcutBindings();
+    expect(bindings.like).toBe("KeyL");
+    expect(bindings.next).toBe("KeyN");
+    expect(bindings["toggle-mute"]).toBe("KeyM");
     expect(new Set(Object.values(bindings)).size).toBe(Object.keys(bindings).length);
   });
 
-  it("合法的换绑组合原样保留", () => {
+  it("合法的组合键换绑原样保留", () => {
     localStorage.setItem(
       "bilimusic-shortcut-bindings",
-      JSON.stringify({ "toggle-mute": "l", like: "m" }),
+      JSON.stringify({
+        "toggle-mute": "KeyL",
+        like: "KeyM",
+        next: "ctrl+shift+KeyM",
+      }),
     );
 
     const bindings = readShortcutBindings();
-    expect(bindings["toggle-mute"]).toBe("l");
-    expect(bindings.like).toBe("m");
+    expect(bindings["toggle-mute"]).toBe("KeyL");
+    expect(bindings.like).toBe("KeyM");
+    expect(bindings.next).toBe("ctrl+shift+KeyM");
   });
 
-  it("只接受单个字母或数字，展示时转成大写", () => {
-    expect(normalizeShortcutKey("M")).toBe("m");
-    expect(normalizeShortcutKey("7")).toBe("7");
-    expect(normalizeShortcutKey(" ")).toBeNull();
-    expect(normalizeShortcutKey("ArrowLeft")).toBeNull();
-    expect(normalizeShortcutKey("!")).toBeNull();
-    expect(formatShortcutKey("m")).toBe("M");
+  it("校验并规范化绑定字符串", () => {
+    expect(canonicalizeShortcutBinding("shift+ctrl+KeyM")).toBe("ctrl+shift+KeyM");
+    expect(canonicalizeShortcutBinding("ctrl+KeyM")).toBe("ctrl+KeyM");
+    expect(canonicalizeShortcutBinding("KeyM")).toBe("KeyM");
+    expect(canonicalizeShortcutBinding("F5")).toBe("F5");
+    expect(canonicalizeShortcutBinding("Slash")).toBeNull();
+    expect(canonicalizeShortcutBinding("shift+Slash")).toBe("shift+Slash");
+    expect(canonicalizeShortcutBinding("Escape")).toBeNull();
+    expect(canonicalizeShortcutBinding("ctrl+Escape")).toBeNull();
+    expect(canonicalizeShortcutBinding("ctrl+ctrl+KeyM")).toBeNull();
+    expect(canonicalizeShortcutBinding("?")).toBeNull();
+  });
+});
+
+describe("按键采集与展示", () => {
+  it("把键盘事件转成物理键码加修饰键组合", () => {
+    expect(shortcutBindingFromEvent(keyEvent("KeyM", { key: "m" }))).toBe("KeyM");
+    expect(
+      shortcutBindingFromEvent(
+        keyEvent("KeyM", { key: "M", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe("ctrl+shift+KeyM");
+    expect(shortcutBindingFromEvent(keyEvent("F5"))).toBe("F5");
+    expect(shortcutBindingFromEvent(keyEvent("Delete"))).toBe("Delete");
+    expect(
+      shortcutBindingFromEvent(keyEvent("ControlLeft", { key: "Control" })),
+    ).toBeNull();
+    expect(shortcutBindingFromEvent(keyEvent("Escape", { key: "Escape" }))).toBeNull();
+    expect(
+      shortcutBindingFromEvent(keyEvent("KeyM", { isComposing: true })),
+    ).toBeNull();
+  });
+
+  it("展示成可读按键名", () => {
+    expect(formatShortcutBinding("KeyM")).toBe("M");
+    expect(formatShortcutBinding("Space")).toBe("空格");
+    expect(formatShortcutBinding("shift+ArrowLeft")).toBe("Shift + ←");
+    expect(formatShortcutBinding("ctrl+shift+KeyM")).toBe("Ctrl + Shift + M");
+    expect(formatShortcutBinding("F5")).toBe("F5");
+    expect(formatShortcutBinding("Delete")).toBe("Delete");
+    expect(formatShortcutBinding("alt+Digit1")).toBe("Alt + 1");
+    expect(formatShortcutBinding("ctrl+Slash")).toBe("Ctrl + /");
+    expect(formatShortcutBinding("meta+KeyF")).toBe("Win + F");
   });
 });

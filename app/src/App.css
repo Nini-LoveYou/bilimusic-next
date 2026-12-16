@@ -7930,6 +7930,22 @@
       line-height: 1.5;
     }
 
+    .settings-shortcut-group {
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 0.71875rem;
+      font-weight: 620;
+      letter-spacing: .06em;
+    }
+
+    .settings-card-head + .settings-shortcut-group-block .settings-shortcut-group {
+      margin-top: 0;
+    }
+
+    .settings-shortcut-group + .settings-field {
+      margin-top: 10px;
+    }
+
     .settings-shortcut-controls {
       display: inline-flex;
       align-items: center;
@@ -7951,6 +7967,7 @@
       font-size: 0.75rem;
       font-weight: 620;
       letter-spacing: .04em;
+      white-space: nowrap;
       cursor: pointer;
       transition: border-color .16s ease, color .16s ease, background .16s ease;
     }

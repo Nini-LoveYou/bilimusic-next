@@ -1,14 +1,15 @@
-// v1.0 ｜ 2026-12-16 ｜ 设置页快捷键：点按录制、冲突拦截与恢复默认
+// v1.1 ｜ 2026-12-16 ｜ 设置页快捷键：任意键/组合键录制、冲突拦截与恢复默认
 
 import { useEffect, useState } from "react";
 import {
   CONFIGURABLE_SHORTCUTS,
   DEFAULT_SHORTCUT_BINDINGS,
-  formatShortcutKey,
-  normalizeShortcutKey,
+  formatShortcutBinding,
   readShortcutBindings,
+  shortcutBindingFromEvent,
   writeShortcutBindings,
-  type ConfigurableShortcutAction,
+  type ConfigurableShortcut,
+  type ShortcutActionId,
   type ShortcutBindings,
 } from "../shortcuts";
 
@@ -16,14 +17,30 @@ interface ShortcutSettingsProps {
   onNotify: (message: string) => void;
 }
 
+interface ShortcutGroup {
+  name: string;
+  actions: ConfigurableShortcut[];
+}
+
+const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
+  (groups, action) => {
+    const last = groups[groups.length - 1];
+    if (last && last.name === action.group) last.actions.push(action);
+    else groups.push({ name: action.group, actions: [action] });
+    return groups;
+  },
+  [],
+);
+
 const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
+const MODIFIER_EVENT_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
 
 export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
   const [bindings, setBindings] = useState<ShortcutBindings>(readShortcutBindings);
-  const [recording, setRecording] = useState<ConfigurableShortcutAction | null>(null);
+  const [recording, setRecording] = useState<ShortcutActionId | null>(null);
 
   const customized = CONFIGURABLE_SHORTCUTS.some(
-    (action) => bindings[action.id] !== action.defaultKey,
+    (action) => bindings[action.id] !== action.defaultBinding,
   );
 
   const saveBindings = (next: ShortcutBindings) => {
@@ -43,45 +60,50 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
     if (!recordingAction) return;
 
     const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         setRecording(null);
         return;
       }
-      if (event.key === "Tab") {
-        setRecording(null);
+      if (event.isComposing) return;
+      if (MODIFIER_KEYS.includes(event.key) || MODIFIER_EVENT_CODES.test(event.code)) {
         return;
       }
-      if (event.isComposing) return;
-      if (MODIFIER_KEYS.includes(event.key)) return;
 
       event.preventDefault();
       event.stopPropagation();
 
-      const key = normalizeShortcutKey(event.key);
-      if (!key || event.ctrlKey || event.metaKey || event.altKey) {
-        onNotify("快捷键只支持 A–Z 和 0–9，按 Esc 取消。");
+      const binding = shortcutBindingFromEvent(event);
+      if (!binding) {
+        onNotify("没识别到这个按键，换个键试试；Esc 取消。");
+        return;
+      }
+      if (binding === "Slash") {
+        onNotify("「/」固定用于聚焦搜索；加上 Ctrl / Alt / Shift 后可以使用。");
         return;
       }
 
       const conflict = CONFIGURABLE_SHORTCUTS.find(
-        (action) => action.id !== recordingAction.id && bindings[action.id] === key,
+        (action) =>
+          action.id !== recordingAction.id && bindings[action.id] === binding,
       );
       if (conflict) {
-        onNotify(`按键 ${formatShortcutKey(key)} 已被「${conflict.label}」占用。`);
+        onNotify(
+          `按键 ${formatShortcutBinding(binding)} 已被「${conflict.label}」占用。`,
+        );
         return;
       }
 
-      if (key === bindings[recordingAction.id]) {
+      if (binding === bindings[recordingAction.id]) {
         setRecording(null);
         return;
       }
 
-      if (!saveBindings({ ...bindings, [recordingAction.id]: key })) return;
+      if (!saveBindings({ ...bindings, [recordingAction.id]: binding })) return;
       setRecording(null);
       onNotify(
-        `「${recordingAction.label}」快捷键已改为 ${formatShortcutKey(key)}`,
+        `「${recordingAction.label}」快捷键已改为 ${formatShortcutBinding(binding)}`,
       );
     };
 
@@ -112,23 +134,24 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
     onNotify("快捷键已全部恢复默认");
   };
 
-  const resetOne = (actionId: ConfigurableShortcutAction) => {
+  const resetOne = (actionId: ShortcutActionId) => {
     const action = CONFIGURABLE_SHORTCUTS.find((item) => item.id === actionId);
     if (!action) return;
     const conflict = CONFIGURABLE_SHORTCUTS.find(
       (other) =>
-        other.id !== actionId && bindings[other.id] === action.defaultKey,
+        other.id !== actionId &&
+        bindings[other.id] === action.defaultBinding,
     );
     if (conflict) {
       onNotify(
-        `默认按键 ${formatShortcutKey(action.defaultKey)} 已被「${conflict.label}」占用，请先调整它。`,
+        `默认按键 ${formatShortcutBinding(action.defaultBinding)} 已被「${conflict.label}」占用，请先调整它。`,
       );
       return;
     }
-    if (!saveBindings({ ...bindings, [actionId]: action.defaultKey })) return;
+    if (!saveBindings({ ...bindings, [actionId]: action.defaultBinding })) return;
     setRecording(null);
     onNotify(
-      `「${action.label}」已恢复默认按键 ${formatShortcutKey(action.defaultKey)}`,
+      `「${action.label}」已恢复默认按键 ${formatShortcutBinding(action.defaultBinding)}`,
     );
   };
 
@@ -146,43 +169,51 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
         </button>
       </div>
 
-      {CONFIGURABLE_SHORTCUTS.map((action) => {
-        const binding = bindings[action.id];
-        const isRecording = recording === action.id;
-        const isCustomized = binding !== action.defaultKey;
-        return (
-          <div className="settings-field settings-shortcut-row" key={action.id}>
-            <span>
-              <strong>{action.label}</strong>
-              <small>{action.description}</small>
-            </span>
-            <div className="settings-shortcut-controls">
-              {isCustomized ? (
-                <button
-                  className="settings-shortcut-reset"
-                  type="button"
-                  aria-label={`恢复「${action.label}」默认按键`}
-                  onClick={() => resetOne(action.id)}
-                >
-                  恢复默认
-                </button>
-              ) : null}
-              <button
-                className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
-                type="button"
-                aria-label={`${action.label}快捷键，当前 ${formatShortcutKey(binding)}，点击修改`}
-                aria-pressed={isRecording}
-                onClick={() => setRecording(isRecording ? null : action.id)}
-              >
-                {isRecording ? "按下新键…" : formatShortcutKey(binding)}
-              </button>
-            </div>
-          </div>
-        );
-      })}
+      {SHORTCUT_GROUPS.map((group) => (
+        <div className="settings-shortcut-group-block" key={group.name}>
+          <h3 className="settings-shortcut-group">{group.name}</h3>
+          {group.actions.map((action) => {
+            const binding = bindings[action.id];
+            const isRecording = recording === action.id;
+            const isCustomized = binding !== action.defaultBinding;
+            const bindingLabel = formatShortcutBinding(binding);
+            return (
+              <div className="settings-field settings-shortcut-row" key={action.id}>
+                <span>
+                  <strong>{action.label}</strong>
+                  <small>{action.description}</small>
+                </span>
+                <div className="settings-shortcut-controls">
+                  {isCustomized ? (
+                    <button
+                      className="settings-shortcut-reset"
+                      type="button"
+                      aria-label={`恢复「${action.label}」默认按键`}
+                      onClick={() => resetOne(action.id)}
+                    >
+                      恢复默认
+                    </button>
+                  ) : null}
+                  <button
+                    className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
+                    type="button"
+                    aria-label={`${action.label}快捷键，当前 ${bindingLabel}，点击修改`}
+                    aria-pressed={isRecording}
+                    onClick={() => setRecording(isRecording ? null : action.id)}
+                  >
+                    {isRecording ? "按下新键…" : bindingLabel}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
 
       <p className="settings-card-note">
-        点击当前按键后按 A–Z 或 0–9 重新绑定，Esc 取消；重复按键不会生效。空格、方向键与斜杠搜索保持固定，修改立即生效并保存在本机。
+        点击当前按键后按下任意单键或组合键（如 Delete、F5、Ctrl + Shift + M），Esc
+        取消，点到卡片外退出；重复绑定会被拒绝。「/」保留给搜索，加上 Ctrl / Alt /
+        Shift 后可以使用。修改立即生效并保存在本机。
       </p>
     </section>
   );

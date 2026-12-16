@@ -312,26 +312,67 @@ describe("SettingsView", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /静音 \/ 取消静音快捷键，当前 M/ }),
     );
-    fireEvent.keyDown(window, { key: "l" });
+    fireEvent.keyDown(window, { key: "l", code: "KeyL" });
 
     expect(notify).toHaveBeenCalledWith("按键 L 已被「喜欢 / 取消喜欢」占用。");
     expect(localStorage.getItem("bilimusic-shortcut-bindings")).toBeNull();
 
-    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ" });
 
     expect(
       JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
-    ).toMatchObject({ "toggle-mute": "j" });
+    ).toMatchObject({ "toggle-mute": "KeyJ" });
     expect(notify).toHaveBeenLastCalledWith("「静音 / 取消静音」快捷键已改为 J");
     expect(
       screen.getByRole("button", { name: /静音 \/ 取消静音快捷键，当前 J/ }),
     ).toBeTruthy();
   });
 
+  it("快捷键支持功能键和修饰键组合", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /下一首快捷键，当前 N/ }),
+    );
+    fireEvent.keyDown(window, { key: "F5", code: "F5" });
+    expect(notify).toHaveBeenLastCalledWith("「下一首」快捷键已改为 F5");
+    expect(
+      screen.getByRole("button", { name: /下一首快捷键，当前 F5/ }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /上一首快捷键，当前 P/ }),
+    );
+    fireEvent.keyDown(window, {
+      key: "M",
+      code: "KeyM",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(notify).toHaveBeenLastCalledWith(
+      "「上一首」快捷键已改为 Ctrl + Shift + M",
+    );
+    expect(
+      screen.getByRole("button", {
+        name: /上一首快捷键，当前 Ctrl \+ Shift \+ M/,
+      }),
+    ).toBeTruthy();
+
+    const saved = JSON.parse(
+      localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}",
+    );
+    expect(saved.next).toBe("F5");
+    expect(saved.previous).toBe("ctrl+shift+KeyM");
+  });
+
   it("快捷键支持单项与全部恢复默认", () => {
     localStorage.setItem(
       "bilimusic-shortcut-bindings",
-      JSON.stringify({ ...DEFAULT_SHORTCUT_BINDINGS, "toggle-mute": "j", next: "x" }),
+      JSON.stringify({
+        ...DEFAULT_SHORTCUT_BINDINGS,
+        "toggle-mute": "KeyJ",
+        next: "KeyX",
+      }),
     );
     render(<SettingsView onNotify={notify} />);
 
@@ -340,7 +381,7 @@ describe("SettingsView", () => {
     );
     expect(
       JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
-    ).toMatchObject({ "toggle-mute": "m", next: "x" });
+    ).toMatchObject({ "toggle-mute": "KeyM", next: "KeyX" });
 
     fireEvent.click(screen.getByRole("button", { name: "全部恢复默认" }));
     expect(

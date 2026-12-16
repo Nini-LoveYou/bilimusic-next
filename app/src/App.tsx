@@ -33,7 +33,11 @@ import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import {
   readShortcutBindings,
   resolvePlaybackShortcut,
+  SEEK_LARGE_STEP_SECONDS,
+  SEEK_STEP_SECONDS,
+  SHORTCUT_MAP,
   subscribeShortcutBindingsChange,
+  VOLUME_STEP,
   type ShortcutBindings,
 } from "./shortcuts";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
@@ -90,7 +94,6 @@ function App() {
   const toastTimer = useRef<number | null>(null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
-  const togglePlayback = usePlayerStore((state) => state.toggle);
   const playerError = usePlayerStore((state) => state.error);
   const clearPlayerError = usePlayerStore((state) => state.clearError);
   const refreshSessionCovers = usePlayerStore((state) => state.refreshSessionCovers);
@@ -144,7 +147,15 @@ function App() {
 
   useEffect(() => {
     const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key !== "/") return;
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
       const active = document.activeElement as HTMLElement | null;
       if (active && (active.isContentEditable || ["INPUT", "TEXTAREA"].includes(active.tagName))) {
         return;
@@ -160,29 +171,6 @@ function App() {
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [bilibiliPageActive]);
-
-  useEffect(() => {
-    const handleKeydown = (event: KeyboardEvent) => {
-      if (
-        (event.code !== "Space" && event.key !== " ") ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        isTextEntryTarget(event.target) ||
-        document.querySelector(".settings-shortcut-key.is-recording")
-      ) {
-        return;
-      }
-      if (usePlayerStore.getState().queue.length === 0) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      void togglePlayback();
-    };
-
-    window.addEventListener("keydown", handleKeydown, true);
-    return () => window.removeEventListener("keydown", handleKeydown, true);
-  }, [togglePlayback]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -283,12 +271,13 @@ function App() {
       if (event.defaultPrevented) return;
       const action = resolvePlaybackShortcut(event, shortcutBindings);
       if (!action) return;
+      const shortcut = SHORTCUT_MAP[action];
       if (isTextEntryTarget(event.target)) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
         if (target.closest("select")) return;
         if (
-          (action.type === "seek" || action.type === "volume") &&
+          shortcut.sliderGuard &&
           target.closest("input[type='range'], [role='slider']")
         ) {
           return;
@@ -296,20 +285,42 @@ function App() {
       }
       if (document.querySelector(MODAL_OVERLAYS)) return;
       // 进度和音量允许按住连发，其余动作只在首次按下生效。
-      if (event.repeat && action.type !== "seek" && action.type !== "volume") return;
+      if (event.repeat && !shortcut.continuous) {
+        event.preventDefault();
+        return;
+      }
 
       const player = usePlayerStore.getState();
-      switch (action.type) {
-        case "seek": {
-          if (player.duration <= 0) return;
+      switch (action) {
+        case "play-pause": {
+          if (player.queue.length === 0) return;
           event.preventDefault();
-          player.seek(player.currentTime + action.delta);
+          void player.toggle();
           break;
         }
-        case "volume": {
+        case "seek-back":
+        case "seek-forward":
+        case "seek-back-large":
+        case "seek-forward-large": {
+          if (player.duration <= 0) return;
           event.preventDefault();
+          const delta =
+            action === "seek-back"
+              ? -SEEK_STEP_SECONDS
+              : action === "seek-forward"
+                ? SEEK_STEP_SECONDS
+                : action === "seek-back-large"
+                  ? -SEEK_LARGE_STEP_SECONDS
+                  : SEEK_LARGE_STEP_SECONDS;
+          player.seek(player.currentTime + delta);
+          break;
+        }
+        case "volume-up":
+        case "volume-down": {
+          event.preventDefault();
+          const delta = action === "volume-up" ? VOLUME_STEP : -VOLUME_STEP;
           const nextVolume =
-            Math.round(Math.min(1, Math.max(0, player.volume + action.delta)) * 100) / 100;
+            Math.round(Math.min(1, Math.max(0, player.volume + delta)) * 100) / 100;
           if (nextVolume === player.volume && !player.muted) return;
           player.setVolume(nextVolume);
           showToast(nextVolume <= 0 ? "已静音" : `音量 ${Math.round(nextVolume * 100)}%`);
@@ -336,7 +347,7 @@ function App() {
             showToast("请先播放一首音乐");
             return;
           }
-          if (action.type === "next") void player.next();
+          if (action === "next") void player.next();
           else void player.previous();
           break;
         }
