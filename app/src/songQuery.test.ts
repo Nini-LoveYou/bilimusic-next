@@ -123,4 +123,34 @@ describe("songQuery", () => {
       ])?.id,
     ).toBe("y3");
   });
+
+  it("falls back to exact-title synced lyrics for covers with drifted duration", () => {
+    const track = biliTrack("【阿梓歌】《后来的我们》（2023.12.4）", "YiPLusDa");
+    track.durationSeconds = 400;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "netease", id: "f1", title: "后来的我们", artist: "五月天", album: "自传", durationSeconds: 332, synced: true },
+    ]);
+    expect(chosen?.id).toBe("f1");
+  });
+
+  it("fallback still requires synced lyrics and an exact normalized title", () => {
+    const track = biliTrack("【阿梓歌】《后来的我们》（2023.12.4）", "YiPLusDa");
+    track.durationSeconds = 400;
+    expect(
+      chooseAutomaticLyrics(track, [
+        { provider: "netease", id: "f2", title: "后来的我们", artist: "五月天", album: "", durationSeconds: 332, synced: false },
+        { provider: "qq", id: "f3", title: "后来", artist: "刘若英", album: "", durationSeconds: 341, synced: true },
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("fallback picks the closest duration among exact-title synced candidates", () => {
+    const track = biliTrack("【阿梓歌】《后来的我们》（2023.12.4）", "YiPLusDa");
+    track.durationSeconds = 400;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "qq", id: "far", title: "后来的我们", artist: "某翻唱", album: "", durationSeconds: 200, synced: true },
+      { provider: "netease", id: "near", title: "后来的我们", artist: "五月天", album: "", durationSeconds: 332, synced: true },
+    ]);
+    expect(chosen?.id).toBe("near");
+  });
 });

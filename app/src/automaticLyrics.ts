@@ -9,6 +9,8 @@ export function normalizeName(raw: string) {
   return raw
     .toLowerCase()
     .replace(/[（(【\[].*?[)）】\]]/g, "")
+    // 《》「」包的是核心歌名，只剥壳保留内容，否则「完全一致」永远不成立。
+    .replace(/[《》「」]/g, "")
     .replace(/[\s\u3000\-–—_·.,，!！?？'"“”]/g, "");
 }
 
@@ -67,5 +69,24 @@ export function chooseAutomaticLyrics(
     }
   }
   // 仅标题命中不够：至少再加一项佐证（歌手/时长/时间轴）。
-  return bestScore >= 5 ? best : undefined;
+  if (bestScore >= 5) return best;
+  // 兜底档：翻唱/直播切片歌手时长全对不上时，歌名完全一致 + 带时间轴仍给词；
+  // 同名不同曲的风险靠时长差排序兜着，取最接近的一条，同差按源优先级。
+  let fallback: LyricCandidate | undefined;
+  let fallbackDiff = Number.POSITIVE_INFINITY;
+  let fallbackRank = 9;
+  for (const candidate of candidates) {
+    if (!candidate.synced || normalizeName(candidate.title) !== title) continue;
+    const diff =
+      track.durationSeconds > 0 && candidate.durationSeconds > 0
+        ? Math.abs(candidate.durationSeconds - track.durationSeconds)
+        : Number.POSITIVE_INFINITY;
+    const rank = { qq: 0, netease: 1, lrclib: 2 }[candidate.provider];
+    if (diff < fallbackDiff || (diff === fallbackDiff && rank < fallbackRank)) {
+      fallback = candidate;
+      fallbackDiff = diff;
+      fallbackRank = rank;
+    }
+  }
+  return fallback;
 }
