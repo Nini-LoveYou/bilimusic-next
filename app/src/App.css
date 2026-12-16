@@ -1,4 +1,4 @@
-/* v1.11 ｜ 2026-12-15 ｜ 新增灵动岛胶囊样式：任务栏最小化形态，纯黑固定色 */
+/* v1.12 ｜ 2026-12-16 ｜ 设置页快捷键改两栏行式布局：功能名在左、键帽靠右 */
 
     :root {
       color-scheme: light;
@@ -7930,22 +7930,24 @@
       line-height: 1.5;
     }
 
-    .settings-shortcut-group-block {
+    /* 快捷键：两栏行式列表，功能名在左、键帽靠右，与设置页字段行同一阅读方向 */
+    .settings-shortcut-columns {
       display: grid;
-      grid-template-columns: 76px minmax(0, 1fr);
-      align-items: start;
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 36px;
+    }
+
+    .settings-shortcut-column {
+      min-width: 0;
     }
 
     .settings-shortcut-group-block + .settings-shortcut-group-block {
-      margin-top: 10px;
+      margin-top: 14px;
     }
 
     .settings-shortcut-group {
-      display: flex;
-      align-items: center;
-      min-height: 26px;
-      margin: 0;
+      margin: 0 0 4px;
+      padding-left: 10px;
       color: var(--muted);
       font-size: 0.71875rem;
       font-weight: 620;
@@ -7953,18 +7955,38 @@
     }
 
     .settings-shortcut-list {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 10px;
+      display: grid;
+      gap: 1px;
       min-width: 0;
     }
 
     .settings-shortcut-item {
-      display: inline-flex;
+      display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       min-width: 0;
+      min-height: 33px;
+      padding: 3px 6px 3px 10px;
+      border-radius: 10px;
+      transition: background .16s ease;
+    }
+
+    .settings-shortcut-item:hover {
+      background: var(--panel-soft);
+    }
+
+    .settings-shortcut-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      color: var(--settings-body);
+      font-size: 0.8125rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-shortcut-item.is-customized .settings-shortcut-label {
+      color: var(--ink);
     }
 
     .settings-shortcut-key {
@@ -7972,19 +7994,21 @@
       align-items: center;
       justify-content: center;
       flex: 0 0 auto;
-      min-width: 36px;
-      padding: 3px 8px;
+      min-width: 32px;
+      padding: 3px 9px 4px;
       border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--panel-soft);
+      border-radius: 7px;
+      background: var(--panel);
+      box-shadow: 0 1.5px 0 var(--line-strong);
       color: var(--ink-2);
       font: inherit;
-      font-size: 0.6875rem;
+      font-size: 0.71875rem;
       font-weight: 620;
-      letter-spacing: .04em;
+      letter-spacing: .02em;
       white-space: nowrap;
       cursor: pointer;
-      transition: border-color .16s ease, color .16s ease, background .16s ease;
+      transition: border-color .16s ease, color .16s ease,
+        background .16s ease, box-shadow .16s ease;
     }
 
     .settings-shortcut-key:hover {
@@ -7995,34 +8019,27 @@
     .settings-shortcut-key:focus-visible {
       outline: none;
       border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+      box-shadow: 0 1.5px 0 var(--line-strong), 0 0 0 3px var(--focus);
+    }
+
+    .settings-shortcut-item.is-customized .settings-shortcut-key {
+      border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+      color: var(--ink);
     }
 
     .settings-shortcut-key.is-recording {
-      min-width: 72px;
-      border-color: var(--line-strong);
+      min-width: 88px;
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
       border-style: dashed;
-      background: var(--panel);
-      color: var(--ink);
+      background: var(--accent-soft);
+      box-shadow: none;
+      color: var(--accent);
       letter-spacing: 0;
-    }
-
-    .settings-shortcut-label {
-      min-width: 0;
-      overflow: hidden;
-      color: var(--settings-body);
-      font-size: 0.75rem;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .settings-shortcut-item.is-customized .settings-shortcut-label {
-      color: var(--ink);
     }
 
     .settings-shortcut-reset {
       flex: 0 0 auto;
-      padding: 2px 5px;
+      padding: 2px 6px;
       border: 0;
       border-radius: 6px;
       background: transparent;
@@ -8035,13 +8052,13 @@
 
     .settings-shortcut-reset:hover {
       color: var(--ink);
-      background: var(--panel-soft);
+      background: var(--panel);
     }
 
     .settings-shortcut-reset:focus-visible {
       outline: none;
       color: var(--ink);
-      background: var(--panel-soft);
+      background: var(--panel);
     }
 
     /* 主题色 / 下拉选择入口：同一套胶囊按钮，点开才进入浮层 */
@@ -8482,13 +8499,9 @@
         gap: 10px;
       }
 
-      .settings-shortcut-group-block {
+      .settings-shortcut-columns {
         grid-template-columns: 1fr;
-        gap: 6px;
-      }
-
-      .settings-shortcut-group {
-        min-height: 0;
+        gap: 14px;
       }
 
       .settings-accent-presets {

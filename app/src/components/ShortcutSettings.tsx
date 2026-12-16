@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-16 ｜ 设置页快捷键：紧凑网格、任意键/组合键录制与恢复默认
+// v1.3 ｜ 2026-12-16 ｜ 设置页快捷键：两栏行式布局，功能名在左、键帽在右
 
 import { useEffect, useState } from "react";
 import {
@@ -22,6 +22,10 @@ interface ShortcutGroup {
   actions: ConfigurableShortcut[];
 }
 
+interface ShortcutColumn {
+  groups: ShortcutGroup[];
+}
+
 const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
   (groups, action) => {
     const last = groups[groups.length - 1];
@@ -31,6 +35,19 @@ const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
   },
   [],
 );
+
+// 按行数贪心分栏：14 项分成 7 + 7，避免 5/2/7 的分组导致某栏特别长。
+const SHORTCUT_COLUMNS = (() => {
+  const total = CONFIGURABLE_SHORTCUTS.length;
+  const columns: ShortcutColumn[] = [{ groups: [] }, { groups: [] }];
+  const counts = [0, 0];
+  for (const group of SHORTCUT_GROUPS) {
+    const target = counts[0] <= counts[1] ? 0 : 1;
+    columns[target].groups.push(group);
+    counts[target] += group.actions.length;
+  }
+  return counts[1] === 0 || total <= 5 ? [columns[0]] : columns;
+})();
 
 const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
 const MODIFIER_EVENT_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
@@ -169,51 +186,61 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
         </button>
       </div>
 
-      {SHORTCUT_GROUPS.map((group) => (
-        <div className="settings-shortcut-group-block" key={group.name}>
-          <h3 className="settings-shortcut-group">{group.name}</h3>
-          <div className="settings-shortcut-list">
-            {group.actions.map((action) => {
-              const binding = bindings[action.id];
-              const isRecording = recording === action.id;
-              const isCustomized = binding !== action.defaultBinding;
-              const bindingLabel = formatShortcutBinding(binding);
-              return (
-                <div
-                  className={`settings-shortcut-item${isCustomized ? " is-customized" : ""}`}
-                  key={action.id}
-                >
-                  <button
-                    className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
-                    type="button"
-                    aria-label={`${action.label}快捷键，当前 ${bindingLabel}，点击修改`}
-                    aria-pressed={isRecording}
-                    onClick={() => setRecording(isRecording ? null : action.id)}
-                  >
-                    {isRecording ? "按下新键…" : bindingLabel}
-                  </button>
-                  <span className="settings-shortcut-label">{action.label}</span>
-                  {isCustomized ? (
-                    <button
-                      className="settings-shortcut-reset"
-                      type="button"
-                      aria-label={`恢复「${action.label}」默认按键`}
-                      onClick={() => resetOne(action.id)}
-                    >
-                      恢复
-                    </button>
-                  ) : null}
+      <div className="settings-shortcut-columns">
+        {SHORTCUT_COLUMNS.map((column, columnIndex) => (
+          <div className="settings-shortcut-column" key={columnIndex}>
+            {column.groups.map((group) => (
+              <div className="settings-shortcut-group-block" key={group.name}>
+                <h3 className="settings-shortcut-group">{group.name}</h3>
+                <div className="settings-shortcut-list">
+                  {group.actions.map((action) => {
+                    const binding = bindings[action.id];
+                    const isRecording = recording === action.id;
+                    const isCustomized = binding !== action.defaultBinding;
+                    const bindingLabel = formatShortcutBinding(binding);
+                    return (
+                      <div
+                        className={`settings-shortcut-item${isCustomized ? " is-customized" : ""}`}
+                        key={action.id}
+                      >
+                        <span className="settings-shortcut-label">
+                          {action.label}
+                        </span>
+                        {isCustomized ? (
+                          <button
+                            className="settings-shortcut-reset"
+                            type="button"
+                            aria-label={`恢复「${action.label}」默认按键`}
+                            onClick={() => resetOne(action.id)}
+                          >
+                            恢复
+                          </button>
+                        ) : null}
+                        <button
+                          className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
+                          type="button"
+                          aria-label={`${action.label}快捷键，当前 ${bindingLabel}，点击修改`}
+                          aria-pressed={isRecording}
+                          onClick={() =>
+                            setRecording(isRecording ? null : action.id)
+                          }
+                        >
+                          {isRecording ? "按下新键…" : bindingLabel}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
 
       <p className="settings-card-note">
-        点击当前按键后按下任意单键或组合键（如 Delete、F5、Ctrl + Shift + M），Esc
-        取消，点到卡片外退出；重复绑定会被拒绝。「/」保留给搜索，加上 Ctrl / Alt /
-        Shift 后可以使用。修改立即生效并保存在本机。
+        点击右侧键帽后按下新按键，支持单键或组合键（如 Delete、F5、Ctrl + Shift +
+        M）；Esc 取消，点到卡片外退出，重复绑定会被拒绝。「/」保留给搜索，加上
+        Ctrl / Alt / Shift 后可以使用。修改立即生效并保存在本机。
       </p>
     </section>
   );
