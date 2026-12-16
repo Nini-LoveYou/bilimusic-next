@@ -1,6 +1,6 @@
 // v1.0 ｜ 2026-12-15 ｜ 歌词挑选器：B 站字幕语言 + 在线候选手动选定存库
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { buildLyricQueries, cleanSongTitle } from "../songQuery";
 import {
   fetchOnlineLyrics,
@@ -43,13 +43,21 @@ export function LyricsChooser({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [pickError, setPickError] = useState<{ key: string; message: string } | null>(null);
   const [queryText, setQueryText] = useState("");
+  const pickErrorRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    if (!pickError) return;
+    pickErrorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [pickError]);
 
   useEffect(() => {
     if (!open || !track) return;
     let cancelled = false;
     setLoading(true);
     setError("");
+    setPickError(null);
     setCandidates([]);
     setQueryText(cleanSongTitle(track.title).core);
     const run = async () => {
@@ -89,6 +97,7 @@ export function LyricsChooser({
     if (!track || !queryText.trim() || loading) return;
     setLoading(true);
     setError("");
+    setPickError(null);
     try {
       const found = await searchOnlineLyrics(queryText.trim(), "", track.durationSeconds);
       setCandidates(found);
@@ -101,12 +110,14 @@ export function LyricsChooser({
 
   const pickCandidate = async (candidate: LyricCandidate) => {
     if (!track || busyId) return;
-    setBusyId(`${candidate.provider}:${candidate.id}`);
+    const key = `${candidate.provider}:${candidate.id}`;
+    setBusyId(key);
     setError("");
+    setPickError(null);
     try {
       const fetched = await fetchOnlineLyrics(candidate.provider, candidate.id);
       if (!fetched.text.trim()) {
-        setError("这条候选没有歌词文本。");
+        setPickError({ key, message: "这条候选没有歌词文本。" });
         return;
       }
       useLyricsStore.getState().save(track.id, {
@@ -120,7 +131,10 @@ export function LyricsChooser({
       });
       onClose();
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "读取这条歌词失败。");
+      setPickError({
+        key,
+        message: typeof reason === "string" ? reason : "读取这条歌词失败。",
+      });
     } finally {
       setBusyId("");
     }
@@ -196,25 +210,35 @@ export function LyricsChooser({
               candidates.map((candidate) => {
                 const key = `${candidate.provider}:${candidate.id}`;
                 return (
-                  <button
-                    key={key}
-                    className="lyrics-chooser-row"
-                    type="button"
-                    disabled={Boolean(busyId)}
-                    onClick={() => void pickCandidate(candidate)}
-                  >
-                    <strong>
-                      {candidate.title}
-                      {busyId === key ? "（读取中…）" : ""}
-                    </strong>
-                    <span>
-                      {candidate.artist}
-                      {candidate.album ? ` · ${candidate.album}` : ""}
-                      {` · ${formatDuration(candidate.durationSeconds)}`}
-                      {` · ${PROVIDER_LABELS[candidate.provider]}`}
-                      {candidate.synced ? " · 有时间轴" : ""}
-                    </span>
-                  </button>
+                  <Fragment key={key}>
+                    <button
+                      className="lyrics-chooser-row"
+                      type="button"
+                      disabled={Boolean(busyId)}
+                      onClick={() => void pickCandidate(candidate)}
+                    >
+                      <strong>
+                        {candidate.title}
+                        {busyId === key ? "（读取中…）" : ""}
+                      </strong>
+                      <span>
+                        {candidate.artist}
+                        {candidate.album ? ` · ${candidate.album}` : ""}
+                        {` · ${formatDuration(candidate.durationSeconds)}`}
+                        {` · ${PROVIDER_LABELS[candidate.provider]}`}
+                        {candidate.synced ? " · 有时间轴" : ""}
+                      </span>
+                    </button>
+                    {pickError?.key === key && (
+                      <p
+                        className="lyrics-chooser-state is-error lyrics-chooser-row-error"
+                        role="alert"
+                        ref={pickErrorRef}
+                      >
+                        {pickError.message}
+                      </p>
+                    )}
+                  </Fragment>
                 );
               })
             )}

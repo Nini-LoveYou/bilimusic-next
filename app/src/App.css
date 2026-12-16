@@ -7058,6 +7058,7 @@
       color: color-mix(in srgb, var(--ink) 62%, transparent);
     }
     .lyrics-chooser-state.is-error { color: var(--danger, #e5484d); }
+    .lyrics-chooser-row-error { margin: 0 0 4px; padding: 0 12px; }
 
     .now-playing-meta { display: flex; align-items: center; gap: 12px; }
     .now-playing-copy { flex: 1; min-width: 0; }
