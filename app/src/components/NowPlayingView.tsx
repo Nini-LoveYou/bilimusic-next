@@ -112,6 +112,7 @@ export function NowPlayingView({
   const [introVisible, setIntroVisible] = useState(false);
   // 长按封面/视频 → 光标旁进度圈填满 → 松开进入队列封面轮播。
   const [carouselOpen, setCarouselOpen] = useState(false);
+  const [carouselClosing, setCarouselClosing] = useState(false);
   const [carouselOrigin, setCarouselOrigin] = useState<CoverOriginRect | null>(null);
   const coverRef = useRef<HTMLDivElement>(null);
   const [holdRing, setHoldRing] = useState<{ x: number; y: number } | null>(null);
@@ -245,6 +246,7 @@ export function NowPlayingView({
     if (!open) {
       cancelHold();
       setCarouselOpen(false);
+      setCarouselClosing(false);
     }
   }, [open, cancelHold]);
 
@@ -380,7 +382,7 @@ export function NowPlayingView({
 
   return createPortal(
     <div
-      className={`now-playing${exiting ? " is-exiting" : ""}${carouselOpen ? " is-carousel" : ""}`}
+      className={`now-playing${exiting ? " is-exiting" : ""}${carouselOpen ? " is-carousel" : ""}${carouselClosing ? " is-carousel-closing" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label="正在播放"
@@ -740,6 +742,7 @@ export function NowPlayingView({
         currentIndex={currentIndex}
         isPlaying={isPlaying}
         origin={carouselOrigin}
+        onClosingChange={setCarouselClosing}
         onClose={() => setCarouselOpen(false)}
         onPlay={(index) => {
           if (index === usePlayerStore.getState().currentIndex) void toggle();

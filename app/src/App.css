@@ -6668,6 +6668,12 @@
       opacity: 0;
       transition: opacity .12s ease;
     }
+    /* 收回期间左列整体保持隐形：中央块收回原位后才随封面一起淡回，
+       避免切歌瞬间新封面/新歌词在落点下面闪现。 */
+    .now-playing.is-carousel-closing .now-playing-left {
+      opacity: 0;
+    }
+    .now-playing-left { transition: opacity .3s ease .06s; }
     .now-playing-lyrics,
     .now-playing-meta,
     .now-playing-timeline,
@@ -6710,8 +6716,13 @@
       transition: filter .3s ease;
     }
     .cover-carousel-item:not(.is-center) .cover-carousel-cover:hover img { filter: blur(0); }
+    /* 侧封悬停：不描边，整块轻轻上抬 + 阴影加深，示意「可以点过来」。 */
+    .cover-carousel-cover {
+      transition: translate .22s cubic-bezier(.22, .8, .28, 1), box-shadow .22s ease;
+    }
     .cover-carousel-item:not(.is-center) .cover-carousel-cover:hover {
-      box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 0 0 2px rgba(255, 255, 255, .55);
+      translate: 0 -8px;
+      box-shadow: 0 26px 60px rgba(0, 0, 0, .55);
     }
     .cover-carousel-cover:focus-visible {
       outline: 2px solid var(--accent);
@@ -6740,13 +6751,12 @@
       pointer-events: none;
     }
     .cover-carousel-badge .icon { width: 12px; height: 12px; }
-    /* 中央悬停播放键：盖一层浅罩 + 圆形播放钮，点击才真正切歌。 */
+    /* 中央悬停播放键：不盖灰罩，只浮一枚圆形播放钮，点击才真正切歌。 */
     .cover-carousel-play {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
-      background: rgba(10, 12, 14, .34);
       opacity: 0;
       transition: opacity .18s ease;
       pointer-events: none;
@@ -6757,7 +6767,9 @@
       padding: 16px;
       box-sizing: content-box;
       border-radius: 999px;
-      background: rgba(12, 15, 17, .55);
+      background: rgba(12, 15, 17, .62);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+      backdrop-filter: blur(8px);
       color: #fff;
       transform: scale(.86);
       transition: transform .18s ease;
@@ -7206,10 +7218,12 @@
       min-height: 0;
       overflow: auto;
       padding: 8px 14px;
-      scrollbar-width: thin;
+      /* 沉浸页歌词不出滚动条：原生槽彻底去掉，浮动滑块也跳过（scrollQuiet）。 */
+      scrollbar-width: none;
       -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent);
       mask-image: linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent);
     }
+    .now-playing-lyrics::-webkit-scrollbar { display: none; width: 0; height: 0; }
     .now-playing-lines {
       display: flex;
       flex-direction: column;

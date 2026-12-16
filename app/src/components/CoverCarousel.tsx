@@ -29,6 +29,8 @@ interface CoverCarouselProps {
   origin: CoverOriginRect | null;
   onClose: () => void;
   onPlay: (index: number) => void;
+  /** 关闭动画期间要不要把播放页其余部分先藏住（切歌会换封面，藏住避免闪变）。 */
+  onClosingChange: (closing: boolean) => void;
 }
 
 interface CoverItemProps {
@@ -132,6 +134,7 @@ export function CoverCarousel({
   origin,
   onClose,
   onPlay,
+  onClosingChange,
 }: CoverCarouselProps) {
   const [selected, setSelected] = useState(currentIndex);
   // enter：全部叠在封面原位 → settled：展开到位 → exit：收回原位后卸载。
@@ -144,24 +147,31 @@ export function CoverCarousel({
   // 退场收回的目标位置：播放页在轮播期间可能已切歌/改布局，关闭时重新量。
   const [exitOrigin, setExitOrigin] = useState<CoverOriginRect | null>(null);
 
+  // 退场中切歌不能打断收回动画：用 ref 挡住重入与重置。
+  const closingRef = useRef(false);
   const requestClose = useCallback(() => {
-    if (exitTimer.current !== null) return;
+    if (closingRef.current) return;
+    closingRef.current = true;
     const rect = document
       .querySelector(".now-playing-cover")
       ?.getBoundingClientRect();
     setExitOrigin(
       rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null,
     );
+    onClosingChange(true);
     setPhase("exit");
     exitTimer.current = window.setTimeout(() => {
       exitTimer.current = null;
+      closingRef.current = false;
+      onClosingChange(false);
       onClose();
     }, MORPH_MS);
-  }, [onClose]);
+  }, [onClose, onClosingChange]);
 
   // 每次打开：从正在播的那首、封面原位开始，下一帧展开（transition 接管飞行）。
+  // 只依赖 open：退场期间切歌改了 currentIndex 也不重置收回动画。
   useEffect(() => {
-    if (!open) return;
+    if (!open || closingRef.current) return;
     setSelected(currentIndex);
     setPhase("enter");
     setLayout(measureLayout());
@@ -173,7 +183,8 @@ export function CoverCarousel({
       cancelAnimationFrame(outer);
       cancelAnimationFrame(inner);
     };
-  }, [open, currentIndex]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(
     () => () => {
       if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);

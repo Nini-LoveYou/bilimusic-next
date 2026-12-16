@@ -119,6 +119,11 @@ function dim() {
 function onScroll(event: Event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  // 沉浸式播放页整页不画滑块：深色氛围里一根亮条很突兀，歌词区原生槽也已去掉。
+  if (target.closest(".now-playing")) {
+    if (activeHost && activeHost.closest(".now-playing")) dim();
+    return;
+  }
   // 程序化滚动（歌词跟随 scrollTo）没有用户凭证：不浮出滑块。
   if (!dragging && performance.now() > userUntil) return;
   activeHost = target;
