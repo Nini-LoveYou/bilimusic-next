@@ -1,4 +1,4 @@
-// v1.7 ｜ 2026-12-16 ｜ 录制支持单独修饰键（按下抬起确认）；窗口一键收放
+// v1.8 ｜ 2026-12-16 ｜ 三栏定死 5/5/5：每栏一个组名，溢出行接栏尾不插重复组名
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,16 +24,6 @@ interface ShortcutGroup {
   actions: ConfigurableShortcut[];
 }
 
-const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
-  (groups, action) => {
-    const last = groups[groups.length - 1];
-    if (last && last.name === action.group) last.actions.push(action);
-    else groups.push({ name: action.group, actions: [action] });
-    return groups;
-  },
-  [],
-);
-
 const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
 const MODIFIER_EVENT_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
 
@@ -44,35 +34,22 @@ function syncGlobalRestoreHotkey(bindings: ShortcutBindings) {
   }).catch(() => {});
 }
 
-type ShortcutLine =
-  | { kind: "header"; group: string }
-  | { kind: "item"; group: string; action: ConfigurableShortcut };
-
-const SHORTCUT_LINES: ShortcutLine[] = SHORTCUT_GROUPS.flatMap((group) => [
-  { kind: "header" as const, group: group.name },
-  ...group.actions.map((action) => ({
-    kind: "item" as const,
-    group: group.name,
-    action,
-  })),
-]);
-
-// 按「行」均分而不是按组均分：5/2/7 的组直接一栏一组会让音量栏空一大块。
-// 组可以跨栏，续栏开头补一行组名；孤行组名挪到下一栏，避免栏尾挂标题。
-function splitShortcutColumns(columnCount: number): ShortcutLine[][] {
-  const perColumn = Math.ceil(SHORTCUT_LINES.length / columnCount);
-  const columns: ShortcutLine[][] = [];
-  for (let start = 0; start < SHORTCUT_LINES.length; start += perColumn) {
-    let chunk = SHORTCUT_LINES.slice(start, start + perColumn);
-    const last = chunk[chunk.length - 1];
-    if (last?.kind === "header" && start + perColumn < SHORTCUT_LINES.length) {
-      chunk = chunk.slice(0, -1);
+// 功能行均分到各栏（15 项三栏 = 5/5/5），组名行不占均分名额：
+// 每栏只保留第一个组的组名，后续组不再插组名行（如中栏「音量」下
+// 接静音/喜欢，右栏「快捷操作」尾接窗口收放），每栏总行数 = 1 + 均分
+// 行数，底边严格齐平；组归属靠功能名自明，不靠重复标题。
+function splitShortcutColumns(columnCount: number): ShortcutGroup[][] {
+  const perColumn = Math.ceil(CONFIGURABLE_SHORTCUTS.length / columnCount);
+  const columns: ShortcutGroup[][] = [];
+  for (let start = 0; start < CONFIGURABLE_SHORTCUTS.length; start += perColumn) {
+    const chunk = CONFIGURABLE_SHORTCUTS.slice(start, start + perColumn);
+    const blocks: ShortcutGroup[] = [];
+    for (const action of chunk) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.name === action.group) last.actions.push(action);
+      else blocks.push({ name: action.group, actions: [action] });
     }
-    const first = chunk[0];
-    if (columns.length > 0 && first?.kind === "item") {
-      chunk = [{ kind: "header", group: first.group }, ...chunk];
-    }
-    if (chunk.length > 0) columns.push(chunk);
+    columns.push(blocks);
   }
   return columns;
 }
@@ -267,20 +244,14 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
         ref={columnsRef}
         style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
       >
-        {columns.map((lines, columnIndex) => {
-          const blocks: ShortcutGroup[] = [];
-          for (const line of lines) {
-            if (line.kind === "header") {
-              blocks.push({ name: line.group, actions: [] });
-            } else {
-              blocks[blocks.length - 1].actions.push(line.action);
-            }
-          }
+        {columns.map((blocks, columnIndex) => {
           return (
             <div className="settings-shortcut-column" key={columnIndex}>
-              {blocks.map((group) => (
+              {blocks.map((group, groupIndex) => (
                 <div className="settings-shortcut-group-block" key={group.name}>
-                  <h3 className="settings-shortcut-group">{group.name}</h3>
+                  {groupIndex === 0 ? (
+                    <h3 className="settings-shortcut-group">{group.name}</h3>
+                  ) : null}
                   <div className="settings-shortcut-list">
                     {group.actions.map((action) => {
                       const binding = bindings[action.id];
