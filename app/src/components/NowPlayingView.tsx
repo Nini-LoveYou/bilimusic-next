@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,6 +17,7 @@ import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
+import { CoverCarousel } from "./CoverCarousel";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { LyricsChooser } from "./LyricsChooser";
@@ -33,6 +35,11 @@ interface NowPlayingViewProps {
   onAddToPlaylist: () => void;
   onOpenQueue: () => void;
 }
+
+/** 长按填满进度圈的时长；与 App.css 中 cover-hold-fill 动画时长一致。 */
+const HOLD_FILL_MS = 550;
+/** 进度圈延迟出现的时长：快速单击不闪圈、不吞封面↔视频切换。 */
+const HOLD_RING_DELAY_MS = 140;
 
 function formatTime(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -55,6 +62,9 @@ export function NowPlayingView({
   const currentTrack = usePlayerStore(
     (state) => state.queue[state.currentIndex] ?? null,
   );
+  const queue = usePlayerStore((state) => state.queue);
+  const currentIndex = usePlayerStore((state) => state.currentIndex);
+  const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
@@ -100,6 +110,16 @@ export function NowPlayingView({
   const videoRequest = useRef(0);
   // 进场后收起标志先亮 1 秒提示入口在哪，再隐去等鼠标靠近。
   const [introVisible, setIntroVisible] = useState(false);
+  // 长按封面/视频 → 光标旁进度圈填满 → 松开进入队列封面轮播。
+  const [carouselOpen, setCarouselOpen] = useState(false);
+  const [holdRing, setHoldRing] = useState<{ x: number; y: number } | null>(null);
+  const [holdReady, setHoldReady] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+  const holdRingTimer = useRef<number | null>(null);
+  const holdStart = useRef(0);
+  const holdOrigin = useRef<{ x: number; y: number } | null>(null);
+  const holdArmed = useRef(false);
+  const suppressCoverClick = useRef(false);
   const cover = useCoverImage(
     currentTrack?.sourceCoverUrl || currentTrack?.coverUrl,
     "detail",
@@ -152,6 +172,76 @@ export function NowPlayingView({
     };
   }, [open, mediaMode, currentTrack, bilibiliSource, onNotify]);
 
+  const cancelHold = useCallback(() => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    if (holdRingTimer.current !== null) {
+      window.clearTimeout(holdRingTimer.current);
+      holdRingTimer.current = null;
+    }
+    holdOrigin.current = null;
+    holdArmed.current = false;
+    setHoldReady(false);
+    setHoldRing(null);
+  }, []);
+
+  const handleCoverPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || queue.length <= 1 || carouselOpen) return;
+    suppressCoverClick.current = false;
+    holdOrigin.current = { x: event.clientX, y: event.clientY };
+    holdStart.current = performance.now();
+    holdArmed.current = false;
+    // 指针捕获：移出封面或松开在窗口外都能收到 up/cancel，不会留下悬着的圈。
+    event.currentTarget.setPointerCapture(event.pointerId);
+    holdRingTimer.current = window.setTimeout(() => {
+      holdRingTimer.current = null;
+      if (holdOrigin.current) setHoldRing({ ...holdOrigin.current });
+    }, HOLD_RING_DELAY_MS);
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      holdArmed.current = true;
+      setHoldReady(true);
+    }, HOLD_FILL_MS);
+  };
+
+  const handleCoverPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const origin = holdOrigin.current;
+    if (!origin) return;
+    // 长按期间光标大幅移动视为普通拖动/误触，撤销进度圈。
+    if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 14) cancelHold();
+  };
+
+  const handleCoverPointerUp = () => {
+    const armed = holdArmed.current;
+    const heldMs = holdOrigin.current ? performance.now() - holdStart.current : 0;
+    cancelHold();
+    if (armed) {
+      suppressCoverClick.current = true;
+      setCarouselOpen(true);
+    } else if (heldMs >= HOLD_RING_DELAY_MS) {
+      // 圈已出现但没按满：吞掉这次 click，避免顺手触发封面↔视频切换；
+      // 快速单击（圈未出现）不受影响。
+      suppressCoverClick.current = true;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+      if (holdRingTimer.current !== null) window.clearTimeout(holdRingTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      cancelHold();
+      setCarouselOpen(false);
+    }
+  }, [open, cancelHold]);
+
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const lyricsScrollRef = useRef<HTMLElement>(null);
@@ -165,12 +255,14 @@ export function NowPlayingView({
     rootRef.current?.focus();
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // 轮播在场时 Esc 只关轮播（它自己在捕获阶段处理），不能连播放页一起收。
+      if (carouselOpen) return;
       if (document.querySelector(UPPER_OVERLAYS)) return;
       onClose();
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [open, onClose]);
+  }, [open, onClose, carouselOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -331,7 +423,21 @@ export function NowPlayingView({
             title={
               canVideo ? (mediaMode === "video" ? "显示封面" : "播放视频") : undefined
             }
-            onClick={canVideo ? toggleMedia : undefined}
+            onPointerDown={handleCoverPointerDown}
+            onPointerMove={handleCoverPointerMove}
+            onPointerUp={handleCoverPointerUp}
+            onPointerCancel={cancelHold}
+            onClick={
+              canVideo
+                ? () => {
+                    if (suppressCoverClick.current) {
+                      suppressCoverClick.current = false;
+                      return;
+                    }
+                    toggleMedia();
+                  }
+                : undefined
+            }
             onKeyDown={
               canVideo
                 ? (event) => {
@@ -607,6 +713,31 @@ export function NowPlayingView({
           )}
         </section>
       </div>
+
+      {holdRing && (
+        <span
+          className={`cover-hold-ring${holdReady ? " is-armed" : ""}`}
+          style={{ left: holdRing.x, top: holdRing.y }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 40 40">
+            <circle className="cover-hold-track" cx="20" cy="20" r="16" />
+            <circle className="cover-hold-fill" cx="20" cy="20" r="16" />
+          </svg>
+        </span>
+      )}
+
+      <CoverCarousel
+        open={carouselOpen && open}
+        tracks={queue}
+        currentIndex={currentIndex}
+        isPlaying={isPlaying}
+        onClose={() => setCarouselOpen(false)}
+        onPlay={(index) => {
+          if (index === usePlayerStore.getState().currentIndex) void toggle();
+          else void playTrackAt(index);
+        }}
+      />
 
       <LyricsChooser
         open={chooserOpen}

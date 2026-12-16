@@ -6604,6 +6604,233 @@
     .now-playing-cover.is-switchable:hover .now-playing-media-hint,
     .now-playing-cover.is-switchable:focus-visible .now-playing-media-hint,
     .now-playing-cover.is-video .now-playing-media-hint { opacity: 1; }
+    /* 长按封面/视频：光标右下挂一枚进度圈，550ms 填满后松开进入队列封面轮播。
+       时长与 NowPlayingView 的 HOLD_FILL_MS 保持一致。 */
+    .cover-hold-ring {
+      position: fixed;
+      z-index: 59;
+      width: 40px;
+      height: 40px;
+      margin: 10px 0 0 10px;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .5));
+      animation: cover-hold-ring-in .12s ease both;
+    }
+    .cover-hold-ring svg { display: block; width: 100%; height: 100%; }
+    .cover-hold-ring circle { fill: none; stroke-width: 3.2; }
+    .cover-hold-track { stroke: rgba(255, 255, 255, .28); }
+    .cover-hold-fill {
+      stroke: #fff;
+      stroke-linecap: round;
+      stroke-dasharray: 100.53;
+      stroke-dashoffset: 100.53;
+      transform: rotate(-90deg);
+      transform-origin: center;
+      animation: cover-hold-fill .55s linear forwards;
+    }
+    .cover-hold-ring.is-armed { transform: scale(1.12); }
+    .cover-hold-ring.is-armed .cover-hold-fill { stroke: var(--accent); }
+    @keyframes cover-hold-ring-in {
+      from { opacity: 0; transform: scale(.7); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes cover-hold-fill {
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* ── 队列封面轮播（长按封面呼出）─────────────────────────
+       盖在播放页之上（59 > 57），队列抽屉 58 被压住、弹窗 65+ 仍在上面。
+       方块底对齐一排：中间最大、两侧按 0.618^距离 缩小并轻微模糊；
+       位移/尺寸全由 CSS 变量驱动，切中心时同一元素平滑滑过去。 */
+    .cover-carousel {
+      position: fixed;
+      z-index: 59;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      overflow: hidden;
+      color: #f7f5f2;
+      background: rgba(14, 11, 9, .78);
+      backdrop-filter: blur(26px) saturate(1.1);
+      animation: cover-carousel-in .24s cubic-bezier(.22, .8, .28, 1) both;
+      outline: none;
+    }
+    .cover-carousel.is-exiting { animation: cover-carousel-out .18s ease both; }
+    @keyframes cover-carousel-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes cover-carousel-out {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    .cover-carousel-close {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .08);
+      color: rgba(255, 255, 255, .75);
+      cursor: pointer;
+      transition: background .16s ease, color .16s ease;
+    }
+    .cover-carousel-close:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+    .cover-carousel-close .icon { width: 16px; height: 16px; }
+    .cover-carousel-stage {
+      position: relative;
+      width: 100%;
+      /* 高度交给中央方块（内联 --cover-size），底对齐由 item 的 bottom 实现。 */
+      height: var(--stage-height, 340px);
+      flex: 0 0 auto;
+    }
+    .cover-carousel-item {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: var(--cover-size);
+      height: var(--cover-size);
+      opacity: var(--cover-opacity);
+      transform: translateX(calc(var(--cover-x) - 50%));
+      transition:
+        transform .34s cubic-bezier(.22, .8, .28, 1),
+        width .34s cubic-bezier(.22, .8, .28, 1),
+        height .34s cubic-bezier(.22, .8, .28, 1),
+        opacity .28s ease;
+      will-change: transform, width, height;
+    }
+    .cover-carousel-cover {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: clamp(8px, calc(var(--cover-size) * .045), 14px);
+      overflow: hidden;
+      background: linear-gradient(145deg, #274e55, #0f1719 68%);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+      cursor: pointer;
+    }
+    .cover-carousel-cover img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: blur(var(--cover-blur));
+      transform: scale(1.04);
+      transition: filter .3s ease;
+    }
+    .cover-carousel-item:not(.is-center) .cover-carousel-cover:hover img { filter: blur(0); }
+    .cover-carousel-item:not(.is-center) .cover-carousel-cover:hover {
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 0 0 2px rgba(255, 255, 255, .55);
+    }
+    .cover-carousel-cover:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .cover-carousel-fallback {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      place-items: center;
+      color: rgba(255, 255, 255, .5);
+    }
+    .cover-carousel-fallback .icon { width: 34%; height: 34%; }
+    /* 正在播的那首：左上角小徽标，轮播里也认得出当前曲目。 */
+    .cover-carousel-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: rgba(10, 14, 16, .66);
+      color: #fff;
+      pointer-events: none;
+    }
+    .cover-carousel-badge .icon { width: 12px; height: 12px; }
+    /* 中央悬停播放键：盖一层浅罩 + 圆形播放钮，点击才真正切歌。 */
+    .cover-carousel-play {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(10, 12, 14, .34);
+      opacity: 0;
+      transition: opacity .18s ease;
+      pointer-events: none;
+    }
+    .cover-carousel-play .icon {
+      width: 56px;
+      height: 56px;
+      padding: 16px;
+      box-sizing: content-box;
+      border-radius: 999px;
+      background: rgba(12, 15, 17, .55);
+      color: #fff;
+      transform: scale(.86);
+      transition: transform .18s ease;
+    }
+    .cover-carousel-item.is-center .cover-carousel-cover:hover .cover-carousel-play,
+    .cover-carousel-item.is-center .cover-carousel-cover:focus-visible .cover-carousel-play {
+      opacity: 1;
+    }
+    .cover-carousel-item.is-center .cover-carousel-cover:hover .cover-carousel-play .icon {
+      transform: scale(1);
+    }
+    .cover-carousel-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      max-width: min(560px, 80vw);
+      text-align: center;
+    }
+    .cover-carousel-meta strong {
+      max-width: 100%;
+      overflow: hidden;
+      font-size: 1.0625rem;
+      font-weight: 700;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .cover-carousel-meta > span {
+      max-width: 100%;
+      overflow: hidden;
+      color: rgba(255, 255, 255, .55);
+      font-size: .78rem;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .cover-carousel-count {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .08em;
+    }
+    .cover-carousel-hint {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255, 255, 255, .4);
+      font-size: .72rem;
+      letter-spacing: .04em;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    @media (max-width: 900px) {
+      .cover-carousel-hint { display: none; }
+    }
 
     /* 歌词工具：⋯ 显式常驻，尺寸/hover 复用 window-control；菜单向下展开。 */
     .lyrics-tools { position: relative; display: flex; }
