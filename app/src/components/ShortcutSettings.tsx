@@ -1,4 +1,4 @@
-// v1.8 ｜ 2026-12-16 ｜ 三栏定死 5/5/5：每栏一个组名，溢出行接栏尾不插重复组名
+// v1.9 ｜ 2026-12-16 ｜ 语义段配平分栏：成对键不拆栏，窗口收放自由块补中栏
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -34,24 +34,81 @@ function syncGlobalRestoreHotkey(bindings: ShortcutBindings) {
   }).catch(() => {});
 }
 
-// 功能行均分到各栏（15 项三栏 = 5/5/5），组名行不占均分名额：
-// 每栏只保留第一个组的组名，后续组不再插组名行（如中栏「音量」下
-// 接静音/喜欢，右栏「快捷操作」尾接窗口收放），每栏总行数 = 1 + 均分
-// 行数，底边严格齐平；组归属靠功能名自明，不靠重复标题。
+// 语义段：成对/同族的键不许拆到两栏；窗口收放跟谁都不粘连，是自由块。
+const SHORTCUT_SEGMENT_IDS: string[][] = [
+  ["play-pause"],
+  ["seek-back", "seek-forward", "seek-back-large", "seek-forward-large"],
+  ["volume-up", "volume-down"],
+  ["toggle-mute", "like"],
+  ["previous", "next"],
+  ["cycle-play-mode", "toggle-queue", "toggle-now-playing"],
+  ["toggle-window"],
+];
+
+const SHORTCUT_SEGMENTS: { actions: ConfigurableShortcut[]; floating?: boolean }[] =
+  SHORTCUT_SEGMENT_IDS.map((ids) => ({
+    actions: ids
+      .map((id) =>
+        CONFIGURABLE_SHORTCUTS.find((action) => action.id === id),
+      )
+      .filter((action): action is ConfigurableShortcut => Boolean(action)),
+    floating: ids.includes("toggle-window"),
+  }));
+
+// 固定段按顺序装栏（不拆段）：装不下就换栏，但保证后面每个段都留得下
+// 位置；装完把自由块（窗口收放）插进最空栏的同组位置。三栏结果：
+// 播放与进度 5 ｜ 音量 2 + 窗口 1 + 静音喜欢 2 ｜ 上一首下一首 + 模式队列沉浸页 5。
 function splitShortcutColumns(columnCount: number): ShortcutGroup[][] {
-  const perColumn = Math.ceil(CONFIGURABLE_SHORTCUTS.length / columnCount);
-  const columns: ShortcutGroup[][] = [];
-  for (let start = 0; start < CONFIGURABLE_SHORTCUTS.length; start += perColumn) {
-    const chunk = CONFIGURABLE_SHORTCUTS.slice(start, start + perColumn);
+  const columns: ConfigurableShortcut[][] = Array.from(
+    { length: columnCount },
+    () => [],
+  );
+  const fixed = SHORTCUT_SEGMENTS.filter((segment) => !segment.floating);
+  const floating = SHORTCUT_SEGMENTS.filter((segment) => segment.floating);
+  const total = CONFIGURABLE_SHORTCUTS.length;
+  const target = Math.ceil(total / columnCount);
+  let columnIndex = 0;
+  for (let segmentIndex = 0; segmentIndex < fixed.length; segmentIndex += 1) {
+    const segment = fixed[segmentIndex];
+    const remainingAfter = fixed
+      .slice(segmentIndex + 1)
+      .reduce((sum, item) => sum + item.actions.length, 0);
+    const slotsLeft = columnCount - 1 - columnIndex;
+    if (
+      columnIndex < columnCount - 1 &&
+      columns[columnIndex].length > 0 &&
+      columns[columnIndex].length + segment.actions.length > target &&
+      remainingAfter >= slotsLeft
+    ) {
+      columnIndex += 1;
+    }
+    columns[columnIndex].push(...segment.actions);
+  }
+  for (const segment of floating) {
+    let shortest = 0;
+    for (let index = 1; index < columnCount; index += 1) {
+      if (columns[index].length < columns[shortest].length) shortest = index;
+    }
+    // 自由块插到该栏第一个异组行之前，保持原有组内连续。
+    const column = columns[shortest];
+    let insertAt = column.length;
+    for (let index = 0; index < column.length; index += 1) {
+      if (index > 0 && column[index].group !== column[0].group) {
+        insertAt = index;
+        break;
+      }
+    }
+    column.splice(insertAt, 0, ...segment.actions);
+  }
+  return columns.map((actions) => {
     const blocks: ShortcutGroup[] = [];
-    for (const action of chunk) {
+    for (const action of actions) {
       const last = blocks[blocks.length - 1];
       if (last && last.name === action.group) last.actions.push(action);
       else blocks.push({ name: action.group, actions: [action] });
     }
-    columns.push(blocks);
-  }
-  return columns;
+    return blocks;
+  });
 }
 
 export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {

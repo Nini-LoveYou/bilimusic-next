@@ -1,4 +1,4 @@
-// v1.0 ｜ 2026-12-16 ｜ 恢复窗口系统热键：低级键盘钩子，窗口隐藏时仍能唤起
+// v1.1 ｜ 2026-12-16 ｜ 收放热键改在抬起时触发：按下时候选、他键作废、抬起执行
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
@@ -14,8 +14,8 @@ struct HotkeyState {
     vk: AtomicU32,
     modifiers: AtomicU32,
     armed: AtomicBool,
-    /// 钩子吞掉热键按下后，对应的抬起也要吞，避免残留 Alt 抬起进系统菜单。
-    swallow_up: AtomicBool,
+    /// 按下并通过修饰键校验后成为候选；期间按了别的键就作废，抬起才执行。
+    pending: AtomicBool,
     last_fire_ms: AtomicI32,
 }
 
@@ -23,7 +23,7 @@ static STATE: HotkeyState = HotkeyState {
     vk: AtomicU32::new(0),
     modifiers: AtomicU32::new(0),
     armed: AtomicBool::new(false),
-    swallow_up: AtomicBool::new(false),
+    pending: AtomicBool::new(false),
     last_fire_ms: AtomicI32::new(0),
 };
 
@@ -99,20 +99,38 @@ unsafe extern "system" fn keyboard_hook(
         let message = wparam.0 as u32;
         let target_vk = STATE.vk.load(Ordering::Relaxed);
         if target_vk == 0 || info.vkCode != target_vk {
-            if message == WM_KEYUP || message == WM_SYSKEYUP {
-                // 其他键抬起说明热键被当组合键用，取消本次候选。
-                STATE.swallow_up.store(false, Ordering::Relaxed);
+            if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+                // 期间按了别的键：这是组合键，取消候选，也不吞任何键。
+                STATE.pending.store(false, Ordering::Relaxed);
             }
             return CallNextHookEx(None, code, wparam, lparam);
         }
-        if message == WM_KEYUP || message == WM_SYSKEYUP {
-            if STATE.swallow_up.swap(false, Ordering::Relaxed) {
+        let is_down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
+        let is_up = message == WM_KEYUP || message == WM_SYSKEYUP;
+        if !is_down && !is_up {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        // 只在主窗口不可见时接管：可见时交给 WebView 的 keyup 判定，避免双触发。
+        if MAIN_VISIBLE.load(Ordering::Relaxed) {
+            STATE.pending.store(false, Ordering::Relaxed);
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        if is_up {
+            if !STATE.pending.swap(false, Ordering::Relaxed) {
+                return CallNextHookEx(None, code, wparam, lparam);
+            }
+            let now = windows::Win32::System::SystemInformation::GetTickCount() as i32;
+            let last = STATE.last_fire_ms.load(Ordering::Relaxed);
+            if now.wrapping_sub(last) >= 0 && now.wrapping_sub(last) < 350 {
                 return windows::Win32::Foundation::LRESULT(1);
             }
-            return CallNextHookEx(None, code, wparam, lparam);
-        }
-        if message != WM_KEYDOWN && message != WM_SYSKEYDOWN {
-            return CallNextHookEx(None, code, wparam, lparam);
+            STATE.last_fire_ms.store(now, Ordering::Relaxed);
+            if let Some(handle) = APP_HANDLE.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::island::island_leave(handle).await;
+                });
+            }
+            return windows::Win32::Foundation::LRESULT(1);
         }
         let modifiers = STATE.modifiers.load(Ordering::Relaxed);
         let pressed = |vk: i32| GetAsyncKeyState(vk) as u16 & 0x8000 != 0;
@@ -146,26 +164,15 @@ unsafe extern "system" fn keyboard_hook(
             || (win && !target_is_win) != want_win
             || !side_match
         {
+            STATE.pending.store(false, Ordering::Relaxed);
             return CallNextHookEx(None, code, wparam, lparam);
         }
-        // 只在主窗口不可见时接管：可见时交给 WebView 的 keyup 判定，避免双触发。
-        if MAIN_VISIBLE.load(Ordering::Relaxed) {
-            return CallNextHookEx(None, code, wparam, lparam);
+        // 按住连发不重置候选；首次按下才立候选。
+        if info.flags.0 & 0x80 == 0 {
+            STATE.pending.store(true, Ordering::Relaxed);
         }
-        let now = windows::Win32::System::SystemInformation::GetTickCount() as i32;
-        let last = STATE.last_fire_ms.load(Ordering::Relaxed);
-        if now.wrapping_sub(last) >= 0 && now.wrapping_sub(last) < 350 {
-            STATE.swallow_up.store(true, Ordering::Relaxed);
-            return windows::Win32::Foundation::LRESULT(1);
-        }
-        STATE.last_fire_ms.store(now, Ordering::Relaxed);
-        STATE.swallow_up.store(true, Ordering::Relaxed);
-        if let Some(handle) = APP_HANDLE.lock().unwrap_or_else(|p| p.into_inner()).clone() {
-            tauri::async_runtime::spawn(async move {
-                let _ = crate::island::island_leave(handle).await;
-            });
-        }
-        windows::Win32::Foundation::LRESULT(1)
+        // 按下不吞：吞了 Alt 按下，前台应用的菜单态可能错乱；抬起时再吞。
+        CallNextHookEx(None, code, wparam, lparam)
     }
 }
 
