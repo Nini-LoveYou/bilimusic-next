@@ -7930,7 +7930,9 @@
       line-height: 1.5;
     }
 
-    /* 快捷键：两栏行式列表，功能名在左、键帽靠右，与设置页字段行同一阅读方向 */
+    /* 快捷键：两栏行式列表；行内是「名称列 + 固定键帽列」网格，
+       键帽列宽 118px 足够容纳 Ctrl + Shift + M 组合键和录制提示，
+       键帽紧跟名称列右缘，不再被 flex 推到整栏最右侧。 */
     .settings-shortcut-columns {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7961,12 +7963,13 @@
     }
 
     .settings-shortcut-item {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 118px;
       align-items: center;
-      gap: 8px;
+      gap: 4px 10px;
       min-width: 0;
       min-height: 33px;
-      padding: 3px 6px 3px 10px;
+      padding: 3px 10px;
       border-radius: 10px;
       transition: background .16s ease;
     }
@@ -7976,7 +7979,8 @@
     }
 
     .settings-shortcut-label {
-      flex: 1 1 auto;
+      grid-column: 1;
+      grid-row: 1;
       min-width: 0;
       overflow: hidden;
       color: var(--settings-body);
@@ -7990,10 +7994,12 @@
     }
 
     .settings-shortcut-key {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: start;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 auto;
       min-width: 32px;
       padding: 3px 9px 4px;
       border: 1px solid var(--line);
@@ -8028,7 +8034,8 @@
     }
 
     .settings-shortcut-key.is-recording {
-      min-width: 88px;
+      min-width: 0;
+      width: 100%;
       border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
       border-style: dashed;
       background: var(--accent-soft);
@@ -8038,7 +8045,9 @@
     }
 
     .settings-shortcut-reset {
-      flex: 0 0 auto;
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: end;
       padding: 2px 6px;
       border: 0;
       border-radius: 6px;
