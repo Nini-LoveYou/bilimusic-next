@@ -15,7 +15,7 @@ import { IconSprite } from "./components/Icon";
 import { LocalImportView } from "./components/LocalImportView";
 import { LyricsDrawer } from "./components/LyricsDrawer";
 import { NowPlayingView } from "./components/NowPlayingView";
-import { Player } from "./components/Player";
+import { PLAY_MODE_LABELS, Player } from "./components/Player";
 import { PlaylistPickerDialog } from "./components/PlaylistPickerDialog";
 import { PlaylistsView } from "./components/PlaylistsView";
 import { QueueDrawer } from "./components/QueueDrawer";
@@ -30,10 +30,29 @@ import { ensureIslandBridge } from "./islandBridge";
 import { IslandLyricsFeed } from "./islandLyrics";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
+import { resolvePlaybackShortcut } from "./shortcuts";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
 import type { BiliAccount, GlobalSearchRequest, Theme, ViewKey } from "./types";
 import { useClipboardVideoPrompt } from "./useClipboardVideoPrompt";
 import { useHeldValue, useHoldForExit } from "./useExitMotion";
+
+const MODAL_OVERLAYS =
+  ".account-modal-backdrop, .playlist-modal-backdrop, .clipboard-video-backdrop, .song-context-backdrop, .lyrics-chooser-backdrop";
+
+function isTextEntryTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.tagName === "TEXTAREA") return true;
+  if (!(target instanceof HTMLInputElement)) return false;
+  return [
+    "text",
+    "search",
+    "url",
+    "email",
+    "password",
+    "tel",
+    "number",
+  ].includes(target.type);
+}
 
 function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -135,21 +154,6 @@ function App() {
   }, [bilibiliPageActive]);
 
   useEffect(() => {
-    const isTextEntry = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      if (target.isContentEditable || target.tagName === "TEXTAREA") return true;
-      if (!(target instanceof HTMLInputElement)) return false;
-      return [
-        "text",
-        "search",
-        "url",
-        "email",
-        "password",
-        "tel",
-        "number",
-      ].includes(target.type);
-    };
-
     const handleKeydown = (event: KeyboardEvent) => {
       if (
         (event.code !== "Space" && event.key !== " ") ||
@@ -157,7 +161,7 @@ function App() {
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        isTextEntry(event.target)
+        isTextEntryTarget(event.target)
       ) {
         return;
       }
@@ -247,7 +251,7 @@ function App() {
     setPlaylistFocusId(playlistId);
   };
 
-  const toggleLike = () => {
+  const toggleLike = useCallback(() => {
     if (!currentTrack) {
       showToast("请先播放一首音乐");
       return;
@@ -262,7 +266,110 @@ function App() {
       return;
     }
     showToast("已从我喜欢的音乐移除");
-  };
+  }, [currentTrack, likedPlaylist, showToast, toggleTrackLike]);
+
+  // 全局播放快捷键：输入框、下拉、滑杆和模态弹窗各自先用键，其余情况才接管。
+  useEffect(() => {
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const action = resolvePlaybackShortcut(event);
+      if (!action) return;
+      if (isTextEntryTarget(event.target)) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.closest("select")) return;
+        if (
+          (action.type === "seek" || action.type === "volume") &&
+          target.closest("input[type='range'], [role='slider']")
+        ) {
+          return;
+        }
+      }
+      if (document.querySelector(MODAL_OVERLAYS)) return;
+      // 进度和音量允许按住连发，其余动作只在首次按下生效。
+      if (event.repeat && action.type !== "seek" && action.type !== "volume") return;
+
+      const player = usePlayerStore.getState();
+      switch (action.type) {
+        case "seek": {
+          if (player.duration <= 0) return;
+          event.preventDefault();
+          player.seek(player.currentTime + action.delta);
+          break;
+        }
+        case "volume": {
+          event.preventDefault();
+          const nextVolume =
+            Math.round(Math.min(1, Math.max(0, player.volume + action.delta)) * 100) / 100;
+          if (nextVolume === player.volume && !player.muted) return;
+          player.setVolume(nextVolume);
+          showToast(nextVolume <= 0 ? "已静音" : `音量 ${Math.round(nextVolume * 100)}%`);
+          break;
+        }
+        case "toggle-mute": {
+          event.preventDefault();
+          player.toggleMute();
+          const after = usePlayerStore.getState();
+          showToast(
+            after.muted ? "已静音" : `已取消静音 · 音量 ${Math.round(after.volume * 100)}%`,
+          );
+          break;
+        }
+        case "like": {
+          event.preventDefault();
+          toggleLike();
+          break;
+        }
+        case "next":
+        case "previous": {
+          event.preventDefault();
+          if (player.queue.length === 0) {
+            showToast("请先播放一首音乐");
+            return;
+          }
+          if (action.type === "next") void player.next();
+          else void player.previous();
+          break;
+        }
+        case "cycle-play-mode": {
+          event.preventDefault();
+          const nextMode = player.cyclePlayMode();
+          showToast(`已切换到${PLAY_MODE_LABELS[nextMode]}`);
+          break;
+        }
+        case "toggle-queue": {
+          event.preventDefault();
+          if (queueOpen) closeQueueDrawer();
+          else openQueueDrawer();
+          break;
+        }
+        case "toggle-now-playing": {
+          event.preventDefault();
+          if (nowPlayingOpen) {
+            closeNowPlaying();
+            return;
+          }
+          if (player.queue.length === 0) {
+            showToast("请先播放一首音乐");
+            return;
+          }
+          openNowPlaying();
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  }, [
+    closeNowPlaying,
+    closeQueueDrawer,
+    nowPlayingOpen,
+    openNowPlaying,
+    openQueueDrawer,
+    queueOpen,
+    showToast,
+    toggleLike,
+  ]);
 
   const searchBilibili = (query: string) => {
     const nextQuery = query.trim();
