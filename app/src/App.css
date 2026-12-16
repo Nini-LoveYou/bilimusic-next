@@ -7930,23 +7930,23 @@
       line-height: 1.5;
     }
 
-    /* 快捷键：两栏行式列表；行内是「定宽名称列 + 定宽键帽列」网格。
+    /* 快捷键：三栏按「行」均分（含组名行），组可跨栏、续栏补组名；
+       栏数由组件按容器宽度定（>=860 三栏 / >=560 两栏 / 更窄单栏），
+       列模板写在行内 style，这里只管间距。行内是「定宽名称列 + 定宽键帽列」网格。
        名称列 8.5em 按最长功能名（静音 / 取消静音，13px 字号）预留，
        不用 1fr 吃满剩余宽度——否则宽窗口下键帽被推远，行内空隙反而
        大于栏间空隙，按键在视觉上会「归错组」。名称列右端的空位留给
        「恢复」；键帽列 118px 容纳 Ctrl + Shift + M 组合键和录制提示。 */
     .settings-shortcut-columns {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 48px;
+      gap: 14px 40px;
     }
 
     .settings-shortcut-column {
+      display: grid;
+      gap: 14px;
+      align-content: start;
       min-width: 0;
-    }
-
-    .settings-shortcut-group-block + .settings-shortcut-group-block {
-      margin-top: 14px;
     }
 
     .settings-shortcut-group {
@@ -8511,11 +8511,6 @@
         align-items: stretch;
         flex-direction: column;
         gap: 10px;
-      }
-
-      .settings-shortcut-columns {
-        grid-template-columns: 1fr;
-        gap: 14px;
       }
 
       .settings-accent-presets {
