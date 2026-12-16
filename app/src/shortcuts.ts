@@ -1,4 +1,4 @@
-// v1.3 ｜ 2026-12-16 ｜ 新增最小化/恢复窗口动作；支持单独左右修饰键成绑定
+// v1.4 ｜ 2026-12-16 ｜ 窗口动作合并为一键收放；支持单独左右修饰键成绑定
 
 export type ShortcutActionId =
   | "play-pause"
@@ -15,8 +15,7 @@ export type ShortcutActionId =
   | "cycle-play-mode"
   | "toggle-queue"
   | "toggle-now-playing"
-  | "minimize-window"
-  | "restore-window";
+  | "toggle-window";
 
 export interface ConfigurableShortcut {
   id: ShortcutActionId;
@@ -129,16 +128,9 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
     group: "快捷操作",
   },
   {
-    id: "minimize-window",
-    label: "最小化",
+    id: "toggle-window",
+    label: "最小化 / 恢复",
     defaultBinding: "AltRight",
-    group: "窗口",
-    windowAction: true,
-  },
-  {
-    id: "restore-window",
-    label: "恢复窗口",
-    defaultBinding: "",
     group: "窗口",
     windowAction: true,
   },
@@ -215,17 +207,21 @@ export function readShortcutBindings(): ShortcutBindings {
     const bindings = {} as ShortcutBindings;
     const used = new Set<string>();
     for (const action of CONFIGURABLE_SHORTCUTS) {
-      // 显式存空串表示「未绑定」（恢复窗口默认无键），不能当非法值回退。
-      const raw = stored[action.id];
-      const custom = raw === "" ? "" : upgradeStoredBinding(raw);
+      let custom = upgradeStoredBinding(stored[action.id]);
+      // 旧版拆分的两个窗口键并回一键收放：任一旧键都迁移过来。
+      if (action.id === "toggle-window" && !custom) {
+        custom =
+          upgradeStoredBinding(stored["minimize-window"]) ??
+          upgradeStoredBinding(stored["restore-window"]);
+      }
       let binding = custom ?? action.defaultBinding;
       if (used.has(binding)) binding = action.defaultBinding;
-      if (binding && used.has(binding)) {
+      if (used.has(binding)) {
         binding =
           FALLBACK_BINDINGS.find((candidate) => !used.has(candidate)) ??
           action.defaultBinding;
       }
-      if (binding) used.add(binding);
+      used.add(binding);
       bindings[action.id] = binding;
     }
     return bindings;

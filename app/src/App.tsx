@@ -1,4 +1,4 @@
-// v1.9 ｜ 2026-12-16 ｜ 快捷键新增最小化/恢复窗口；单独修饰键按下抬起才触发
+// v1.10 ｜ 2026-12-16 ｜ 窗口快捷键一键收放；单独修饰键按下抬起才触发
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -271,12 +271,13 @@ function App() {
   useEffect(() => {
     // 单独修饰键（如右 Alt）候选：期间按了任何其他键就作废，抬起不触发。
     let soloCandidate: string | null = null;
-    const runWindowAction = (action: "minimize-window" | "restore-window") => {
-      if (action === "minimize-window") {
-        void invoke("island_enter").catch(() => {});
-      } else {
-        void invoke("island_leave").catch(() => {});
-      }
+    // 一键收放：窗口在前台就收进灵动岛，隐藏/失焦就拉回来。
+    const toggleWindow = () => {
+      const command =
+        document.hasFocus() && document.visibilityState === "visible"
+          ? "island_enter"
+          : "island_leave";
+      void invoke(command).catch(() => {});
     };
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -301,8 +302,7 @@ function App() {
           return;
         }
         event.preventDefault();
-        if (action === "restore-window" && document.hasFocus()) return;
-        runWindowAction(action as "minimize-window" | "restore-window");
+        toggleWindow();
         return;
       }
       if (isTextEntryTarget(event.target)) return;
@@ -418,8 +418,7 @@ function App() {
       soloCandidate = null;
       if (!SHORTCUT_MAP[action].windowAction) return;
       event.preventDefault();
-      if (action === "restore-window" && document.hasFocus()) return;
-      runWindowAction(action as "minimize-window" | "restore-window");
+      toggleWindow();
     };
     window.addEventListener("keydown", handleKeydown);
     window.addEventListener("keyup", handleKeyup);
@@ -439,10 +438,10 @@ function App() {
     toggleLike,
   ]);
 
-  // 恢复窗口热键同步给 Rust：窗口隐藏后 WebView 收不到按键，靠系统热键兜底。
+  // 窗口收放热键同步给 Rust：窗口隐藏后 WebView 收不到按键，靠系统热键兜底。
   useEffect(() => {
     void invoke("set_restore_hotkey", {
-      hotkey: bindingToGlobalHotkey(shortcutBindings["restore-window"]),
+      hotkey: bindingToGlobalHotkey(shortcutBindings["toggle-window"]),
     }).catch(() => {});
   }, [shortcutBindings]);
 

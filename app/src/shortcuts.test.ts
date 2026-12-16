@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v1.3 ｜ 2026-12-16 ｜ 新增最小化/恢复窗口、单独修饰键与系统热键换算测试
+// v1.4 ｜ 2026-12-16 ｜ 窗口一键收放、单独修饰键与系统热键换算测试
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -64,11 +64,10 @@ describe("resolvePlaybackShortcut", () => {
     expect(resolvePlaybackShortcut(keyEvent("KeyF"))).toBe("toggle-now-playing");
     expect(
       resolvePlaybackShortcut(keyEvent("AltRight", { key: "Alt", altKey: true })),
-    ).toBe("minimize-window");
+    ).toBe("toggle-window");
   });
 
-  it("恢复窗口默认未绑定；单独右 Alt 不会误触发组合动作", () => {
-    expect(DEFAULT_SHORTCUT_BINDINGS["restore-window"]).toBe("");
+  it("单独右 Alt 不会误触发组合动作", () => {
     expect(
       resolvePlaybackShortcut(keyEvent("ArrowLeft", { altKey: true })),
     ).toBeNull();
@@ -116,14 +115,14 @@ describe("resolvePlaybackShortcut", () => {
   it("单独左右修饰键可绑定，裸修饰键名仍拒绝", () => {
     const bindings = {
       ...DEFAULT_SHORTCUT_BINDINGS,
-      "restore-window": "ControlRight",
+      "toggle-window": "ControlRight",
     };
     expect(
       resolvePlaybackShortcut(
         keyEvent("ControlRight", { key: "Control", ctrlKey: true }),
         bindings,
       ),
-    ).toBe("restore-window");
+    ).toBe("toggle-window");
     expect(canonicalizeShortcutBinding("AltRight")).toBe("AltRight");
     expect(canonicalizeShortcutBinding("OSRight")).toBe("MetaRight");
     expect(canonicalizeShortcutBinding("Alt")).toBeNull();
@@ -185,20 +184,24 @@ describe("快捷键绑定偏好", () => {
     expect(new Set(Object.values(bindings)).size).toBe(Object.keys(bindings).length);
   });
 
-  it("显式空串保留为未绑定，不回退默认", () => {
+  it("旧版拆分的最小化/恢复键迁移到一键收放", () => {
     localStorage.setItem(
       "bilimusic-shortcut-bindings",
-      JSON.stringify({ "minimize-window": "", "restore-window": "AltRight" }),
+      JSON.stringify({ "minimize-window": "F9" }),
+    );
+    expect(readShortcutBindings()["toggle-window"]).toBe("F9");
+    localStorage.setItem(
+      "bilimusic-shortcut-bindings",
+      JSON.stringify({ "restore-window": "ControlRight" }),
     );
     const bindings = readShortcutBindings();
-    expect(bindings["minimize-window"]).toBe("");
-    expect(bindings["restore-window"]).toBe("AltRight");
+    expect(bindings["toggle-window"]).toBe("ControlRight");
     expect(
       resolvePlaybackShortcut(
-        keyEvent("AltRight", { key: "Alt", altKey: true }),
+        keyEvent("ControlRight", { key: "Control", ctrlKey: true }),
         bindings,
       ),
-    ).toBe("restore-window");
+    ).toBe("toggle-window");
   });
 
   it("合法的组合键换绑原样保留", () => {

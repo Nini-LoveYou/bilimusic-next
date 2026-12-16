@@ -1,4 +1,4 @@
-// v1.6 ｜ 2026-12-16 ｜ 录制支持单独修饰键（按下抬起确认）；未绑定显示「未设置」
+// v1.7 ｜ 2026-12-16 ｜ 录制支持单独修饰键（按下抬起确认）；窗口一键收放
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -37,10 +37,10 @@ const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
 const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
 const MODIFIER_EVENT_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
 
-// 绑定变化同步给 Rust：窗口隐藏时 WebView 收不到按键，恢复键走系统热键。
+// 绑定变化同步给 Rust：窗口隐藏时 WebView 收不到按键，收放键走系统热键。
 function syncGlobalRestoreHotkey(bindings: ShortcutBindings) {
   void invoke("set_restore_hotkey", {
-    hotkey: bindingToGlobalHotkey(bindings["restore-window"]),
+    hotkey: bindingToGlobalHotkey(bindings["toggle-window"]),
   }).catch(() => {});
 }
 
@@ -230,12 +230,6 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
   const resetOne = (actionId: ShortcutActionId) => {
     const action = CONFIGURABLE_SHORTCUTS.find((item) => item.id === actionId);
     if (!action) return;
-    if (!action.defaultBinding) {
-      if (!saveBindings({ ...bindings, [actionId]: "" })) return;
-      setRecording(null);
-      onNotify(`「${action.label}」已清除按键`);
-      return;
-    }
     const conflict = CONFIGURABLE_SHORTCUTS.find(
       (other) =>
         other.id !== actionId &&
@@ -292,9 +286,7 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
                       const binding = bindings[action.id];
                       const isRecording = recording === action.id;
                       const isCustomized = binding !== action.defaultBinding;
-                      const bindingLabel = binding
-                        ? formatShortcutBinding(binding)
-                        : "未设置";
+                      const bindingLabel = formatShortcutBinding(binding);
                       return (
                         <div
                           className={`settings-shortcut-item${isCustomized ? " is-customized" : ""}`}
@@ -318,8 +310,8 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
                             type="button"
                             aria-label={`${action.label}快捷键，当前 ${bindingLabel}，点击修改`}
                             title={
-                              action.id === "restore-window"
-                                ? "窗口隐藏时此键仍可用（系统级热键）"
+                              action.id === "toggle-window"
+                                ? "一键收放；窗口隐藏时此键仍可用（系统级热键）"
                                 : undefined
                             }
                             aria-pressed={isRecording}
@@ -344,7 +336,8 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
         点击右侧键帽后按下新按键，支持单键或组合键（如 Delete、F5、Ctrl + Shift +
         M），也支持单独的左 / 右修饰键（如右 Alt，按下再松开即确认）；Esc
         取消，点到卡片外退出，重复绑定会被拒绝。「/」保留给搜索，加上 Ctrl / Alt
-        / Shift 后可以使用。恢复窗口的按键在窗口隐藏时仍可用；修改立即生效并保存在本机。
+        / Shift 后可以使用。最小化 / 恢复是同一个键：前台按下收进灵动岛，隐藏时按下拉回，
+        窗口隐藏时仍可用；修改立即生效并保存在本机。
       </p>
     </section>
   );
