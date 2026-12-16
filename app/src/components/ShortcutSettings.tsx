@@ -172,7 +172,7 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
       {SHORTCUT_GROUPS.map((group) => (
         <div className="settings-shortcut-group-block" key={group.name}>
           <h3 className="settings-shortcut-group">{group.name}</h3>
-          <div className="settings-shortcut-grid">
+          <div className="settings-shortcut-list">
             {group.actions.map((action) => {
               const binding = bindings[action.id];
               const isRecording = recording === action.id;

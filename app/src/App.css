@@ -7930,28 +7930,40 @@
       line-height: 1.5;
     }
 
+    .settings-shortcut-group-block {
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      align-items: start;
+      gap: 12px;
+    }
+
     .settings-shortcut-group-block + .settings-shortcut-group-block {
-      margin-top: 14px;
+      margin-top: 10px;
     }
 
     .settings-shortcut-group {
-      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      min-height: 26px;
+      margin: 0;
       color: var(--muted);
       font-size: 0.71875rem;
       font-weight: 620;
-      letter-spacing: .06em;
+      letter-spacing: .04em;
     }
 
-    .settings-shortcut-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 8px 20px;
+    .settings-shortcut-list {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+      min-width: 0;
     }
 
     .settings-shortcut-item {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
     }
 
@@ -7960,14 +7972,14 @@
       align-items: center;
       justify-content: center;
       flex: 0 0 auto;
-      min-width: 46px;
-      padding: 4px 10px;
+      min-width: 36px;
+      padding: 3px 8px;
       border: 1px solid var(--line);
       border-radius: 999px;
       background: var(--panel-soft);
       color: var(--ink-2);
       font: inherit;
-      font-size: 0.71875rem;
+      font-size: 0.6875rem;
       font-weight: 620;
       letter-spacing: .04em;
       white-space: nowrap;
@@ -7987,7 +7999,7 @@
     }
 
     .settings-shortcut-key.is-recording {
-      min-width: 76px;
+      min-width: 72px;
       border-color: var(--line-strong);
       border-style: dashed;
       background: var(--panel);
@@ -7999,7 +8011,7 @@
       min-width: 0;
       overflow: hidden;
       color: var(--settings-body);
-      font-size: 0.8125rem;
+      font-size: 0.75rem;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -8010,7 +8022,7 @@
 
     .settings-shortcut-reset {
       flex: 0 0 auto;
-      padding: 3px 6px;
+      padding: 2px 5px;
       border: 0;
       border-radius: 6px;
       background: transparent;
@@ -8470,8 +8482,13 @@
         gap: 10px;
       }
 
-      .settings-shortcut-grid {
+      .settings-shortcut-group-block {
         grid-template-columns: 1fr;
+        gap: 6px;
+      }
+
+      .settings-shortcut-group {
+        min-height: 0;
       }
 
       .settings-accent-presets {
