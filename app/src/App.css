@@ -7930,13 +7930,15 @@
       line-height: 1.5;
     }
 
-    /* 快捷键：两栏行式列表；行内是「名称列 + 固定键帽列」网格，
-       键帽列宽 118px 足够容纳 Ctrl + Shift + M 组合键和录制提示，
-       键帽紧跟名称列右缘，不再被 flex 推到整栏最右侧。 */
+    /* 快捷键：两栏行式列表；行内是「定宽名称列 + 定宽键帽列」网格。
+       名称列 8.5em 按最长功能名（静音 / 取消静音，13px 字号）预留，
+       不用 1fr 吃满剩余宽度——否则宽窗口下键帽被推远，行内空隙反而
+       大于栏间空隙，按键在视觉上会「归错组」。名称列右端的空位留给
+       「恢复」；键帽列 118px 容纳 Ctrl + Shift + M 组合键和录制提示。 */
     .settings-shortcut-columns {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 36px;
+      gap: 0 48px;
     }
 
     .settings-shortcut-column {
@@ -7964,12 +7966,15 @@
 
     .settings-shortcut-item {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 118px;
+      grid-template-columns: minmax(0, 8.5em) 118px;
+      justify-content: start;
       align-items: center;
       gap: 4px 10px;
+      width: fit-content;
+      max-width: 100%;
       min-width: 0;
       min-height: 33px;
-      padding: 3px 10px;
+      padding: 3px 12px 3px 10px;
       border-radius: 10px;
       transition: background .16s ease;
     }
