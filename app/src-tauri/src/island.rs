@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 const ISLAND_LABEL: &str = "island";
 const CARD_LABEL: &str = "island-card";
 /// 胶囊窗口上限宽度：内容按歌词自然长短渲染（右模式右对齐贴托盘），
-/// 只有约 26 字以上的超长句才截断；窗口不 resize，杜绝闪白。
+/// 歌词 15px 下只有约 21 字以上的超长句才截断；窗口不 resize，杜绝闪白。
 const ISLAND_WIDTH: f64 = 380.0;
 /// 卡片居中的参考均衡长度（约 11 字）：卡片中心锚在它算出的中心，
 /// 不随当前歌词长短抖动。
