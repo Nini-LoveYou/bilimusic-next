@@ -1,4 +1,4 @@
-// v1.6 ｜ 2026-12-15 ｜ 设置页：外观（主题/字号/主题色各自成行）、下拉改用音质浮层视觉、下载、缓存数据、版本与诊断
+// v1.7 ｜ 2026-12-16 ｜ 设置页：外观、下拉改用音质浮层视觉、快捷键、下载、缓存数据、版本与诊断
 
 import {
   useCallback,
@@ -72,6 +72,7 @@ import { DownloadDirectoryDialog } from "./DownloadDirectoryDialog";
 import { Icon } from "./Icon";
 import { qualityFaces } from "./QualityPicker";
 import { SettingsSelect, type SettingsSelectOption } from "./SettingsSelect";
+import { ShortcutSettings } from "./ShortcutSettings";
 
 interface SettingsViewProps {
   onNotify: (message: string) => void;
@@ -625,6 +626,8 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           />
         </div>
       </section>
+
+      <ShortcutSettings onNotify={onNotify} />
 
       <section className="settings-card" aria-label="下载">
         <div className="settings-card-head">

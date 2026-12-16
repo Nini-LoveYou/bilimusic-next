@@ -7930,6 +7930,74 @@
       line-height: 1.5;
     }
 
+    .settings-shortcut-controls {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      gap: 8px;
+    }
+
+    .settings-shortcut-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 62px;
+      padding: 7px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-soft);
+      color: var(--ink-2);
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 620;
+      letter-spacing: .04em;
+      cursor: pointer;
+      transition: border-color .16s ease, color .16s ease, background .16s ease;
+    }
+
+    .settings-shortcut-key:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    .settings-shortcut-key:focus-visible {
+      outline: none;
+      border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .settings-shortcut-key.is-recording {
+      min-width: 96px;
+      border-color: var(--line-strong);
+      border-style: dashed;
+      background: var(--panel);
+      color: var(--ink);
+      letter-spacing: 0;
+    }
+
+    .settings-shortcut-reset {
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.71875rem;
+      cursor: pointer;
+      transition: color .16s ease, background .16s ease;
+    }
+
+    .settings-shortcut-reset:hover {
+      color: var(--ink);
+      background: var(--panel-soft);
+    }
+
+    .settings-shortcut-reset:focus-visible {
+      outline: none;
+      color: var(--ink);
+      background: var(--panel-soft);
+    }
+
     /* 主题色 / 下拉选择入口：同一套胶囊按钮，点开才进入浮层 */
     .settings-accent-trigger,
     .settings-select-trigger {
@@ -8366,6 +8434,10 @@
         align-items: stretch;
         flex-direction: column;
         gap: 10px;
+      }
+
+      .settings-shortcut-controls {
+        justify-content: flex-end;
       }
 
       .settings-accent-presets {

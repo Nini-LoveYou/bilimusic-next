@@ -30,7 +30,12 @@ import { ensureIslandBridge } from "./islandBridge";
 import { IslandLyricsFeed } from "./islandLyrics";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
-import { resolvePlaybackShortcut } from "./shortcuts";
+import {
+  readShortcutBindings,
+  resolvePlaybackShortcut,
+  subscribeShortcutBindingsChange,
+  type ShortcutBindings,
+} from "./shortcuts";
 import { applyTheme, readStoredTheme, subscribeThemeChange } from "./theme";
 import type { BiliAccount, GlobalSearchRequest, Theme, ViewKey } from "./types";
 import { useClipboardVideoPrompt } from "./useClipboardVideoPrompt";
@@ -56,6 +61,8 @@ function isTextEntryTarget(target: EventTarget | null) {
 
 function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
+  const [shortcutBindings, setShortcutBindings] =
+    useState<ShortcutBindings>(readShortcutBindings);
   const [activeView, setActiveView] = useState<ViewKey>("home");
   // B站页自带搜索框，顶栏那个要收起来，别一屏两个。
   const bilibiliPageActive = activeView === "bilibili";
@@ -108,6 +115,7 @@ function App() {
   }, []);
 
   useEffect(() => subscribeThemeChange(setTheme), []);
+  useEffect(() => subscribeShortcutBindingsChange(setShortcutBindings), []);
 
   useEffect(() => {
     invoke<{ name: string; version: string }>("app_meta")
@@ -161,7 +169,8 @@ function App() {
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        isTextEntryTarget(event.target)
+        isTextEntryTarget(event.target) ||
+        document.querySelector(".settings-shortcut-key.is-recording")
       ) {
         return;
       }
@@ -272,7 +281,7 @@ function App() {
   useEffect(() => {
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const action = resolvePlaybackShortcut(event);
+      const action = resolvePlaybackShortcut(event, shortcutBindings);
       if (!action) return;
       if (isTextEntryTarget(event.target)) return;
       const target = event.target;
@@ -368,6 +377,7 @@ function App() {
     openQueueDrawer,
     queueOpen,
     showToast,
+    shortcutBindings,
     toggleLike,
   ]);
 

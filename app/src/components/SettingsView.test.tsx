@@ -29,6 +29,7 @@ vi.mock("../errorReporting", () => ({
 }));
 
 import { SettingsView } from "./SettingsView";
+import { DEFAULT_SHORTCUT_BINDINGS } from "../shortcuts";
 
 const notify = vi.fn();
 
@@ -303,5 +304,48 @@ describe("SettingsView", () => {
         "删除下载内容时会同时删除本地文件，且不再弹出确认",
       );
     });
+  });
+
+  it("设置页快捷键可重新绑定并拒绝重复按键", () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /静音 \/ 取消静音快捷键，当前 M/ }),
+    );
+    fireEvent.keyDown(window, { key: "l" });
+
+    expect(notify).toHaveBeenCalledWith("按键 L 已被「喜欢 / 取消喜欢」占用。");
+    expect(localStorage.getItem("bilimusic-shortcut-bindings")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "j" });
+
+    expect(
+      JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
+    ).toMatchObject({ "toggle-mute": "j" });
+    expect(notify).toHaveBeenLastCalledWith("「静音 / 取消静音」快捷键已改为 J");
+    expect(
+      screen.getByRole("button", { name: /静音 \/ 取消静音快捷键，当前 J/ }),
+    ).toBeTruthy();
+  });
+
+  it("快捷键支持单项与全部恢复默认", () => {
+    localStorage.setItem(
+      "bilimusic-shortcut-bindings",
+      JSON.stringify({ ...DEFAULT_SHORTCUT_BINDINGS, "toggle-mute": "j", next: "x" }),
+    );
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "恢复「静音 / 取消静音」默认按键" }),
+    );
+    expect(
+      JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
+    ).toMatchObject({ "toggle-mute": "m", next: "x" });
+
+    fireEvent.click(screen.getByRole("button", { name: "全部恢复默认" }));
+    expect(
+      JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
+    ).toEqual(DEFAULT_SHORTCUT_BINDINGS);
+    expect(notify).toHaveBeenLastCalledWith("快捷键已全部恢复默认");
   });
 });
