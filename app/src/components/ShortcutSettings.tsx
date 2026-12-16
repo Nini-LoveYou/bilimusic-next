@@ -1,6 +1,7 @@
-// v1.5 ｜ 2026-12-16 ｜ 设置页快捷键：按行数均分三栏，组可跨栏并补组名
+// v1.6 ｜ 2026-12-16 ｜ 录制支持单独修饰键（按下抬起确认）；未绑定显示「未设置」
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   CONFIGURABLE_SHORTCUTS,
   DEFAULT_SHORTCUT_BINDINGS,
@@ -11,6 +12,7 @@ import {
   type ConfigurableShortcut,
   type ShortcutActionId,
   type ShortcutBindings,
+  bindingToGlobalHotkey,
 } from "../shortcuts";
 
 interface ShortcutSettingsProps {
@@ -34,6 +36,13 @@ const SHORTCUT_GROUPS = CONFIGURABLE_SHORTCUTS.reduce<ShortcutGroup[]>(
 
 const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
 const MODIFIER_EVENT_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
+
+// 绑定变化同步给 Rust：窗口隐藏时 WebView 收不到按键，恢复键走系统热键。
+function syncGlobalRestoreHotkey(bindings: ShortcutBindings) {
+  void invoke("set_restore_hotkey", {
+    hotkey: bindingToGlobalHotkey(bindings["restore-window"]),
+  }).catch(() => {});
+}
 
 type ShortcutLine =
   | { kind: "header"; group: string }
@@ -73,6 +82,11 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
   const [recording, setRecording] = useState<ShortcutActionId | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const [columnCount, setColumnCount] = useState(3);
+  const soloPendingRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    syncGlobalRestoreHotkey(bindings);
+  }, [bindings]);
 
   useEffect(() => {
     const element = columnsRef.current;
@@ -110,17 +124,56 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
     );
     if (!recordingAction) return;
 
+    const commitBinding = (binding: string) => {
+      if (binding === "Slash") {
+        onNotify("「/」固定用于聚焦搜索；加上 Ctrl / Alt / Shift 后可以使用。");
+        return;
+      }
+      const conflict = CONFIGURABLE_SHORTCUTS.find(
+        (action) =>
+          action.id !== recordingAction.id &&
+          bindings[action.id] &&
+          bindings[action.id] === binding,
+      );
+      if (conflict) {
+        onNotify(
+          `按键 ${formatShortcutBinding(binding)} 已被「${conflict.label}」占用。`,
+        );
+        return;
+      }
+      if (binding === bindings[recordingAction.id]) {
+        setRecording(null);
+        return;
+      }
+      if (!saveBindings({ ...bindings, [recordingAction.id]: binding })) return;
+      setRecording(null);
+      onNotify(
+        `「${recordingAction.label}」快捷键已改为 ${formatShortcutBinding(binding)}`,
+      );
+    };
+
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape" || event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        soloPendingRef.current = null;
         setRecording(null);
         return;
       }
       if (event.isComposing) return;
-      if (MODIFIER_KEYS.includes(event.key) || MODIFIER_EVENT_CODES.test(event.code)) {
+      if (event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
+      if (MODIFIER_KEYS.includes(event.key) || MODIFIER_EVENT_CODES.test(event.code)) {
+        // 单独修饰键：先记为候选，抬起前按了别的键就作废（那是组合键）。
+        event.preventDefault();
+        event.stopPropagation();
+        soloPendingRef.current = shortcutBindingFromEvent(event);
+        return;
+      }
+      soloPendingRef.current = null;
 
       event.preventDefault();
       event.stopPropagation();
@@ -130,32 +183,17 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
         onNotify("没识别到这个按键，换个键试试；Esc 取消。");
         return;
       }
-      if (binding === "Slash") {
-        onNotify("「/」固定用于聚焦搜索；加上 Ctrl / Alt / Shift 后可以使用。");
-        return;
-      }
+      commitBinding(binding);
+    };
 
-      const conflict = CONFIGURABLE_SHORTCUTS.find(
-        (action) =>
-          action.id !== recordingAction.id && bindings[action.id] === binding,
-      );
-      if (conflict) {
-        onNotify(
-          `按键 ${formatShortcutBinding(binding)} 已被「${conflict.label}」占用。`,
-        );
-        return;
-      }
-
-      if (binding === bindings[recordingAction.id]) {
-        setRecording(null);
-        return;
-      }
-
-      if (!saveBindings({ ...bindings, [recordingAction.id]: binding })) return;
-      setRecording(null);
-      onNotify(
-        `「${recordingAction.label}」快捷键已改为 ${formatShortcutBinding(binding)}`,
-      );
+    const handleKeyup = (event: KeyboardEvent) => {
+      const pending = soloPendingRef.current;
+      soloPendingRef.current = null;
+      if (!pending) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (shortcutBindingFromEvent(event) !== pending) return;
+      commitBinding(pending);
     };
 
     // 点到卡片以外的地方就退出录制，避免页面里还挂着一个「等待按键」的状态。
@@ -167,14 +205,18 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
       ) {
         return;
       }
+      soloPendingRef.current = null;
       setRecording(null);
     };
 
     window.addEventListener("keydown", handleKeydown, true);
+    window.addEventListener("keyup", handleKeyup, true);
     document.addEventListener("pointerdown", handlePointerDown);
     return () => {
       window.removeEventListener("keydown", handleKeydown, true);
+      window.removeEventListener("keyup", handleKeyup, true);
       document.removeEventListener("pointerdown", handlePointerDown);
+      soloPendingRef.current = null;
     };
   }, [bindings, onNotify, recording]);
 
@@ -188,6 +230,12 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
   const resetOne = (actionId: ShortcutActionId) => {
     const action = CONFIGURABLE_SHORTCUTS.find((item) => item.id === actionId);
     if (!action) return;
+    if (!action.defaultBinding) {
+      if (!saveBindings({ ...bindings, [actionId]: "" })) return;
+      setRecording(null);
+      onNotify(`「${action.label}」已清除按键`);
+      return;
+    }
     const conflict = CONFIGURABLE_SHORTCUTS.find(
       (other) =>
         other.id !== actionId &&
@@ -244,7 +292,9 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
                       const binding = bindings[action.id];
                       const isRecording = recording === action.id;
                       const isCustomized = binding !== action.defaultBinding;
-                      const bindingLabel = formatShortcutBinding(binding);
+                      const bindingLabel = binding
+                        ? formatShortcutBinding(binding)
+                        : "未设置";
                       return (
                         <div
                           className={`settings-shortcut-item${isCustomized ? " is-customized" : ""}`}
@@ -267,6 +317,11 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
                             className={`settings-shortcut-key${isRecording ? " is-recording" : ""}`}
                             type="button"
                             aria-label={`${action.label}快捷键，当前 ${bindingLabel}，点击修改`}
+                            title={
+                              action.id === "restore-window"
+                                ? "窗口隐藏时此键仍可用（系统级热键）"
+                                : undefined
+                            }
                             aria-pressed={isRecording}
                             onClick={() =>
                               setRecording(isRecording ? null : action.id)
@@ -287,8 +342,9 @@ export function ShortcutSettings({ onNotify }: ShortcutSettingsProps) {
 
       <p className="settings-card-note">
         点击右侧键帽后按下新按键，支持单键或组合键（如 Delete、F5、Ctrl + Shift +
-        M）；Esc 取消，点到卡片外退出，重复绑定会被拒绝。「/」保留给搜索，加上
-        Ctrl / Alt / Shift 后可以使用。修改立即生效并保存在本机。
+        M），也支持单独的左 / 右修饰键（如右 Alt，按下再松开即确认）；Esc
+        取消，点到卡片外退出，重复绑定会被拒绝。「/」保留给搜索，加上 Ctrl / Alt
+        / Shift 后可以使用。恢复窗口的按键在窗口隐藏时仍可用；修改立即生效并保存在本机。
       </p>
     </section>
   );

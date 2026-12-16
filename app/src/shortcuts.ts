@@ -1,4 +1,4 @@
-// v1.2 ｜ 2026-12-16 ｜ 全局播放快捷键：任意键/组合键解析、可配置绑定与旧值迁移
+// v1.3 ｜ 2026-12-16 ｜ 新增最小化/恢复窗口动作；支持单独左右修饰键成绑定
 
 export type ShortcutActionId =
   | "play-pause"
@@ -14,7 +14,9 @@ export type ShortcutActionId =
   | "previous"
   | "cycle-play-mode"
   | "toggle-queue"
-  | "toggle-now-playing";
+  | "toggle-now-playing"
+  | "minimize-window"
+  | "restore-window";
 
 export interface ConfigurableShortcut {
   id: ShortcutActionId;
@@ -25,6 +27,8 @@ export interface ConfigurableShortcut {
   continuous?: boolean;
   /** 焦点在滑杆上时让控件先处理方向键。 */
   sliderGuard?: boolean;
+  /** 窗口动作：不受模态弹窗拦截；恢复只在窗口不可见/失焦时生效。 */
+  windowAction?: boolean;
 }
 
 export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
@@ -124,6 +128,20 @@ export const CONFIGURABLE_SHORTCUTS: readonly ConfigurableShortcut[] = [
     defaultBinding: "KeyF",
     group: "快捷操作",
   },
+  {
+    id: "minimize-window",
+    label: "最小化",
+    defaultBinding: "AltRight",
+    group: "窗口",
+    windowAction: true,
+  },
+  {
+    id: "restore-window",
+    label: "恢复窗口",
+    defaultBinding: "",
+    group: "窗口",
+    windowAction: true,
+  },
 ];
 
 export type ShortcutBindings = Record<ShortcutActionId, string>;
@@ -144,6 +162,7 @@ const SHORTCUT_STORAGE_KEY = "bilimusic-shortcut-bindings";
 const SHORTCUT_CHANGE_EVENT = "bilimusic-shortcut-bindings-change";
 const MODIFIER_ORDER = ["ctrl", "alt", "shift", "meta"] as const;
 const MODIFIER_EVENT_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
+const MODIFIER_SIDE_CODES = /^(Control|Shift|Alt|Meta|OS)(Left|Right)$/;
 const BINDING_PATTERN = /^(?:(?:ctrl|alt|shift|meta)\+)*[A-Za-z0-9]+$/;
 const FALLBACK_BINDINGS = [
   ..."abcdefghijklmnopqrstuvwxyz".split("").map((letter) => `Key${letter.toUpperCase()}`),
@@ -151,7 +170,15 @@ const FALLBACK_BINDINGS = [
 ];
 
 export function canonicalizeShortcutBinding(value: string): string | null {
-  if (!BINDING_PATTERN.test(value)) return null;
+  // 单独成键只放行带左右侧的修饰键（如右 Alt）；裸 Control/Alt 会粘进
+  // 所有组合键，不允许。OS 左右统一规范成 Meta（侧键名本身匹配组合键
+  // 模式，必须先于组合键分支处理）。
+  if (MODIFIER_SIDE_CODES.test(value)) {
+    return value.startsWith("OS") ? `Meta${value.slice(2)}` : value;
+  }
+  if (!BINDING_PATTERN.test(value)) {
+    return null;
+  }
   const parts = value.split("+");
   const key = parts.pop();
   if (!key || MODIFIER_EVENT_KEYS.has(key)) return null;
@@ -168,6 +195,7 @@ export function canonicalizeShortcutBinding(value: string): string | null {
 function upgradeStoredBinding(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
+  if (!trimmed) return null;
   // 旧版只保存小写字母或数字，这里迁移到物理键码。
   if (/^[a-z]$/i.test(trimmed)) return `Key${trimmed.toUpperCase()}`;
   if (/^[0-9]$/.test(trimmed)) return `Digit${trimmed}`;
@@ -187,15 +215,17 @@ export function readShortcutBindings(): ShortcutBindings {
     const bindings = {} as ShortcutBindings;
     const used = new Set<string>();
     for (const action of CONFIGURABLE_SHORTCUTS) {
-      const custom = upgradeStoredBinding(stored[action.id]);
+      // 显式存空串表示「未绑定」（恢复窗口默认无键），不能当非法值回退。
+      const raw = stored[action.id];
+      const custom = raw === "" ? "" : upgradeStoredBinding(raw);
       let binding = custom ?? action.defaultBinding;
       if (used.has(binding)) binding = action.defaultBinding;
-      if (used.has(binding)) {
+      if (binding && used.has(binding)) {
         binding =
           FALLBACK_BINDINGS.find((candidate) => !used.has(candidate)) ??
           action.defaultBinding;
       }
-      used.add(binding);
+      if (binding) used.add(binding);
       bindings[action.id] = binding;
     }
     return bindings;
@@ -236,10 +266,12 @@ type ShortcutKeyEvent = Pick<
 
 export function shortcutBindingFromEvent(event: ShortcutKeyEvent): string | null {
   if (event.isComposing) return null;
-  if (MODIFIER_EVENT_KEYS.has(event.key)) return null;
   const code = event.code;
   if (!code) return null;
-  if (/^(Control|Shift|Alt|Meta|OS)(Left|Right)$/.test(code)) return null;
+  if (MODIFIER_SIDE_CODES.test(code)) {
+    return canonicalizeShortcutBinding(code);
+  }
+  if (MODIFIER_EVENT_KEYS.has(event.key)) return null;
   if (code === "Escape") return null;
 
   const parts: string[] = [];
@@ -258,9 +290,70 @@ export function resolvePlaybackShortcut(
   const binding = shortcutBindingFromEvent(event);
   if (!binding) return null;
   for (const action of CONFIGURABLE_SHORTCUTS) {
-    if (bindings[action.id] === binding) return action.id;
+    if (bindings[action.id] && bindings[action.id] === binding) return action.id;
   }
   return null;
+}
+
+/**
+ * 事件本身是带左右侧的修饰键（如右 Alt）时返回规范绑定串，否则 null。
+ * 这类键要等「按下再抬起、期间没按别的键」才算单独触发，keydown 不能直接执行。
+ */
+export function soloModifierBindingFromEvent(event: ShortcutKeyEvent): string | null {
+  if (event.isComposing) return null;
+  if (!MODIFIER_SIDE_CODES.test(event.code)) return null;
+  return canonicalizeShortcutBinding(event.code);
+}
+
+/** 把绑定串换算成 Rust 全局热键参数；非 Windows 可用形态返回 null。 */
+export function bindingToGlobalHotkey(
+  binding: string,
+): { modifiers: number; vk: number } | null {
+  if (!binding) return null;
+  const parts = binding.split("+");
+  const key = parts.pop() ?? "";
+  let modifiers = 0;
+  for (const part of parts) {
+    if (part === "ctrl") modifiers |= 0x2;
+    else if (part === "alt") modifiers |= 0x1;
+    else if (part === "shift") modifiers |= 0x4;
+    else if (part === "meta") modifiers |= 0x8;
+  }
+  const side = MODIFIER_SIDE_CODES.exec(key);
+  if (side) {
+    const vk =
+      side[1] === "Control"
+        ? side[2] === "Left" ? 0xa2 : 0xa3
+        : side[1] === "Shift"
+          ? side[2] === "Left" ? 0xa0 : 0xa1
+          : side[1] === "Alt"
+            ? side[2] === "Left" ? 0xa4 : 0xa5
+            : side[2] === "Left" ? 0x5b : 0x5c;
+    return { modifiers, vk };
+  }
+  if (/^Key[A-Z]$/.test(key)) return { modifiers, vk: key.charCodeAt(3) };
+  if (/^Digit[0-9]$/.test(key)) return { modifiers, vk: key.charCodeAt(5) };
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
+    return { modifiers, vk: 0x6f + Number(key.slice(1)) };
+  }
+  const named: Record<string, number> = {
+    Space: 0x20,
+    ArrowLeft: 0x25,
+    ArrowUp: 0x26,
+    ArrowRight: 0x27,
+    ArrowDown: 0x28,
+    Enter: 0x0d,
+    Tab: 0x09,
+    Backspace: 0x08,
+    Delete: 0x2e,
+    Insert: 0x2d,
+    Home: 0x24,
+    End: 0x23,
+    PageUp: 0x21,
+    PageDown: 0x22,
+  };
+  const vk = named[key];
+  return vk === undefined ? null : { modifiers, vk };
 }
 
 const MODIFIER_LABELS: Record<string, string> = {
@@ -272,6 +365,14 @@ const MODIFIER_LABELS: Record<string, string> = {
 
 const KEY_LABELS: Record<string, string> = {
   Space: "空格",
+  ControlLeft: "左 Ctrl",
+  ControlRight: "右 Ctrl",
+  ShiftLeft: "左 Shift",
+  ShiftRight: "右 Shift",
+  AltLeft: "左 Alt",
+  AltRight: "右 Alt",
+  MetaLeft: "左 Win",
+  MetaRight: "右 Win",
   ArrowLeft: "←",
   ArrowRight: "→",
   ArrowUp: "↑",

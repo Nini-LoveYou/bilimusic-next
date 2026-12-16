@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-// v1.2 ｜ 2026-12-16 ｜ 全局播放快捷键：任意键/组合键解析、绑定偏好与旧值迁移测试
+// v1.3 ｜ 2026-12-16 ｜ 新增最小化/恢复窗口、单独修饰键与系统热键换算测试
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  bindingToGlobalHotkey,
   canonicalizeShortcutBinding,
   DEFAULT_SHORTCUT_BINDINGS,
   formatShortcutBinding,
   readShortcutBindings,
   resolvePlaybackShortcut,
   shortcutBindingFromEvent,
+  soloModifierBindingFromEvent,
   subscribeShortcutBindingsChange,
   writeShortcutBindings,
 } from "./shortcuts";
@@ -60,6 +62,16 @@ describe("resolvePlaybackShortcut", () => {
     expect(resolvePlaybackShortcut(keyEvent("KeyR"))).toBe("cycle-play-mode");
     expect(resolvePlaybackShortcut(keyEvent("KeyQ"))).toBe("toggle-queue");
     expect(resolvePlaybackShortcut(keyEvent("KeyF"))).toBe("toggle-now-playing");
+    expect(
+      resolvePlaybackShortcut(keyEvent("AltRight", { key: "Alt", altKey: true })),
+    ).toBe("minimize-window");
+  });
+
+  it("恢复窗口默认未绑定；单独右 Alt 不会误触发组合动作", () => {
+    expect(DEFAULT_SHORTCUT_BINDINGS["restore-window"]).toBe("");
+    expect(
+      resolvePlaybackShortcut(keyEvent("ArrowLeft", { altKey: true })),
+    ).toBeNull();
   });
 
   it("支持功能键、导航键、标点键和修饰键组合", () => {
@@ -99,6 +111,27 @@ describe("resolvePlaybackShortcut", () => {
     ).toBeNull();
     expect(resolvePlaybackShortcut(keyEvent("KeyX"))).toBeNull();
     expect(resolvePlaybackShortcut(keyEvent("Escape", { key: "Escape" }))).toBeNull();
+  });
+
+  it("单独左右修饰键可绑定，裸修饰键名仍拒绝", () => {
+    const bindings = {
+      ...DEFAULT_SHORTCUT_BINDINGS,
+      "restore-window": "ControlRight",
+    };
+    expect(
+      resolvePlaybackShortcut(
+        keyEvent("ControlRight", { key: "Control", ctrlKey: true }),
+        bindings,
+      ),
+    ).toBe("restore-window");
+    expect(canonicalizeShortcutBinding("AltRight")).toBe("AltRight");
+    expect(canonicalizeShortcutBinding("OSRight")).toBe("MetaRight");
+    expect(canonicalizeShortcutBinding("Alt")).toBeNull();
+    expect(canonicalizeShortcutBinding("Control")).toBeNull();
+    expect(soloModifierBindingFromEvent(keyEvent("AltRight", { key: "Alt" }))).toBe(
+      "AltRight",
+    );
+    expect(soloModifierBindingFromEvent(keyEvent("KeyM"))).toBeNull();
   });
 
   it("自定义绑定替换原按键", () => {
@@ -152,6 +185,22 @@ describe("快捷键绑定偏好", () => {
     expect(new Set(Object.values(bindings)).size).toBe(Object.keys(bindings).length);
   });
 
+  it("显式空串保留为未绑定，不回退默认", () => {
+    localStorage.setItem(
+      "bilimusic-shortcut-bindings",
+      JSON.stringify({ "minimize-window": "", "restore-window": "AltRight" }),
+    );
+    const bindings = readShortcutBindings();
+    expect(bindings["minimize-window"]).toBe("");
+    expect(bindings["restore-window"]).toBe("AltRight");
+    expect(
+      resolvePlaybackShortcut(
+        keyEvent("AltRight", { key: "Alt", altKey: true }),
+        bindings,
+      ),
+    ).toBe("restore-window");
+  });
+
   it("合法的组合键换绑原样保留", () => {
     localStorage.setItem(
       "bilimusic-shortcut-bindings",
@@ -194,7 +243,7 @@ describe("按键采集与展示", () => {
     expect(shortcutBindingFromEvent(keyEvent("Delete"))).toBe("Delete");
     expect(
       shortcutBindingFromEvent(keyEvent("ControlLeft", { key: "Control" })),
-    ).toBeNull();
+    ).toBe("ControlLeft");
     expect(shortcutBindingFromEvent(keyEvent("Escape", { key: "Escape" }))).toBeNull();
     expect(
       shortcutBindingFromEvent(keyEvent("KeyM", { isComposing: true })),
@@ -211,5 +260,18 @@ describe("按键采集与展示", () => {
     expect(formatShortcutBinding("alt+Digit1")).toBe("Alt + 1");
     expect(formatShortcutBinding("ctrl+Slash")).toBe("Ctrl + /");
     expect(formatShortcutBinding("meta+KeyF")).toBe("Win + F");
+    expect(formatShortcutBinding("AltRight")).toBe("右 Alt");
+    expect(formatShortcutBinding("MetaLeft")).toBe("左 Win");
+  });
+
+  it("绑定串换算成系统热键参数", () => {
+    expect(bindingToGlobalHotkey("AltRight")).toEqual({ modifiers: 0, vk: 0xa5 });
+    expect(bindingToGlobalHotkey("ctrl+shift+KeyM")).toEqual({
+      modifiers: 0x2 | 0x4,
+      vk: 0x4d,
+    });
+    expect(bindingToGlobalHotkey("F5")).toEqual({ modifiers: 0, vk: 0x74 });
+    expect(bindingToGlobalHotkey("")).toBeNull();
+    expect(bindingToGlobalHotkey("MediaPlayPause")).toBeNull();
   });
 });

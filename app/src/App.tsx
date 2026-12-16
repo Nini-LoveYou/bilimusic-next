@@ -1,4 +1,4 @@
-// v1.8 ｜ 2026-12-15 ｜ 接入灵动岛事件桥：最小化收进任务栏胶囊
+// v1.9 ｜ 2026-12-16 ｜ 快捷键新增最小化/恢复窗口；单独修饰键按下抬起才触发
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -31,11 +31,13 @@ import { IslandLyricsFeed } from "./islandLyrics";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import {
+  bindingToGlobalHotkey,
   readShortcutBindings,
   resolvePlaybackShortcut,
   SEEK_LARGE_STEP_SECONDS,
   SEEK_STEP_SECONDS,
   SHORTCUT_MAP,
+  soloModifierBindingFromEvent,
   subscribeShortcutBindingsChange,
   VOLUME_STEP,
   type ShortcutBindings,
@@ -267,11 +269,42 @@ function App() {
 
   // 全局播放快捷键：输入框、下拉、滑杆和模态弹窗各自先用键，其余情况才接管。
   useEffect(() => {
+    // 单独修饰键（如右 Alt）候选：期间按了任何其他键就作废，抬起不触发。
+    let soloCandidate: string | null = null;
+    const runWindowAction = (action: "minimize-window" | "restore-window") => {
+      if (action === "minimize-window") {
+        void invoke("island_enter").catch(() => {});
+      } else {
+        void invoke("island_leave").catch(() => {});
+      }
+    };
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      const soloBinding = soloModifierBindingFromEvent(event);
+      if (soloBinding) {
+        const action = resolvePlaybackShortcut(event, shortcutBindings);
+        soloCandidate =
+          action && SHORTCUT_MAP[action].windowAction ? action : null;
+        if (soloCandidate) event.preventDefault();
+        return;
+      }
+      soloCandidate = null;
       const action = resolvePlaybackShortcut(event, shortcutBindings);
-      if (!action) return;
+      if (!action) {
+        return;
+      }
       const shortcut = SHORTCUT_MAP[action];
+      if (shortcut.windowAction) {
+        // 窗口动作不受输入框/弹窗拦截；单独修饰键等抬起再执行。
+        if (event.repeat) {
+          event.preventDefault();
+          return;
+        }
+        event.preventDefault();
+        if (action === "restore-window" && document.hasFocus()) return;
+        runWindowAction(action as "minimize-window" | "restore-window");
+        return;
+      }
       if (isTextEntryTarget(event.target)) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
@@ -378,8 +411,22 @@ function App() {
         }
       }
     };
+    const handleKeyup = (event: KeyboardEvent) => {
+      if (!soloModifierBindingFromEvent(event)) return;
+      const action = resolvePlaybackShortcut(event, shortcutBindings);
+      if (!action || action !== soloCandidate) return;
+      soloCandidate = null;
+      if (!SHORTCUT_MAP[action].windowAction) return;
+      event.preventDefault();
+      if (action === "restore-window" && document.hasFocus()) return;
+      runWindowAction(action as "minimize-window" | "restore-window");
+    };
     window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
+    window.addEventListener("keyup", handleKeyup);
+    return () => {
+      window.removeEventListener("keydown", handleKeydown);
+      window.removeEventListener("keyup", handleKeyup);
+    };
   }, [
     closeNowPlaying,
     closeQueueDrawer,
@@ -391,6 +438,13 @@ function App() {
     shortcutBindings,
     toggleLike,
   ]);
+
+  // 恢复窗口热键同步给 Rust：窗口隐藏后 WebView 收不到按键，靠系统热键兜底。
+  useEffect(() => {
+    void invoke("set_restore_hotkey", {
+      hotkey: bindingToGlobalHotkey(shortcutBindings["restore-window"]),
+    }).catch(() => {});
+  }, [shortcutBindings]);
 
   const searchBilibili = (query: string) => {
     const nextQuery = query.trim();

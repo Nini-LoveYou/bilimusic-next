@@ -1,10 +1,11 @@
-// v1.5 ｜ 2026-12-15 ｜ 接入灵动岛：最小化收进任务栏胶囊，托盘兜底
+// v1.6 ｜ 2026-12-16 ｜ 恢复窗口系统热键：窗口隐藏时键盘钩子兜底唤起
 
 mod audio_convert;
 mod bilibili;
 mod clipboard;
 mod diagnostics;
 mod downloads;
+mod global_hotkey;
 mod island;
 mod local_media;
 mod online_lyrics;
@@ -53,6 +54,7 @@ pub fn run() {
                 window_shell::install(&window);
             }
             island::install(app.handle())?;
+            global_hotkey::track_main_window(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -63,6 +65,7 @@ pub fn run() {
             island::island_hover_enter,
             island::island_hover_leave,
             island::island_set_side,
+            global_hotkey::set_restore_hotkey,
             diagnostics::log_frontend_error,
             diagnostics::read_frontend_errors,
             diagnostics::get_log_location,

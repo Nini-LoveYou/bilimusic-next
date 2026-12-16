@@ -1,0 +1,199 @@
+// v1.0 ｜ 2026-12-16 ｜ 恢复窗口系统热键：低级键盘钩子，窗口隐藏时仍能唤起
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+
+/// 前端换算好的热键：Win32 修饰键位掩码 + 虚拟键码。
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct Hotkey {
+    pub modifiers: u32,
+    pub vk: u32,
+}
+
+struct HotkeyState {
+    vk: AtomicU32,
+    modifiers: AtomicU32,
+    armed: AtomicBool,
+    /// 钩子吞掉热键按下后，对应的抬起也要吞，避免残留 Alt 抬起进系统菜单。
+    swallow_up: AtomicBool,
+    last_fire_ms: AtomicI32,
+}
+
+static STATE: HotkeyState = HotkeyState {
+    vk: AtomicU32::new(0),
+    modifiers: AtomicU32::new(0),
+    armed: AtomicBool::new(false),
+    swallow_up: AtomicBool::new(false),
+    last_fire_ms: AtomicI32::new(0),
+};
+
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// 前端在绑定变化时调用；None 表示未绑定，摘掉热键。
+#[tauri::command]
+pub async fn set_restore_hotkey(
+    app: tauri::AppHandle,
+    hotkey: Option<Hotkey>,
+) -> Result<(), String> {
+    match hotkey {
+        Some(hotkey) => {
+            STATE.modifiers.store(hotkey.modifiers, Ordering::Relaxed);
+            STATE.vk.store(hotkey.vk, Ordering::Relaxed);
+            STATE.armed.store(true, Ordering::Relaxed);
+            install(&app);
+        }
+        None => {
+            STATE.armed.store(false, Ordering::Relaxed);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn install(_app: &tauri::AppHandle) {
+    if INSTALLED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowsHookExW, WH_KEYBOARD_LL};
+    // 钩子回调要求线程有消息循环；tauri 主线程满足，这里放到独立线程并跑消息泵。
+    std::thread::spawn(move || unsafe {
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0);
+        if hook.is_err() {
+            INSTALLED.store(false, Ordering::SeqCst);
+            return;
+        }
+        use windows::Win32::UI::WindowsAndMessaging::{
+            DispatchMessageW, GetMessageW, MSG, TranslateMessage,
+        };
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn install(_app: &tauri::AppHandle) {}
+
+#[cfg(windows)]
+unsafe extern "system" fn keyboard_hook(
+    code: i32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    };
+
+    unsafe {
+        if code < 0 || !STATE.armed.load(Ordering::Relaxed) {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+        // 注入事件不处理，避免和自己或自动化工具打架。
+        if info.flags.0 & 0x10 != 0 {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        let message = wparam.0 as u32;
+        let target_vk = STATE.vk.load(Ordering::Relaxed);
+        if target_vk == 0 || info.vkCode != target_vk {
+            if message == WM_KEYUP || message == WM_SYSKEYUP {
+                // 其他键抬起说明热键被当组合键用，取消本次候选。
+                STATE.swallow_up.store(false, Ordering::Relaxed);
+            }
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        if message == WM_KEYUP || message == WM_SYSKEYUP {
+            if STATE.swallow_up.swap(false, Ordering::Relaxed) {
+                return windows::Win32::Foundation::LRESULT(1);
+            }
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        if message != WM_KEYDOWN && message != WM_SYSKEYDOWN {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        let modifiers = STATE.modifiers.load(Ordering::Relaxed);
+        let pressed = |vk: i32| GetAsyncKeyState(vk) as u16 & 0x8000 != 0;
+        let ctrl = pressed(0x11);
+        let alt = pressed(0x12);
+        let shift = pressed(0x10);
+        let win = pressed(0x5b) || pressed(0x5c);
+        let want_ctrl = modifiers & 0x2 != 0;
+        let want_alt = modifiers & 0x1 != 0;
+        let want_shift = modifiers & 0x4 != 0;
+        let want_win = modifiers & 0x8 != 0;
+        // 目标键自身的按住状态不算进修饰键比对（右 Alt 自己就是 Alt）。
+        let target_is_ctrl = target_vk == 0xa2 || target_vk == 0xa3;
+        let target_is_alt = target_vk == 0xa4 || target_vk == 0xa5;
+        let target_is_shift = target_vk == 0xa0 || target_vk == 0xa1;
+        let target_is_win = target_vk == 0x5b || target_vk == 0x5c;
+        let side_match = match target_vk {
+            0xa2 => pressed(0xa2),
+            0xa3 => pressed(0xa3),
+            0xa4 => pressed(0xa4),
+            0xa5 => pressed(0xa5),
+            0xa0 => pressed(0xa0),
+            0xa1 => pressed(0xa1),
+            0x5b => pressed(0x5b),
+            0x5c => pressed(0x5c),
+            _ => true,
+        };
+        if (ctrl && !target_is_ctrl) != want_ctrl
+            || (alt && !target_is_alt) != want_alt
+            || (shift && !target_is_shift) != want_shift
+            || (win && !target_is_win) != want_win
+            || !side_match
+        {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        // 只在主窗口不可见时接管：可见时交给 WebView 的 keyup 判定，避免双触发。
+        if MAIN_VISIBLE.load(Ordering::Relaxed) {
+            return CallNextHookEx(None, code, wparam, lparam);
+        }
+        let now = windows::Win32::System::SystemInformation::GetTickCount() as i32;
+        let last = STATE.last_fire_ms.load(Ordering::Relaxed);
+        if now.wrapping_sub(last) >= 0 && now.wrapping_sub(last) < 350 {
+            STATE.swallow_up.store(true, Ordering::Relaxed);
+            return windows::Win32::Foundation::LRESULT(1);
+        }
+        STATE.last_fire_ms.store(now, Ordering::Relaxed);
+        STATE.swallow_up.store(true, Ordering::Relaxed);
+        if let Some(handle) = APP_HANDLE.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::island::island_leave(handle).await;
+            });
+        }
+        windows::Win32::Foundation::LRESULT(1)
+    }
+}
+
+#[cfg(windows)]
+static MAIN_VISIBLE: AtomicBool = AtomicBool::new(true);
+#[cfg(windows)]
+static APP_HANDLE: Mutex<Option<tauri::AppHandle>> = Mutex::new(None);
+
+/// setup 时记录 AppHandle；主窗口显隐巡检更新可见性。
+pub fn track_main_window(app: &tauri::AppHandle) {
+    #[cfg(windows)]
+    {
+        use tauri::Manager;
+        *APP_HANDLE.lock().unwrap_or_else(|p| p.into_inner()) = Some(app.clone());
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            loop {
+                let visible = handle
+                    .get_webview_window("main")
+                    .and_then(|window| window.is_visible().ok())
+                    .unwrap_or(true);
+                MAIN_VISIBLE.store(visible, Ordering::Relaxed);
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+    }
+}
