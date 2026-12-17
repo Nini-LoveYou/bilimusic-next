@@ -82,6 +82,10 @@ function BackgroundCover({
 const HOLD_FILL_MS = 550;
 /** 进度圈延迟出现的时长：快速单击不闪圈、不吞封面↔视频切换。 */
 const HOLD_RING_DELAY_MS = 140;
+/** 指针在播放页窗口内活动后，收起入口短暂停留的时长。 */
+const COLLAPSE_HINT_LINGER_MS = 2000;
+/** 指针位移不超过这个距离视为手抖，不唤醒收起入口。 */
+const COLLAPSE_HINT_JITTER_PX = 4;
 
 function formatTime(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -150,8 +154,11 @@ export function NowPlayingView({
   const [videoSource, setVideoSource] = useState<{ id: string; url: string } | null>(null);
   const [videoReady, setVideoReady] = useState(false);
   const videoRequest = useRef(0);
-  // 进场后收起入口的悬停框与提示字先亮 1 秒；随后只留箭头，鼠标靠近或聚焦再浮现框和字。
+  // 进场后收起入口先亮 1 秒；之后全隐，靠本窗口内指针移动唤醒（停手 2 秒 / 离开窗口即隐）。
   const [introVisible, setIntroVisible] = useState(false);
+  const [collapseHintVisible, setCollapseHintVisible] = useState(false);
+  const collapseHintTimer = useRef<number | null>(null);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
   // 长按封面/视频 → 光标旁进度圈填满 → 松开进入队列封面轮播。
   const [carouselOpen, setCarouselOpen] = useState(false);
   const [carouselClosing, setCarouselClosing] = useState(false);
@@ -325,6 +332,18 @@ export function NowPlayingView({
     return () => window.clearTimeout(timer);
   }, [open]);
 
+  // 开关播放页都清掉上一次的指针提示，避免关页后残留的计时器把入口点亮。
+  useEffect(() => {
+    setCollapseHintVisible(false);
+    lastPointer.current = null;
+    return () => {
+      if (collapseHintTimer.current !== null) {
+        window.clearTimeout(collapseHintTimer.current);
+        collapseHintTimer.current = null;
+      }
+    };
+  }, [open]);
+
   // 拖动期间显示纯预览、精确跟手；松手才 seek，避免播放进度推着 UI「加速跑」。
   const displayTime = scrubbing ? scrubTime : currentTime;
   const activeIndex =
@@ -391,6 +410,38 @@ export function NowPlayingView({
     });
   };
 
+  const clearCollapseHintTimer = () => {
+    if (collapseHintTimer.current !== null) {
+      window.clearTimeout(collapseHintTimer.current);
+      collapseHintTimer.current = null;
+    }
+  };
+
+  // 只认播放页自己窗口里的指针：pointermove 来自当前 WebView，鼠标在主屏或别的
+  // 窗口上移动收不到，副屏的收起入口不会被唤出。
+  const handleCollapsePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!open || event.pointerType === "touch") return;
+    const previous = lastPointer.current;
+    if (previous) {
+      const dx = event.clientX - previous.x;
+      const dy = event.clientY - previous.y;
+      if (dx * dx + dy * dy < COLLAPSE_HINT_JITTER_PX * COLLAPSE_HINT_JITTER_PX) return;
+    }
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    setCollapseHintVisible(true);
+    clearCollapseHintTimer();
+    collapseHintTimer.current = window.setTimeout(() => {
+      collapseHintTimer.current = null;
+      setCollapseHintVisible(false);
+    }, COLLAPSE_HINT_LINGER_MS);
+  };
+
+  const hideCollapseHint = () => {
+    lastPointer.current = null;
+    clearCollapseHintTimer();
+    setCollapseHintVisible(false);
+  };
+
   if (!mounted) return null;
 
   const hasTrack = Boolean(currentTrack);
@@ -434,6 +485,8 @@ export function NowPlayingView({
       aria-label="正在播放"
       ref={rootRef}
       tabIndex={-1}
+      onPointerMove={handleCollapsePointerMove}
+      onPointerLeave={hideCollapseHint}
     >
       <div className="now-playing-bg" aria-hidden="true">
         {/* 收回期间旧背景垫底不卸：新背景（缓存命中也）等封面落位、
@@ -814,9 +867,11 @@ export function NowPlayingView({
         onSelectLanguage={selectSubtitleLanguage}
       />
 
-      {/* 收起入口：与播放栏封面同位（左下 48px 方块）。向下箭头常驻；
-          悬停框和「收起播放页」只在进场头 1 秒或鼠标靠近角落 / 键盘聚焦时浮现。 */}
-      <div className={`now-playing-collapse-zone${introVisible ? " is-intro" : ""}`}>
+      {/* 收起入口：与播放栏封面同位（左下 48px 方块）。平时全隐不碍眼；
+          进场头 1 秒、指针在窗口内活动后的 2 秒、悬停左下热区或键盘聚焦时浮现。 */}
+      <div
+        className={`now-playing-collapse-zone${introVisible ? " is-intro" : ""}${collapseHintVisible ? " is-pointer-hint" : ""}`}
+      >
         <span className="now-playing-collapse-label" aria-hidden="true">
           收起播放页
         </span>
