@@ -392,10 +392,13 @@ export function NowPlayingView({
   }, [open, currentTrack?.id, loading, lyrics, clearLyricsReturnTimer]);
 
   useLayoutEffect(() => {
-    if (!mounted || !open || loading || activeIndex < 0 || lyricsFollow !== "following") {
+    if (!mounted || !open || loading || activeIndex < 0) {
       positionedLyricsRef.current = null;
       return;
     }
+    // 手动翻看期间不自动定位，但保留暂停前的定位记录：回位时仍按同一份歌词的
+    // “继续跟随”处理，平滑滚回当前句，而不是瞬间跳回去。
+    if (lyricsFollow !== "following") return;
     const line = lineRefs.current[activeIndex];
     const box = lyricsScrollRef.current;
     if (!line || !box) {

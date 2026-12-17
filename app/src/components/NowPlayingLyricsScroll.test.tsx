@@ -206,7 +206,7 @@ describe("沉浸页歌词定位", () => {
 
     fireEvent.click(button);
     expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
-    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "smooth" });
     expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
 
     mocks.scrollTo.mockClear();
@@ -280,7 +280,7 @@ describe("沉浸页歌词定位", () => {
       vi.advanceTimersByTime(600);
     });
     expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
-    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "smooth" });
     expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
 
     mocks.scrollTo.mockClear();
