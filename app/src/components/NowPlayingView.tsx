@@ -150,7 +150,7 @@ export function NowPlayingView({
   const [videoSource, setVideoSource] = useState<{ id: string; url: string } | null>(null);
   const [videoReady, setVideoReady] = useState(false);
   const videoRequest = useRef(0);
-  // 进场后收起标志先亮 1 秒提示入口在哪，再隐去等鼠标靠近。
+  // 进场后收起入口的悬停框与提示字先亮 1 秒；随后只留箭头，鼠标靠近或聚焦再浮现框和字。
   const [introVisible, setIntroVisible] = useState(false);
   // 长按封面/视频 → 光标旁进度圈填满 → 松开进入队列封面轮播。
   const [carouselOpen, setCarouselOpen] = useState(false);
@@ -814,8 +814,8 @@ export function NowPlayingView({
         onSelectLanguage={selectSubtitleLanguage}
       />
 
-      {/* 收起入口：与播放栏封面同位（左下 48px 方块），鼠标靠近角落才浮现；
-          进场先亮 1 秒提示入口位置。 */}
+      {/* 收起入口：与播放栏封面同位（左下 48px 方块）。向下箭头常驻；
+          悬停框和「收起播放页」只在进场头 1 秒或鼠标靠近角落 / 键盘聚焦时浮现。 */}
       <div className={`now-playing-collapse-zone${introVisible ? " is-intro" : ""}`}>
         <span className="now-playing-collapse-label" aria-hidden="true">
           收起播放页
