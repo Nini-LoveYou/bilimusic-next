@@ -311,6 +311,9 @@ export function NowPlayingView({
   // 上一次成功定位对应的歌词对象与行号：同一份歌词往后换句才平滑跟随；
   // 重新打开、换歌词或列表被 loading 卸掉重挂后必须直接居中。
   const positionedLyricsRef = useRef<{ lyrics: typeof lyrics; line: number } | null>(null);
+  // following = 自动跟着当前句；up/down = 用户手动翻了歌词，暂停跟随并提示
+  // 当前句在可视区的上方还是下方（箭头朝向）。
+  const [lyricsFollow, setLyricsFollow] = useState<"following" | "up" | "down">("following");
   const volumeInputRef = useRef<HTMLInputElement>(null);
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
   const volumeHudTimer = useRef<number | null>(null);
@@ -353,8 +356,24 @@ export function NowPlayingView({
   const activeIndex =
     lyrics?.synced && open ? findActiveLyric(lyrics.lines, displayTime) : -1;
 
+  const measureLyricsReturnDirection = useCallback((): "up" | "down" | null => {
+    const box = lyricsScrollRef.current;
+    const line = activeIndex >= 0 ? lineRefs.current[activeIndex] : null;
+    if (!box || !line) return null;
+    const boxRect = box.getBoundingClientRect();
+    const lineRect = line.getBoundingClientRect();
+    return (lineRect.top + lineRect.bottom) / 2 < (boxRect.top + boxRect.bottom) / 2
+      ? "up"
+      : "down";
+  }, [activeIndex]);
+
+  // 重新打开播放页、切歌或歌词重新加载后，回到自动跟随。
   useLayoutEffect(() => {
-    if (!mounted || !open || loading || activeIndex < 0) {
+    setLyricsFollow("following");
+  }, [open, currentTrack?.id, loading, lyrics]);
+
+  useLayoutEffect(() => {
+    if (!mounted || !open || loading || activeIndex < 0 || lyricsFollow !== "following") {
       positionedLyricsRef.current = null;
       return;
     }
@@ -375,7 +394,31 @@ export function NowPlayingView({
     positionedLyricsRef.current = { lyrics, line: activeIndex };
     // mounted 必须进依赖：open 变 true 的首帧组件还是 null、拿不到 refs，
     // 只盯 open/activeIndex 会错过这次定位，要等下一句高亮变化才补上。
-  }, [mounted, open, loading, activeIndex, lyrics]);
+  }, [mounted, open, loading, activeIndex, lyrics, lyricsFollow]);
+
+  // 暂停跟随后当前句还会往前播：高亮换行时同步箭头朝向，只有尺寸变化时才 setState。
+  useLayoutEffect(() => {
+    if (lyricsFollow === "following") return;
+    const direction = measureLyricsReturnDirection();
+    if (direction && direction !== lyricsFollow) setLyricsFollow(direction);
+  }, [lyricsFollow, measureLyricsReturnDirection]);
+
+  const pauseLyricsFollow = () => {
+    if (!lyrics?.synced || activeIndex < 0) return;
+    if (lyricsFollow !== "following") return;
+    setLyricsFollow(measureLyricsReturnDirection() ?? "down");
+  };
+
+  const handleLyricsScroll = () => {
+    if (lyricsFollow === "following") return;
+    const direction = measureLyricsReturnDirection();
+    if (!direction) return;
+    setLyricsFollow((previous) =>
+      previous === "following" || previous === direction ? previous : direction,
+    );
+  };
+
+  const resumeLyricsFollow = () => setLyricsFollow("following");
 
   const revealVolumeHud = useCallback(() => {
     setVolumeHudVisible(true);
@@ -793,7 +836,16 @@ export function NowPlayingView({
           </div>
         </section>
 
-        <section className="now-playing-lyrics" aria-label="歌词" ref={lyricsScrollRef}>
+        <section
+          className="now-playing-lyrics"
+          aria-label="歌词"
+          ref={lyricsScrollRef}
+          onWheel={(event) => {
+            if (event.deltaY !== 0) pauseLyricsFollow();
+          }}
+          onTouchMove={pauseLyricsFollow}
+          onScroll={handleLyricsScroll}
+        >
           {loading ? (
             <div className="now-playing-lyrics-state">
               <strong>正在读取歌词…</strong>
@@ -834,7 +886,9 @@ export function NowPlayingView({
                         lineRefs.current[index] = node;
                       }}
                       onClick={() => {
-                        if (line.time >= 0) seek(line.time);
+                        if (line.time < 0) return;
+                        seek(line.time);
+                        resumeLyricsFollow();
                       }}
                     >
                       {line.text || "♪"}
@@ -845,6 +899,18 @@ export function NowPlayingView({
             </ol>
           )}
         </section>
+
+        {lyricsFollow !== "following" && lyrics?.synced && activeIndex >= 0 && (
+          <button
+            className={`now-playing-lyrics-return${lyricsFollow === "up" ? " is-up" : ""}`}
+            type="button"
+            aria-label="回到当前句"
+            title="回到当前句"
+            onClick={resumeLyricsFollow}
+          >
+            <Icon name="chevron-down" />
+          </button>
+        )}
       </div>
 
       {holdRing && (

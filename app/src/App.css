@@ -7265,6 +7265,32 @@
     .now-playing-lines.is-synced .now-playing-line:hover { color: rgba(255, 255, 255, .72); }
     .now-playing-line:disabled { cursor: default; }
     .now-playing-line.is-active { color: #fff; transform: scale(1.02); }
+    /* 手动翻看歌词暂停跟随时的回位按钮：位于歌词列右下，指向当前句所在的上/下方。
+       与左下收起按钮同款方块箭头；hover 提亮成浅白，而不是压暗。 */
+    .now-playing-lyrics-return {
+      position: absolute;
+      right: calc(clamp(20px, 3vw, 44px) + 28px);
+      bottom: 68px;
+      z-index: 4;
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      border: 0;
+      border-radius: 11px;
+      background: rgba(10, 14, 15, .44);
+      color: #fff;
+      cursor: pointer;
+      transition: background-color .16s ease;
+    }
+    .now-playing-lyrics-return:hover { background: rgba(255, 255, 255, .18); }
+    .now-playing-lyrics-return .icon {
+      width: 18px;
+      height: 18px;
+      transition: transform .18s ease;
+    }
+    .now-playing-lyrics-return.is-up .icon { transform: rotate(180deg); }
     .now-playing-lyrics-state {
       display: flex;
       min-height: 100%;
@@ -7294,6 +7320,7 @@
       .now-playing-cover { width: min(100%, 220px); }
       .now-playing-lyrics { height: auto; min-height: 320px; }
       .now-playing-lines { padding: 24px 0 48px; }
+      .now-playing-lyrics-return { right: 24px; bottom: 48px; }
     }
 
     .download-task-panel {

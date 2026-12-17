@@ -2,7 +2,7 @@
 // v1.0 ｜ 2026-12-17 ｜ 沉浸页歌词定位：挂载后才定位，首次直接居中，页内自然换句才平滑
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => {
   const track = {
@@ -95,6 +95,19 @@ const view = (open: boolean) => (
   />
 );
 
+const rect = (top: number, bottom: number, left = 0, right = 500): DOMRect =>
+  ({
+    top,
+    bottom,
+    left,
+    right,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+    toJSON: () => ({}),
+  }) as DOMRect;
+
 beforeEach(() => {
   mocks.scrollTo.mockClear();
   mocks.playerState.currentTime = 5;
@@ -163,5 +176,75 @@ describe("沉浸页歌词定位", () => {
 
     await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
     expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+  });
+
+  it("手动滚轮暂停跟随：换句不回弹，点箭头回当前句并恢复平滑跟随", async () => {
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
+    mocks.scrollTo.mockClear();
+
+    const box = document.querySelector(".now-playing-lyrics") as HTMLElement;
+    const activeLine = document.querySelector(".now-playing-line.is-active") as HTMLElement;
+    box.getBoundingClientRect = () => rect(0, 600);
+    // 用户往下翻：当前句已经跑到可视区上方。
+    activeLine.getBoundingClientRect = () => rect(-80, -40);
+    fireEvent.wheel(box, { deltaY: 240 });
+
+    const button = await screen.findByRole("button", { name: "回到当前句" });
+    expect(button.classList.contains("is-up")).toBe(true);
+
+    mocks.playerState.currentTime = 15;
+    rerender(view(true));
+    expect(mocks.scrollTo).not.toHaveBeenCalled();
+    expect(document.querySelector(".now-playing-line.is-active")?.textContent).toBe("第二句");
+
+    fireEvent.click(button);
+    expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+    expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
+
+    mocks.scrollTo.mockClear();
+    mocks.playerState.currentTime = 25;
+    rerender(view(true));
+    expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "smooth" });
+  });
+
+  it("箭头随当前句位置翻转：在下方指向下，滚到上方后指向上", async () => {
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalled());
+
+    const box = document.querySelector(".now-playing-lyrics") as HTMLElement;
+    const activeLine = document.querySelector(".now-playing-line.is-active") as HTMLElement;
+    box.getBoundingClientRect = () => rect(0, 600);
+    activeLine.getBoundingClientRect = () => rect(620, 660);
+    fireEvent.wheel(box, { deltaY: -240 });
+    const button = await screen.findByRole("button", { name: "回到当前句" });
+    expect(button.classList.contains("is-up")).toBe(false);
+
+    activeLine.getBoundingClientRect = () => rect(-80, -40);
+    fireEvent.scroll(box);
+    await waitFor(() => expect(button.classList.contains("is-up")).toBe(true));
+  });
+
+  it("暂停跟随后关闭再打开，自动恢复跟随", async () => {
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalled());
+    mocks.scrollTo.mockClear();
+
+    const box = document.querySelector(".now-playing-lyrics") as HTMLElement;
+    fireEvent.wheel(box, { deltaY: 240 });
+    await screen.findByRole("button", { name: "回到当前句" });
+
+    rerender(view(false));
+    await waitFor(() => expect(document.querySelector(".now-playing")).toBeNull());
+    rerender(view(true));
+
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+    expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
   });
 });
