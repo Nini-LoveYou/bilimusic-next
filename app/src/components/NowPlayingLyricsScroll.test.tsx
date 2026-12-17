@@ -194,18 +194,17 @@ describe("沉浸页歌词定位", () => {
 
     const button = await screen.findByRole("button", { name: "回到当前句" });
     expect(button.classList.contains("is-up")).toBe(true);
-    expect(button.closest("li")?.querySelector(".now-playing-line.is-active")).toBeTruthy();
+    // 按钮固定在歌词可视区上，不放在会滚动的歌词列表里（否则滚走就点不到了）。
+    expect(button.closest(".now-playing-lines")).toBeNull();
+    expect(button.parentElement).toBe(box);
 
     mocks.playerState.currentTime = 15;
     rerender(view(true));
     expect(mocks.scrollTo).not.toHaveBeenCalled();
     expect(document.querySelector(".now-playing-line.is-active")?.textContent).toBe("第二句");
-    const nextButton = screen.getByRole("button", { name: "回到当前句" });
-    expect(
-      nextButton.closest("li")?.querySelector(".now-playing-line.is-active")?.textContent,
-    ).toBe("第二句");
+    expect(screen.getByRole("button", { name: "回到当前句" })).toBe(button);
 
-    fireEvent.click(nextButton);
+    fireEvent.click(button);
     expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
     expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
     expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();

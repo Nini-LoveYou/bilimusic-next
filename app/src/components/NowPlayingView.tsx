@@ -900,14 +900,8 @@ export function NowPlayingView({
             >
               {lyrics.lines.map((line, index) => {
                 const active = index === activeIndex;
-                const showReturn = active && lyricsFollow !== "following";
                 return (
-                  <li
-                    key={`${index}:${line.time}`}
-                    className={
-                      showReturn ? "now-playing-line-row has-return" : "now-playing-line-row"
-                    }
-                  >
+                  <li key={`${index}:${line.time}`}>
                     <button
                       className={`now-playing-line${active ? " is-active" : ""}`}
                       type="button"
@@ -924,21 +918,21 @@ export function NowPlayingView({
                     >
                       {line.text || "♪"}
                     </button>
-                    {showReturn && (
-                      <button
-                        className={`now-playing-lyrics-return${lyricsFollow === "up" ? " is-up" : ""}`}
-                        type="button"
-                        aria-label="回到当前句"
-                        title="回到当前句"
-                        onClick={resumeLyricsFollow}
-                      >
-                        <Icon name="chevron-down" />
-                      </button>
-                    )}
                   </li>
                 );
               })}
             </ol>
+          )}
+          {lyricsFollow !== "following" && lyrics?.synced && activeIndex >= 0 && (
+            <button
+              className={`now-playing-lyrics-return${lyricsFollow === "up" ? " is-up" : ""}`}
+              type="button"
+              aria-label="回到当前句"
+              title="回到当前句"
+              onClick={resumeLyricsFollow}
+            >
+              <Icon name="chevron-down" />
+            </button>
           )}
         </section>
       </div>
