@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -307,6 +308,9 @@ export function NowPlayingView({
   const trackRef = useRef<HTMLDivElement>(null);
   const lyricsScrollRef = useRef<HTMLElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // 上一次成功定位对应的歌词对象与行号：同一份歌词往后换句才平滑跟随；
+  // 重新打开、换歌词或列表被 loading 卸掉重挂后必须直接居中。
+  const positionedLyricsRef = useRef<{ lyrics: typeof lyrics; line: number } | null>(null);
   const volumeInputRef = useRef<HTMLInputElement>(null);
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
   const volumeHudTimer = useRef<number | null>(null);
@@ -349,18 +353,29 @@ export function NowPlayingView({
   const activeIndex =
     lyrics?.synced && open ? findActiveLyric(lyrics.lines, displayTime) : -1;
 
-  useEffect(() => {
-    if (!open || activeIndex < 0) return;
+  useLayoutEffect(() => {
+    if (!mounted || !open || loading || activeIndex < 0) {
+      positionedLyricsRef.current = null;
+      return;
+    }
     const line = lineRefs.current[activeIndex];
     const box = lyricsScrollRef.current;
-    if (!line || !box) return;
+    if (!line || !box) {
+      positionedLyricsRef.current = null;
+      return;
+    }
     // 只滚歌词容器：scrollIntoView 会连 overflow:hidden 的祖先一起滚，把整页顶上去。
     const lineRect = line.getBoundingClientRect();
     const boxRect = box.getBoundingClientRect();
     const target =
       box.scrollTop + (lineRect.top - boxRect.top) - (box.clientHeight - lineRect.height) / 2;
-    box.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
-  }, [open, activeIndex]);
+    const previous = positionedLyricsRef.current;
+    const firstPlacement = !previous || previous.lyrics !== lyrics;
+    box.scrollTo({ top: Math.max(0, target), behavior: firstPlacement ? "auto" : "smooth" });
+    positionedLyricsRef.current = { lyrics, line: activeIndex };
+    // mounted 必须进依赖：open 变 true 的首帧组件还是 null、拿不到 refs，
+    // 只盯 open/activeIndex 会错过这次定位，要等下一句高亮变化才补上。
+  }, [mounted, open, loading, activeIndex, lyrics]);
 
   const revealVolumeHud = useCallback(() => {
     setVolumeHudVisible(true);
