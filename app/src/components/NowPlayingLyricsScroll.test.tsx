@@ -2,7 +2,7 @@
 // v1.0 ｜ 2026-12-17 ｜ 沉浸页歌词定位：挂载后才定位，首次直接居中，页内自然换句才平滑
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => {
   const track = {
@@ -120,6 +120,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
 });
 
@@ -193,13 +194,18 @@ describe("沉浸页歌词定位", () => {
 
     const button = await screen.findByRole("button", { name: "回到当前句" });
     expect(button.classList.contains("is-up")).toBe(true);
+    expect(button.closest("li")?.querySelector(".now-playing-line.is-active")).toBeTruthy();
 
     mocks.playerState.currentTime = 15;
     rerender(view(true));
     expect(mocks.scrollTo).not.toHaveBeenCalled();
     expect(document.querySelector(".now-playing-line.is-active")?.textContent).toBe("第二句");
+    const nextButton = screen.getByRole("button", { name: "回到当前句" });
+    expect(
+      nextButton.closest("li")?.querySelector(".now-playing-line.is-active")?.textContent,
+    ).toBe("第二句");
 
-    fireEvent.click(button);
+    fireEvent.click(nextButton);
     expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
     expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
     expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
@@ -246,5 +252,42 @@ describe("沉浸页歌词定位", () => {
     await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
     expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
     expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
+  });
+
+  it("停止滚轮 2 秒后自动回到当前句，期间再滚轮会重新计时", async () => {
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
+    mocks.scrollTo.mockClear();
+
+    vi.useFakeTimers();
+    const box = document.querySelector(".now-playing-lyrics") as HTMLElement;
+    fireEvent.wheel(box, { deltaY: 240 });
+    expect(screen.getByRole("button", { name: "回到当前句" })).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(mocks.scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.wheel(box, { deltaY: 240 });
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(mocks.scrollTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "回到当前句" })).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "auto" });
+    expect(screen.queryByRole("button", { name: "回到当前句" })).toBeNull();
+
+    mocks.scrollTo.mockClear();
+    mocks.playerState.currentTime = 15;
+    rerender(view(true));
+    expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
+    expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "smooth" });
   });
 });

@@ -7265,13 +7265,20 @@
     .now-playing-lines.is-synced .now-playing-line:hover { color: rgba(255, 255, 255, .72); }
     .now-playing-line:disabled { cursor: default; }
     .now-playing-line.is-active { color: #fff; transform: scale(1.02); }
-    /* 手动翻看歌词暂停跟随时的回位按钮：位于歌词列右下，指向当前句所在的上/下方。
-       与左下收起按钮同款方块箭头；hover 提亮成浅白，而不是压暗。 */
+    /* 手动翻看歌词暂停跟随时的回位按钮：贴在当前高亮句末尾，指向当前句在可视区的
+       上方还是下方。与左下收起按钮同款方块箭头；hover 提亮成浅白，而不是压暗。 */
+    .now-playing-line-row.has-return {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .now-playing-line-row.has-return .now-playing-line {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+    }
     .now-playing-lyrics-return {
-      position: absolute;
-      right: calc(clamp(20px, 3vw, 44px) + 28px);
-      bottom: 68px;
-      z-index: 4;
+      flex: 0 0 auto;
       display: grid;
       place-items: center;
       width: 48px;
@@ -7320,7 +7327,6 @@
       .now-playing-cover { width: min(100%, 220px); }
       .now-playing-lyrics { height: auto; min-height: 320px; }
       .now-playing-lines { padding: 24px 0 48px; }
-      .now-playing-lyrics-return { right: 24px; bottom: 48px; }
     }
 
     .download-task-panel {

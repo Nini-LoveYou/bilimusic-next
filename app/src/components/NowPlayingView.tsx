@@ -87,6 +87,8 @@ const HOLD_RING_DELAY_MS = 140;
 const COLLAPSE_HINT_LINGER_MS = 2000;
 /** 指针位移不超过这个距离视为手抖，不唤醒收起入口。 */
 const COLLAPSE_HINT_JITTER_PX = 4;
+/** 手动翻看歌词后，没有新的滚轮/触摸操作多久自动回当前句。 */
+const LYRICS_RETURN_DELAY_MS = 2000;
 
 function formatTime(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -367,10 +369,27 @@ export function NowPlayingView({
       : "down";
   }, [activeIndex]);
 
+  const lyricsReturnTimer = useRef<number | null>(null);
+  const clearLyricsReturnTimer = useCallback(() => {
+    if (lyricsReturnTimer.current !== null) {
+      window.clearTimeout(lyricsReturnTimer.current);
+      lyricsReturnTimer.current = null;
+    }
+  }, []);
+  const armLyricsReturnTimer = useCallback(() => {
+    clearLyricsReturnTimer();
+    lyricsReturnTimer.current = window.setTimeout(() => {
+      lyricsReturnTimer.current = null;
+      setLyricsFollow("following");
+    }, LYRICS_RETURN_DELAY_MS);
+  }, [clearLyricsReturnTimer]);
+
   // 重新打开播放页、切歌或歌词重新加载后，回到自动跟随。
   useLayoutEffect(() => {
+    clearLyricsReturnTimer();
     setLyricsFollow("following");
-  }, [open, currentTrack?.id, loading, lyrics]);
+    return clearLyricsReturnTimer;
+  }, [open, currentTrack?.id, loading, lyrics, clearLyricsReturnTimer]);
 
   useLayoutEffect(() => {
     if (!mounted || !open || loading || activeIndex < 0 || lyricsFollow !== "following") {
@@ -405,8 +424,11 @@ export function NowPlayingView({
 
   const pauseLyricsFollow = () => {
     if (!lyrics?.synced || activeIndex < 0) return;
-    if (lyricsFollow !== "following") return;
-    setLyricsFollow(measureLyricsReturnDirection() ?? "down");
+    if (lyricsFollow === "following") {
+      setLyricsFollow(measureLyricsReturnDirection() ?? "down");
+    }
+    // 每次滚轮/触摸都重新计时；停手满 2 秒自动回当前句。
+    armLyricsReturnTimer();
   };
 
   const handleLyricsScroll = () => {
@@ -418,7 +440,10 @@ export function NowPlayingView({
     );
   };
 
-  const resumeLyricsFollow = () => setLyricsFollow("following");
+  const resumeLyricsFollow = () => {
+    clearLyricsReturnTimer();
+    setLyricsFollow("following");
+  };
 
   const revealVolumeHud = useCallback(() => {
     setVolumeHudVisible(true);
@@ -875,8 +900,14 @@ export function NowPlayingView({
             >
               {lyrics.lines.map((line, index) => {
                 const active = index === activeIndex;
+                const showReturn = active && lyricsFollow !== "following";
                 return (
-                  <li key={`${index}:${line.time}`}>
+                  <li
+                    key={`${index}:${line.time}`}
+                    className={
+                      showReturn ? "now-playing-line-row has-return" : "now-playing-line-row"
+                    }
+                  >
                     <button
                       className={`now-playing-line${active ? " is-active" : ""}`}
                       type="button"
@@ -893,24 +924,23 @@ export function NowPlayingView({
                     >
                       {line.text || "♪"}
                     </button>
+                    {showReturn && (
+                      <button
+                        className={`now-playing-lyrics-return${lyricsFollow === "up" ? " is-up" : ""}`}
+                        type="button"
+                        aria-label="回到当前句"
+                        title="回到当前句"
+                        onClick={resumeLyricsFollow}
+                      >
+                        <Icon name="chevron-down" />
+                      </button>
+                    )}
                   </li>
                 );
               })}
             </ol>
           )}
         </section>
-
-        {lyricsFollow !== "following" && lyrics?.synced && activeIndex >= 0 && (
-          <button
-            className={`now-playing-lyrics-return${lyricsFollow === "up" ? " is-up" : ""}`}
-            type="button"
-            aria-label="回到当前句"
-            title="回到当前句"
-            onClick={resumeLyricsFollow}
-          >
-            <Icon name="chevron-down" />
-          </button>
-        )}
       </div>
 
       {holdRing && (
