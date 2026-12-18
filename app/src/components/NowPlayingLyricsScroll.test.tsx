@@ -90,7 +90,6 @@ const view = (open: boolean) => (
     onClose={() => {}}
     onLikeToggle={() => {}}
     onNotify={() => {}}
-    onAddToPlaylist={() => {}}
     onOpenQueue={() => {}}
   />
 );

@@ -5,6 +5,7 @@ import { sources } from "../data";
 import type { BiliAccount, Theme, ViewKey } from "../types";
 import { AppLogo } from "./AppLogo";
 import { Icon } from "./Icon";
+import { ThemeSwitch } from "./ThemeSwitch";
 import { WindowControls } from "./WindowControls";
 
 interface TopbarProps {
@@ -167,18 +168,7 @@ export function Topbar({
             <span className="search-key">/</span>
           </label>
         )}
-        <button
-          className="theme-switch"
-          id="theme-switch"
-          type="button"
-          role="switch"
-          aria-checked={theme === "dark"}
-          aria-label={theme === "dark" ? "切换到白色主题" : "切换到黑色主题"}
-          onClick={onThemeToggle}
-        >
-          <Icon name="sun" className="sun" />
-          <Icon name="moon" className="moon" />
-        </button>
+        <ThemeSwitch theme={theme} onToggle={onThemeToggle} />
         <button
           className={`account${account?.isLoggedIn ? " is-signed-in" : ""}`}
           type="button"

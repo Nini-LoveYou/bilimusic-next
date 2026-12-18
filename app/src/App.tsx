@@ -26,6 +26,7 @@ import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
 import { ensureDownloadProgressSync } from "./downloadProgressSync";
+import { useGreeting } from "./greeting";
 import { ensureIslandBridge } from "./islandBridge";
 import { IslandLyricsFeed } from "./islandLyrics";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
@@ -70,6 +71,8 @@ function App() {
   const [shortcutBindings, setShortcutBindings] =
     useState<ShortcutBindings>(readShortcutBindings);
   const [activeView, setActiveView] = useState<ViewKey>("home");
+  const [homeGreetingRefreshKey, setHomeGreetingRefreshKey] = useState(0);
+  const { greeting, subtitle } = useGreeting(homeGreetingRefreshKey);
   // B站页自带搜索框，顶栏那个要收起来，别一屏两个。
   const bilibiliPageActive = activeView === "bilibili";
   const [bilibiliSearch, setBilibiliSearch] = useState<GlobalSearchRequest>({
@@ -77,7 +80,6 @@ function App() {
     requestId: 0,
   });
   const [toast, setToast] = useState("");
-  const [runtimeLabel, setRuntimeLabel] = useState("正在启动本地服务");
   const [account, setAccount] = useState<BiliAccount | null>(null);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
@@ -121,12 +123,6 @@ function App() {
 
   useEffect(() => subscribeThemeChange(setTheme), []);
   useEffect(() => subscribeShortcutBindingsChange(setShortcutBindings), []);
-
-  useEffect(() => {
-    invoke<{ name: string; version: string }>("app_meta")
-      .then((meta) => setRuntimeLabel(`本地客户端 v${meta.version}`))
-      .catch(() => setRuntimeLabel("浏览器预览模式"));
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,6 +201,10 @@ function App() {
 
   // 侧栏页和顶栏导入来源共用一个导航键，任何时刻只有一处是当前页。
   const navigate = (view: ViewKey) => {
+    // 只有从其他页切回首页时才换一句；已经在首页再点不刷新。
+    if (view === "home" && activeView !== "home") {
+      setHomeGreetingRefreshKey((current) => current + 1);
+    }
     if (view === "playlists") {
       setPlaylistRailRequest((current) => current + 1);
       // 侧栏点进歌单默认回到列表；首页卡片会在 navigate 之后再把定位补上。
@@ -514,7 +514,8 @@ function App() {
           <HomeView
             account={account}
             liked={liked}
-            runtimeLabel={runtimeLabel}
+            greeting={greeting}
+            subtitle={subtitle}
             onNotify={showToast}
             onLikeToggle={toggleLike}
             onAddToPlaylist={() => {
@@ -610,11 +611,6 @@ function App() {
         onClose={closeNowPlaying}
         onLikeToggle={toggleLike}
         onNotify={showToast}
-        onAddToPlaylist={() => {
-          if (!currentTrack) return;
-          setPlaylistPickerBilibiliVideo(null);
-          setPlaylistPickerTracks([currentTrack]);
-        }}
         onOpenQueue={openQueueDrawer}
       />
 

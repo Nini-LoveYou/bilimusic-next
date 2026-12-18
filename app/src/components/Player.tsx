@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
+import { useLikePulse } from "../useLikePulse";
 import { usePlayIconSwap } from "../usePlayIconSwap";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { LikeHeart } from "./LikeHeart";
+import { VolumeIcon } from "./VolumeIcon";
 
 interface PlayerProps {
   liked: boolean;
@@ -41,6 +44,7 @@ export function Player({
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playIconArmed = usePlayIconSwap(isPlaying);
+  const likePulse = useLikePulse(liked, currentTrack?.id ?? null);
   const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
@@ -75,11 +79,11 @@ export function Player({
     : "还没有选择音乐";
 
   const isMuted = muted || volume <= 0;
-  const volumeIcon = isMuted ? "volume-mute" : volume <= 0.5 ? "volume-low" : "volume";
   const volumeLabel = isMuted ? "取消静音" : "静音";
   const volumePercent = Math.round(volume * 100);
 
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
+  const [volumePulse, setVolumePulse] = useState(0);
   const volumeHudTimer = useRef<number | null>(null);
   const volumeInputRef = useRef<HTMLInputElement>(null);
 
@@ -180,7 +184,7 @@ export function Player({
         </div>
         <div className="track-actions">
           <button
-            className={`icon-button favorite-button${liked ? " is-liked" : ""}`}
+            className={`icon-button favorite-button like-button${liked ? " is-liked" : ""}`}
             id="player-like"
             type="button"
             title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
@@ -188,7 +192,7 @@ export function Player({
             aria-pressed={liked}
             onClick={onLikeToggle}
           >
-            <Icon name="heart" />
+            <LikeHeart liked={liked} pulse={likePulse} />
           </button>
           <button
             className="icon-button"
@@ -326,9 +330,12 @@ export function Player({
             aria-label={volumeLabel}
             aria-pressed={isMuted}
             title={volumeLabel}
-            onClick={toggleMute}
+            onClick={() => {
+              setVolumePulse((value) => value + 1);
+              toggleMute();
+            }}
           >
-            <Icon name={volumeIcon} />
+            <VolumeIcon muted={isMuted} volume={volume} pulse={volumePulse} />
           </button>
           <div className="volume-slider">
             <input

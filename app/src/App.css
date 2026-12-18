@@ -1,4 +1,4 @@
-/* v1.12 ｜ 2026-12-16 ｜ 设置页快捷键改两栏行式布局：功能名在左、键帽靠右 */
+/* v1.17 ｜ 2026-12-18 ｜ 全局 --panel-soft 由暖绿灰 #f5f6f3 换成偏冷浅灰 #f2f4f7 */
 
     :root {
       color-scheme: light;
@@ -18,9 +18,10 @@
       --shell: #ffffff;
       --shell-border: #edf0ef;
       --panel: #ffffff;
-      --panel-soft: #f5f6f3;
-      /* 列表行（歌曲 / 结果 / 收藏）的 hover 与当前行底色。原来是直接借
-         --panel-soft，那是个偏暖的灰绿，压在白底上看着发脏，所以单独拆出来。 */
+      /* 全站浅底（悬停、分段轨道、快捷键面板、选项等）统一用偏冷的浅灰，
+         不再用原来偏绿的 #f5f6f3。列表行 hover 单独用略偏蓝的 --row-hover。 */
+      --panel-soft: #f2f4f7;
+      /* 列表行（歌曲 / 结果 / 收藏）的 hover 与当前行底色。 */
       --row-hover: #f3f6fa;
       --panel-raised: #ffffff;
       --ink: #111718;
@@ -347,51 +348,230 @@
       line-height: 1;
     }
 
+    /* From Uiverse.io by CacaceRoberto - https://uiverse.io/CacaceRoberto/horrible-swan-62
+       MIT License, Copyright (c) CacaceRoberto (Roberto)
+       黑白灰版本：亮色主题是白天（深色太阳 + 白云 + 柔和云影），暗色主题是夜空
+       （白色月亮 + 陨石坑 + 星星）。内部保留模板 88×38 的场景坐标与时长，用 transform
+       整体等比缩到 0.8，外框只占 72×32（原尺寸 90×40 放在顶栏太压人）；模板里蓝色天空
+       与橙色太阳换成浅银灰天空与深色太阳，半透明灰圆改成更轻的柔和云影，全部是无彩灰。
+       aria-checked 沿用项目语义（true = 暗色主题），所以勾选态是模板的未选中夜空。
+       星星/云不再无限循环：进入页面或切主题时，只给当前可见组挂有限轮次的动画，
+       播完自然停在静止画面；隐藏组直接 animation: none，不占常驻合成。
+       云和云影的姿态基态必须与关键帧首尾一致（translateX(-32px)）：动画在 delay
+       期间与结束后会回落到基态，基态若为 none 会向右跳 32px，叠到太阳上。 */
     .theme-switch {
       position: relative;
       flex: 0 0 auto;
-      width: 58px;
-      height: 34px;
-      padding: 3px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      color: var(--muted);
-      background: var(--panel-raised);
-      box-shadow: var(--shadow-sm);
+      display: inline-block;
+      width: 72px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid #bfbfbf;
+      border-radius: 18px;
+      background: transparent;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, .10);
       cursor: pointer;
+      transition: border-color .4s ease, box-shadow .4s ease;
     }
 
-    .theme-switch .sun,
-    .theme-switch .moon {
+    .theme-switch[aria-checked="true"] {
+      border-color: #3a3a3a;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, .36);
+    }
+
+    /* 全局规则把按钮的 focus 描边清掉了，这里给键盘用户补一个无彩聚焦环。 */
+    .theme-switch:focus-visible { outline: 2px solid #777777; outline-offset: 3px; }
+    .theme-switch[aria-checked="true"]:focus-visible { outline-color: #a9a9a9; }
+
+    .theme-switch-slider {
       position: absolute;
-      top: 9px;
+      top: 50%;
+      left: 50%;
       z-index: 2;
-      width: 15px;
-      height: 15px;
+      width: 87.5px;
+      height: 37.5px;
+      overflow: hidden;
+      border-radius: 21px;
+      background-color: #d6d6d6;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, .16), inset 0 -1px 0 rgba(255, 255, 255, .55);
       pointer-events: none;
-      transition: color .24s ease;
+      transform: translate(-50%, -50%) scale(.8);
+      transition: background-color .4s ease, box-shadow .4s ease;
     }
 
-    .theme-switch .sun { left: 10px; }
-    .theme-switch .moon { right: 10px; }
+    .theme-switch[aria-checked="true"] .theme-switch-slider {
+      background-color: #0b0b0b;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, .7), inset 0 -1px 0 rgba(255, 255, 255, .06);
+    }
 
-    .theme-switch::after {
+    .theme-switch-slider::before {
       content: "";
       position: absolute;
-      z-index: 1;
-      top: 4px;
       left: 4px;
-      width: 26px;
-      height: 26px;
+      bottom: 4px;
+      z-index: 1;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
-      background: var(--inverse-bg);
-      box-shadow: 0 4px 9px rgba(17, 23, 24, .18);
-      transition: transform .28s cubic-bezier(.2, .8, .2, 1), background .34s ease;
+      background-color: #181818;
+      box-shadow:
+        inset 2px 2px 4px rgba(255, 255, 255, .18),
+        inset -3px -4px 7px rgba(0, 0, 0, .55),
+        0 3px 8px rgba(0, 0, 0, .30);
+      transition: transform 1s, background-color 1s, box-shadow 1s;
     }
 
-    [data-theme="dark"] .theme-switch::after { transform: translateX(24px); }
-    [data-theme="light"] .theme-switch .sun { color: var(--inverse-ink); }
-    [data-theme="dark"] .theme-switch .moon { color: var(--inverse-ink); }
+    .theme-switch[aria-checked="true"] .theme-switch-slider::before {
+      background-color: #f7f7f7;
+      box-shadow:
+        inset -2px -3px 6px rgba(0, 0, 0, .18),
+        inset 1px 2px 3px rgba(255, 255, 255, .95),
+        0 3px 7px rgba(0, 0, 0, .45);
+    }
+
+    .theme-switch[aria-checked="false"] .theme-switch-slider::before { transform: translateX(49.5px); }
+
+    .theme-switch-craters {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 3;
+      opacity: 1;
+      transition: transform 1s, opacity 1s;
+    }
+
+    .theme-switch-crater {
+      position: absolute;
+      border-radius: 50%;
+      background-color: #666666;
+    }
+
+    .theme-switch-crater:nth-child(1) { top: 26px; left: 20px; width: 5px; height: 5px; }
+    .theme-switch-crater:nth-child(2) { top: 16px; left: 7px; width: 10px; height: 10px; background-color: #5b5b5b; }
+    .theme-switch-crater:nth-child(3) { top: 12px; left: 21px; width: 4px; height: 4px; background-color: #707070; }
+
+    .theme-switch[aria-checked="true"] .theme-switch-craters { transform: translateX(0); opacity: 1; }
+    .theme-switch[aria-checked="false"] .theme-switch-craters { transform: translateX(49.5px); opacity: 0; }
+
+    .theme-switch-stars {
+      position: absolute;
+      top: 0;
+      right: 6px;
+      bottom: 0;
+      z-index: 2;
+      opacity: 1;
+      transform: translateY(0);
+      transition: transform 1s, opacity 1s;
+    }
+
+    .theme-switch-star {
+      position: absolute;
+      display: block;
+      fill: #f5f5f5;
+      animation: theme-switch-star-twinkle 2s 3;
+    }
+
+    .theme-switch-star:nth-child(1) { top: 5px; right: 29px; width: 20px; height: 20px; animation-delay: .3s; }
+    .theme-switch-star:nth-child(2) { top: 18px; right: 9px; width: 15px; height: 15px; fill: #d7d7d7; }
+    .theme-switch-star:nth-child(3) { top: 5px; right: 15px; width: 10px; height: 10px; animation-delay: .6s; fill: #ededed; }
+    .theme-switch-star:nth-child(4) { top: 25px; right: 26px; width: 12px; height: 12px; animation-delay: .9s; fill: #bdbdbd; }
+    .theme-switch-star:nth-child(5) { top: 3px; right: 8px; width: 8px; height: 8px; animation-delay: 1.2s; }
+
+    /* 白天不跑星星动画；切到夜空时动画名从 none 恢复，自动从第一轮重播。 */
+    .theme-switch[aria-checked="false"] .theme-switch-star { animation: none; }
+    .theme-switch[aria-checked="false"] .theme-switch-stars { transform: translateY(-32px); opacity: 0; }
+
+    .theme-switch-clouds {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 6px;
+      z-index: 5;
+      width: 20px;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .16));
+      opacity: 1;
+      transform: translateX(32px);
+      transition: transform 1s, opacity 1s;
+    }
+
+    .theme-switch-cloud {
+      position: absolute;
+      z-index: 1;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background-color: #ffffff;
+      transform: translateX(-32px);
+      animation: theme-switch-cloud-move 6s 1;
+    }
+
+    .theme-switch-cloud:nth-child(1) { top: 0; right: 14px; width: 21px; height: 21px; }
+    .theme-switch-cloud:nth-child(2) { top: 14px; right: 6px; width: 25px; height: 25px; }
+    .theme-switch-cloud:nth-child(3) { top: 28px; left: 4px; width: 23px; height: 23px; }
+    .theme-switch-cloud:nth-child(4) { top: 26px; left: 20px; }
+    .theme-switch-cloud:nth-child(5) { top: 30px; left: 30px; }
+    .theme-switch-cloud:nth-child(6) { top: 27px; left: 46px; }
+    .theme-switch-cloud:nth-child(7) { top: 31px; left: 58px; }
+
+    .theme-switch-cloud-shadows {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 6px;
+      z-index: 4;
+      width: 20px;
+      opacity: 1;
+      transform: translateX(32px);
+      transition: transform 1s, opacity 1s;
+    }
+
+    .theme-switch-cloud-shadow {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background-color: #8f8f8f;
+      filter: blur(2px);
+      opacity: .42;
+      transform: translateX(-32px);
+      animation: theme-switch-cloud-move 6s 1;
+      animation-delay: 1s;
+    }
+
+    .theme-switch-cloud-shadow:nth-child(1) { top: 1px; right: 3px; }
+    .theme-switch-cloud-shadow:nth-child(2) { top: 15px; left: 9px; }
+    .theme-switch-cloud-shadow:nth-child(3) { top: 20px; left: 27px; }
+
+    /* 夜空不跑云和云影；切回白天时动画名从 none 恢复，自动重播一轮。 */
+    .theme-switch[aria-checked="true"] .theme-switch-cloud,
+    .theme-switch[aria-checked="true"] .theme-switch-cloud-shadow { animation: none; }
+
+    .theme-switch[aria-checked="true"] .theme-switch-clouds,
+    .theme-switch[aria-checked="true"] .theme-switch-cloud-shadows {
+      opacity: 0;
+      transform: translateX(-55px);
+    }
+
+    @keyframes theme-switch-star-twinkle {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.2); }
+      80% { transform: scale(.8); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes theme-switch-cloud-move {
+      0% { transform: translateX(-32px); }
+      40% { transform: translateX(-36px); }
+      80% { transform: translateX(-28px); }
+      100% { transform: translateX(-32px); }
+    }
+
+    /* 系统要求减少动态效果时连这一轮也不播；不依赖全局规则把时长压到 .01ms 后仍空转。 */
+    @media (prefers-reduced-motion: reduce) {
+      .theme-switch-star,
+      .theme-switch-cloud,
+      .theme-switch-cloud-shadow { animation: none !important; }
+    }
 
     .account {
       position: relative;
@@ -1469,7 +1649,6 @@
     .round-action:hover { background: rgba(255, 255, 255, .08); }
     [data-theme="dark"] .round-action { color: var(--inverse-ink); }
     .round-action.is-liked { color: var(--coral); border-color: color-mix(in srgb, var(--coral) 55%, transparent); }
-    .round-action.is-liked .icon { fill: currentColor; }
 
     .continue-art {
       position: relative;
@@ -5126,6 +5305,24 @@
       border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
       box-shadow: 0 0 0 4px var(--focus);
     }
+    .folder-create-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 12px;
+      margin-top: 3px;
+    }
+    .folder-create-note {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.65625rem;
+      line-height: 1.55;
+    }
+    .folder-create-footer .playlist-create-actions {
+      margin-top: 0;
+      margin-left: auto;
+    }
     .playlist-create-actions {
       display: flex;
       justify-content: flex-end;
@@ -5634,7 +5831,45 @@
     .icon-button .icon { width: 18px; height: 18px; }
 
     .favorite-button.is-liked { color: var(--coral); }
-    .favorite-button.is-liked .icon { fill: currentColor; }
+
+    /* From Uiverse.io by KSAplay - https://uiverse.io/KSAplay/smart-bobcat-50
+       MIT License, Copyright (c) KSAplay (Kenny) */
+    /* 爱心模板：checkbox 的勾选态换成项目的 liked 状态，未喜欢描边、喜欢实心；
+       描边与填充都用 currentColor，跟随各自按钮的配色与深浅主题，浅色底上也看得清。
+       模板默认在挂载时播 dislike_effect；这里只有 LikeHeart 收到新 pulse（同一首歌的
+       喜欢状态真正变化）才重挂 svg 播同一段 400ms 弹跳，开页、切歌、重开浮层不误播。
+       悬停 1.1 倍只放大心形本身，按钮的圆底、尺寸、布局和原有悬停反馈不变。 */
+    .like-heart {
+      display: inline-flex;
+      flex: none;
+      width: 18px;
+      height: 18px;
+      color: inherit;
+      transition: transform 100ms ease;
+    }
+    .like-button:hover .like-heart { transform: scale(1.1); }
+    .like-heart svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      transform-origin: center;
+    }
+    .like-heart path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 20px;
+    }
+    .like-heart.is-liked path {
+      fill: currentColor;
+      stroke-width: 0;
+    }
+    .like-heart.is-pulsing svg { animation: like-heart-pop 400ms ease; }
+
+    @keyframes like-heart-pop {
+      0% { transform: scale(0); }
+      50% { transform: scale(1.2); }
+      100% { transform: scale(1); }
+    }
 
     .track-actions-inline {
       display: flex;
@@ -5676,6 +5911,7 @@
     }
 
     .track-action-button .icon { width: 16px; height: 16px; }
+    .track-action-button .like-heart { width: 16px; height: 16px; }
     .track-action-button .bili-spinner { width: 12px; height: 12px; }
 
     .track-action-button.is-like.is-liked {
@@ -5683,8 +5919,6 @@
       color: var(--coral);
       background: color-mix(in srgb, var(--coral) 9%, var(--panel));
     }
-
-    .track-action-button.is-like.is-liked .icon { fill: currentColor; }
 
     .track-actions-inline.is-compact { gap: 5px; }
     .track-actions-inline.is-compact .track-action-button { width: 30px; height: 30px; }
@@ -5983,7 +6217,60 @@
     .player-actions .icon-button .icon { width: 22px; height: 22px; }
 
     .volume-wrap { display: flex; align-items: center; gap: 6px; margin-left: 2px; color: var(--muted); }
-    .volume-wrap .icon { width: 22px; height: 22px; }
+    /* 实心模板满幅，22px 会比旁边 22px 线框歌词钮大一圈；17px 的可见宽高约 18×16，和它齐平。 */
+    .volume-wrap .volume-icon { font-size: 17px; }
+
+    /* From Uiverse.io by catraco - https://uiverse.io/catraco/dry-robin-61
+       MIT License, Copyright (c) catraco, catraco (Catraco), catraco (Catraco) */
+    /* 音量按钮共用三枚 SVG：静音为 mute（模板）、低音量为 low（模板的单波 voice）、
+       高音量为补齐的双波 high。模板的 label + checkbox 换成项目已有的 button + muted /
+       volume；三枚图标绝对定位重叠，display 切换重播 0.5s 动效。三枚 viewBox 都是
+       640×512（路径左右对称留透明边），盒宽 1.25em = 640/512，图标不会被视口切边；
+       不能再缩成 1em：会大于父盒、在 15px 灵动岛里向右贴边。
+       只有点击按钮发来的 pulse（is-popping）才播；首次挂载、拖滑块换档不播（见 VolumeIcon.tsx）。
+       填色沿用按钮的 currentColor，由各按钮现有配色和主题决定。 */
+    .volume-icon {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 1.25em;
+      height: 1em;
+      fill: currentColor;
+      user-select: none;
+      pointer-events: none;
+    }
+    .volume-icon-mute,
+    .volume-icon-low,
+    .volume-icon-high {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: auto;
+      height: 1em;
+      transform-origin: center;
+      display: none;
+    }
+    .volume-icon.is-muted .volume-icon-mute,
+    .volume-icon.is-low .volume-icon-low,
+    .volume-icon.is-high .volume-icon-high { display: block; }
+    .volume-icon.is-popping .volume-icon-mute,
+    .volume-icon.is-popping .volume-icon-low,
+    .volume-icon.is-popping .volume-icon-high {
+      animation: volume-icon-fill .5s;
+    }
+
+    @keyframes volume-icon-fill {
+      0% {
+        transform: rotate(0deg) scale(0);
+        opacity: 0;
+      }
+
+      50% {
+        transform: rotate(-10deg) scale(1.2);
+      }
+    }
 
     .volume-button {
       display: grid;
@@ -6720,8 +7007,7 @@
     .now-playing.is-carousel .now-playing-timeline,
     .now-playing.is-carousel .now-playing-transport,
     .now-playing.is-carousel .now-playing-volume,
-    .now-playing.is-carousel .now-playing-collapse-zone,
-    .now-playing.is-carousel .now-playing-top-actions .lyrics-tools {
+    .now-playing.is-carousel .now-playing-collapse-zone {
       opacity: 0;
       pointer-events: none;
       transition: opacity .26s ease;
@@ -6896,9 +7182,11 @@
       .cover-carousel-hint { display: none; }
     }
 
-    /* 歌词工具：⋯ 显式常驻，尺寸/hover 复用 window-control；菜单向下展开。 */
+    /* 歌词工具：触发钮是单字「词」，抽屉复用 window-control，氛围页放进操作行、
+       套用 now-playing-icon 的 38px 圆钮与 hover；菜单向下展开。 */
     .lyrics-tools { position: relative; display: flex; }
-    .lyrics-tools-trigger .icon { width: 15px; height: 15px; }
+    .lyrics-tools-trigger { font-size: .8125rem; font-weight: 600; line-height: 1; }
+    .lyrics-tools-trigger.now-playing-icon { font-size: 15px; }
     .now-playing-top-actions {
       margin-left: auto;
       display: flex;
@@ -7153,8 +7441,9 @@
     .now-playing-icon:active { transform: scale(.94); }
     .now-playing-icon:disabled { opacity: .35; pointer-events: none; }
     .now-playing-icon .icon { width: 20px; height: 20px; }
+    .now-playing-icon .like-heart { width: 20px; height: 20px; }
+    .now-playing-icon .volume-icon { font-size: 20px; }
     .now-playing-icon.favorite-button.is-liked { color: var(--coral); }
-    .now-playing-icon.favorite-button.is-liked .icon { fill: currentColor; }
 
     .now-playing-timeline { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
     .now-playing-progress {
@@ -7882,10 +8171,6 @@
       .source-tab { height: 38px; padding-inline: 8px; font-size: 0.78125rem; }
       .top-tools { gap: 4px; }
       .search-box { display: none; }
-      .theme-switch { width: 50px; }
-      .theme-switch .sun { left: 8px; }
-      .theme-switch .moon { right: 8px; }
-      [data-theme="dark"] .theme-switch::after { transform: translateX(18px); }
       .account { width: 36px; height: 36px; }
       .avatar { width: 34px; height: 34px; }
       .workspace { grid-template-columns: 1fr; margin-inline: 12px; }
@@ -8151,14 +8436,6 @@
 
     [data-theme="dark"] .settings-page {
       --settings-coral: #f08a80;
-    }
-
-    .settings-autosave {
-      margin-left: auto;
-      color: var(--settings-hint);
-      font-size: 0.71875rem;
-      line-height: 1.4;
-      white-space: nowrap;
     }
 
     .settings-layout {
@@ -8855,7 +9132,6 @@
       .settings-row > .settings-switch { justify-self: start; }
 
       .settings-value { justify-self: start; text-align: left; }
-      .settings-autosave { display: none; }
       .settings-accent-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .settings-section-head { align-items: flex-start; }
       .settings-shortcut-panel { padding: 14px 12px; }
@@ -9314,7 +9590,7 @@
     .island-heart:hover { color: var(--card-red); }
     .island-heart:active { transform: scale(.88); }
     .island-heart.is-liked { color: var(--card-red); }
-    .island-heart.is-liked .icon { fill: currentColor; }
+    .island-heart .like-heart { width: 15px; height: 15px; }
     .island-heart:disabled { opacity: .4; cursor: default; }
     .island-card-artist {
       overflow: hidden;
@@ -9382,3 +9658,4 @@
       color: var(--card-ink);
       background: var(--card-hover);
     }
+    .island-card-volume .volume-icon { font-size: 15px; }

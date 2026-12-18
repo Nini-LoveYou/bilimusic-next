@@ -17,15 +17,18 @@ import { findActiveLyric } from "../lyrics";
 import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
+import { useLikePulse } from "../useLikePulse";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { usePlayIconSwap } from "../usePlayIconSwap";
 import { CoverCarousel, type CoverOriginRect } from "./CoverCarousel";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { LikeHeart } from "./LikeHeart";
 import { LyricsChooser } from "./LyricsChooser";
 import { LyricsToolsMenu } from "./LyricsToolsMenu";
 import { PLAY_MODE_LABELS } from "./Player";
 import { SyncedVideo } from "./SyncedVideo";
+import { VolumeIcon } from "./VolumeIcon";
 import { WindowControls } from "./WindowControls";
 
 interface NowPlayingViewProps {
@@ -34,7 +37,6 @@ interface NowPlayingViewProps {
   onClose: () => void;
   onLikeToggle: () => void;
   onNotify: (message: string) => void;
-  onAddToPlaylist: () => void;
   onOpenQueue: () => void;
 }
 
@@ -106,7 +108,6 @@ export function NowPlayingView({
   onClose,
   onLikeToggle,
   onNotify,
-  onAddToPlaylist,
   onOpenQueue,
 }: NowPlayingViewProps) {
   const currentTrack = usePlayerStore(
@@ -117,6 +118,7 @@ export function NowPlayingView({
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playIconArmed = usePlayIconSwap(isPlaying, open);
+  const likePulse = useLikePulse(liked, currentTrack?.id ?? null, open);
   const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
@@ -320,6 +322,7 @@ export function NowPlayingView({
   const [lyricsFollow, setLyricsFollow] = useState<"following" | "up" | "down">("following");
   const volumeInputRef = useRef<HTMLInputElement>(null);
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
+  const [volumePulse, setVolumePulse] = useState(0);
   const volumeHudTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -544,7 +547,6 @@ export function NowPlayingView({
         .join(" / ")
     : "还没有选择音乐";
   const isMuted = muted || volume <= 0;
-  const volumeIcon = isMuted ? "volume-mute" : volume <= 0.5 ? "volume-low" : "volume";
   const volumePercent = Math.round(volume * 100);
 
   const timeFromClientX = (clientX: number) => {
@@ -595,23 +597,6 @@ export function NowPlayingView({
 
       <header className="now-playing-top" onMouseDown={handleTopMouseDown}>
         <div className="now-playing-top-actions">
-          {hasTrack && (
-            <LyricsToolsMenu
-              kind={kind}
-              notice={notice}
-              subtitleChoices={subtitleChoices}
-              subtitleLanguage={subtitleLanguage}
-              onSelectLanguage={selectSubtitleLanguage}
-              onOpenChooser={() => setChooserOpen(true)}
-              hasSaved={hasSavedLyrics}
-              onClearSaved={() => {
-                if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
-              }}
-              biasMs={biasMs}
-              onAdjustBias={adjustBias}
-              onResetBias={resetBias}
-            />
-          )}
           <WindowControls />
         </div>
       </header>
@@ -692,30 +677,33 @@ export function NowPlayingView({
             </div>
             <div className="now-playing-actions">
               <button
-                className={`now-playing-icon favorite-button${liked ? " is-liked" : ""}`}
+                className={`now-playing-icon favorite-button like-button${liked ? " is-liked" : ""}`}
                 type="button"
                 title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
                 aria-label={`${liked ? "取消喜欢" : "喜欢"}${currentTrack?.title ?? "当前歌曲"}`}
                 aria-pressed={liked}
                 onClick={onLikeToggle}
               >
-                <Icon name="heart" />
+                <LikeHeart liked={liked} pulse={likePulse} />
               </button>
-              <button
-                className="now-playing-icon"
-                type="button"
-                aria-label="加入歌单"
-                title="加入歌单"
-                onClick={() => {
-                  if (!hasTrack) {
-                    onNotify("请先播放一首音乐");
-                    return;
-                  }
-                  onAddToPlaylist();
-                }}
-              >
-                <Icon name="playlist-plus" />
-              </button>
+              {hasTrack && (
+                <LyricsToolsMenu
+                  triggerClassName="now-playing-icon"
+                  kind={kind}
+                  notice={notice}
+                  subtitleChoices={subtitleChoices}
+                  subtitleLanguage={subtitleLanguage}
+                  onSelectLanguage={selectSubtitleLanguage}
+                  onOpenChooser={() => setChooserOpen(true)}
+                  hasSaved={hasSavedLyrics}
+                  onClearSaved={() => {
+                    if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+                  }}
+                  biasMs={biasMs}
+                  onAdjustBias={adjustBias}
+                  onResetBias={resetBias}
+                />
+              )}
             </div>
           </div>
 
@@ -837,9 +825,12 @@ export function NowPlayingView({
               aria-label={isMuted ? "取消静音" : "静音"}
               aria-pressed={isMuted}
               title={isMuted ? "取消静音" : "静音"}
-              onClick={toggleMute}
+              onClick={() => {
+                setVolumePulse((value) => value + 1);
+                toggleMute();
+              }}
             >
-              <Icon name={volumeIcon} />
+              <VolumeIcon muted={isMuted} volume={volume} pulse={volumePulse} />
             </button>
             <input
               className="now-playing-volume-range"

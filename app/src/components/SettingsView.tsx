@@ -571,7 +571,12 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <div className="collection-detail-copy">
           <h1>偏好与设置</h1>
         </div>
-        <span className="settings-autosave">更改会自动保存</span>
+        <div className="collection-detail-actions">
+          <span className="source-status is-blue">
+            <span className="dot" aria-hidden="true" />
+            {meta ? `本地客户端 v${meta.version}` : "正在启动本地服务"}
+          </span>
+        </div>
       </header>
 
       <div className="settings-layout">

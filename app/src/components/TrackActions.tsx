@@ -3,6 +3,7 @@ import type { PlayerTrack } from "../playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "../playlistStore";
 import type { BiliAccount } from "../types";
 import { Icon } from "./Icon";
+import { LikeHeart } from "./LikeHeart";
 import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 
 interface TrackActionsProps {
@@ -35,6 +36,8 @@ export function TrackActions({
   const [resolvedTrack, setResolvedTrack] = useState<PlayerTrack | null>(null);
   const [resolving, setResolving] = useState(false);
   const [pickerTrack, setPickerTrack] = useState<PlayerTrack | null>(null);
+  // 曲目可能先异步解析、再切换喜欢状态，不在同一次渲染里；成功后直接发一次弹跳脉冲。
+  const [likePulse, setLikePulse] = useState(0);
   const effectiveTrack = track ?? resolvedTrack;
   const liked = usePlaylistStore((state) =>
     Boolean(
@@ -74,6 +77,7 @@ export function TrackActions({
       .getState()
       .playlists.find((playlist) => playlist.id === LIKED_PLAYLIST_ID);
     const nowLiked = toggleTrackLike(target);
+    setLikePulse((value) => value + 1);
     if (nowLiked) {
       onNotify(
         likedPlaylist?.hidden
@@ -118,7 +122,7 @@ export function TrackActions({
         </button>
         {showLike ? (
           <button
-            className={`track-action-button is-like${liked ? " is-liked" : ""}`}
+            className={`track-action-button is-like like-button${liked ? " is-liked" : ""}`}
             type="button"
             title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
             aria-label={
@@ -133,7 +137,7 @@ export function TrackActions({
               void toggleLike();
             }}
           >
-            <Icon name="heart" />
+            <LikeHeart liked={liked} pulse={likePulse} />
           </button>
         ) : null}
       </div>

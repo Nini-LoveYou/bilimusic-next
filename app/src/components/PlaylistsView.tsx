@@ -1114,7 +1114,7 @@ export function PlaylistsView({
           <p>
             {managing
               ? "拖动卡片调整顺序；隐藏的歌单会变暗，但会保留原来的位置。"
-              : "把 B站收藏和本地音乐整理成自己的播放列表。"}
+              : "喜欢的旋律，都收在这里。"}
           </p>
         </div>
         <div className="collection-head-actions">

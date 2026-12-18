@@ -1,9 +1,8 @@
-// v1.1 ｜ 2026-12-15 ｜ 歌词工具菜单：⋯ 显式常驻（窗口三键同款尺寸/hover），收纳来源、语言、偏移与挑选
+// v1.2 ｜ 2026-12-18 ｜ 歌词工具菜单：单字「词」触发，收纳来源、语言、偏移与挑选
 
 import { useEffect, useRef, useState } from "react";
 import type { SubtitleChoice } from "../lyricsOnline";
 import type { LyricsKind } from "../useTrackLyrics";
-import { Icon } from "./Icon";
 
 interface LyricsToolsMenuProps {
   kind: LyricsKind;
@@ -17,6 +16,8 @@ interface LyricsToolsMenuProps {
   biasMs: number;
   onAdjustBias: (deltaMs: number) => void;
   onResetBias: () => void;
+  /** 触发钮的样式类：抽屉复用 window-control，氛围页用 now-playing-icon。 */
+  triggerClassName?: string;
 }
 
 const KIND_LABELS: Record<Exclude<LyricsKind, null>, string> = {
@@ -38,6 +39,7 @@ export function LyricsToolsMenu({
   biasMs,
   onAdjustBias,
   onResetBias,
+  triggerClassName = "window-control",
 }: LyricsToolsMenuProps) {
   const [open, setOpen] = useState(false);
   const zoneRef = useRef<HTMLDivElement>(null);
@@ -67,7 +69,7 @@ export function LyricsToolsMenu({
       }}
     >
       <button
-        className="window-control lyrics-tools-trigger"
+        className={`${triggerClassName} lyrics-tools-trigger`}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -75,7 +77,7 @@ export function LyricsToolsMenu({
         title="歌词工具"
         onClick={() => setOpen((value) => !value)}
       >
-        <Icon name="more" />
+        词
       </button>
       {open && (
         <div className="lyrics-tools-menu" role="menu" aria-label="歌词工具">

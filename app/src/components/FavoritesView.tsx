@@ -1030,7 +1030,6 @@ export function FavoritesView({
             <form className="playlist-modal playlist-info-form" onSubmit={submitCreateFolder}>
               <header className="playlist-modal-head">
                 <div className="playlist-modal-title-wrap">
-                  <span>B站收藏夹</span>
                   <h2 className="playlist-modal-title">新建收藏夹</h2>
                 </div>
                 <button
@@ -1043,12 +1042,12 @@ export function FavoritesView({
                 </button>
               </header>
               <label>
-                <span>收藏夹名称</span>
+                <span>名称</span>
                 <input
                   value={newFolderTitle}
                   maxLength={20}
                   autoFocus
-                  placeholder="例如：夜里循环的歌"
+                  placeholder="给收藏夹起个名字"
                   onChange={(event) => setNewFolderTitle(event.target.value)}
                 />
               </label>
@@ -1057,24 +1056,26 @@ export function FavoritesView({
                 <input
                   value={newFolderIntro}
                   maxLength={200}
-                  placeholder="给这个收藏夹留一句话"
+                  placeholder="一句话介绍"
                   onChange={(event) => setNewFolderIntro(event.target.value)}
                 />
               </label>
-              <p className="save-picker-note">
-                收藏夹会创建到当前登录的 B站账号，默认公开。
-              </p>
-              <div className="playlist-create-actions">
-                <button type="button" onClick={() => setCreateFolderOpen(false)}>
-                  取消
-                </button>
-                <button
-                  className="is-primary"
-                  type="submit"
-                  disabled={!newFolderTitle.trim() || isCreatingFolder}
-                >
-                  {isCreatingFolder ? "正在创建..." : "创建收藏夹"}
-                </button>
+              <div className="folder-create-footer">
+                <p className="folder-create-note">
+                  保存到当前 B站账号 · 默认公开
+                </p>
+                <div className="playlist-create-actions">
+                  <button type="button" onClick={() => setCreateFolderOpen(false)}>
+                    取消
+                  </button>
+                  <button
+                    className="is-primary"
+                    type="submit"
+                    disabled={!newFolderTitle.trim() || isCreatingFolder}
+                  >
+                    {isCreatingFolder ? "正在创建..." : "创建"}
+                  </button>
+                </div>
               </div>
             </form>
           </ModalOverlay>

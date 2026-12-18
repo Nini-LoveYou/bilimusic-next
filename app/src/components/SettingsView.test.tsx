@@ -124,6 +124,8 @@ describe("SettingsView", () => {
     render(<SettingsView onNotify={notify} />);
 
     expect((await screen.findAllByText("BiliMusic Next v0.1.0")).length).toBeGreaterThan(0);
+    const runtimeLabel = await screen.findByText("本地客户端 v0.1.0");
+    expect(runtimeLabel.closest(".settings-head")).not.toBeNull();
     expect(await screen.findByText(downloadSettings.directory)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "运行信息" })).toBeNull();
     expect(screen.queryByRole("region", { name: "最近错误" })).toBeNull();

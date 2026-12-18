@@ -6,15 +6,16 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { useGreeting } from "../greeting";
 import { usePlayerStore } from "../playerStore";
 import { usePlaylistStore, isLikedPlaylist, type MusicPlaylist } from "../playlistStore";
 import { useCoverAccent } from "../coverAccent";
 import { useHeldValue } from "../useExitMotion";
+import { useLikePulse } from "../useLikePulse";
 import { usePlayIconSwap } from "../usePlayIconSwap";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
+import { LikeHeart } from "./LikeHeart";
 import { PlaylistArtwork } from "./PlaylistArtwork";
 import { PlaylistCreateDialog } from "./PlaylistCreateDialog";
 import { PlaylistHideConfirmDialog } from "./PlaylistHideConfirmDialog";
@@ -23,7 +24,8 @@ import { usePlaylistContextMenu, useSongContextMenu } from "./SongContextMenu";
 interface HomeViewProps {
   account: BiliAccount | null;
   liked: boolean;
-  runtimeLabel: string;
+  greeting: string;
+  subtitle: string;
   onNotify: (message: string) => void;
   onLikeToggle: () => void;
   onAddToPlaylist: () => void;
@@ -46,7 +48,8 @@ function formatTime(seconds: number) {
 export function HomeView({
   account,
   liked,
-  runtimeLabel,
+  greeting,
+  subtitle,
   onNotify,
   onLikeToggle,
   onAddToPlaylist,
@@ -57,7 +60,6 @@ export function HomeView({
 }: HomeViewProps) {
   const { openSongMenu } = useSongContextMenu();
   const { openPlaylistMenu } = usePlaylistContextMenu();
-  const greeting = useGreeting();
   const displayName = account?.isLoggedIn ? account.name.trim() : "";
   const playlists = usePlaylistStore((state) => state.playlists);
   // 顺序跟「我的歌单」页面一致：那边拖动排过序，首页不再自己算一套。
@@ -111,6 +113,7 @@ export function HomeView({
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playIconArmed = usePlayIconSwap(isPlaying);
+  const likePulse = useLikePulse(liked, currentTrack?.id ?? null);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
   const toggle = usePlayerStore((state) => state.toggle);
@@ -201,11 +204,7 @@ export function HomeView({
       <header className="view-head">
         <div>
           <h1>{displayName ? `${greeting}，${displayName}` : greeting}</h1>
-          <p>从上次停下的地方继续，或者去 B 站找点新的声音。</p>
-        </div>
-        <div className="source-status is-blue">
-          <span className="dot" aria-hidden="true" />
-          {runtimeLabel}
+          <p>{subtitle}</p>
         </div>
       </header>
 
@@ -274,7 +273,7 @@ export function HomeView({
                 <span>{currentTrack ? (isPlaying ? "暂停播放" : "继续播放") : "去本地导入"}</span>
               </button>
               <button
-                className={`round-action favorite-button${liked ? " is-liked" : ""}`}
+                className={`round-action favorite-button like-button${liked ? " is-liked" : ""}`}
                 id="hero-like"
                 type="button"
                 title={liked ? "取消喜欢" : "加入我喜欢的音乐"}
@@ -282,7 +281,7 @@ export function HomeView({
                 aria-pressed={liked}
                 onClick={onLikeToggle}
               >
-                <Icon name="heart" />
+                <LikeHeart liked={liked} pulse={likePulse} />
               </button>
               <button
                 className="round-action"

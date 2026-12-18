@@ -3,11 +3,14 @@
 // 运行在 "island-card" 窗口。与胶囊窗一样绝不 import playerStore；
 // 快照/控制走事件桥，悬停进出上报给 Rust 统一管宽限收起。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { Icon, IconSprite } from "../components/Icon";
+import { LikeHeart } from "../components/LikeHeart";
+import { VolumeIcon } from "../components/VolumeIcon";
 import "../App.css";
+import { useLikePulse } from "../useLikePulse";
 import {
   EMPTY_ISLAND_SNAPSHOT,
   ISLAND_CONTROL_EVENT,
@@ -24,6 +27,29 @@ function sendControl(control: IslandControl) {
 
 function restoreMainWindow() {
   void invoke("island_leave").catch(() => {});
+}
+
+/** 卡片快照没有音量数值：静音切换由 muted 回包触发脉冲，有声时按缺省满音量显示双波。 */
+function IslandVolumeButton({ muted }: { muted: boolean }) {
+  const [pulse, setPulse] = useState(0);
+  const previousMuted = useRef(muted);
+
+  useLayoutEffect(() => {
+    if (previousMuted.current === muted) return;
+    previousMuted.current = muted;
+    setPulse((value) => value + 1);
+  }, [muted]);
+
+  return (
+    <button
+      className="island-card-volume"
+      type="button"
+      aria-label={muted ? "取消静音" : "静音"}
+      onClick={() => sendControl({ action: "mute" })}
+    >
+      <VolumeIcon muted={muted} pulse={pulse} />
+    </button>
+  );
 }
 
 export function IslandCardApp() {
@@ -122,6 +148,7 @@ export function IslandCardApp() {
     liked,
     muted,
   } = snapshot;
+  const likePulse = useLikePulse(snapshot.liked, snapshot.trackId || null);
   const displayTitle = hasTrack ? title : "未在播放";
   const displayArtist = hasTrack ? artist : "BiliMusic Next";
   const displayTime = scrubbing ? scrubTime : (holdTime ?? currentTime);
@@ -191,13 +218,13 @@ export function IslandCardApp() {
               {displayTitle}
             </span>
             <button
-              className={`island-heart${liked ? " is-liked" : ""}`}
+              className={`island-heart like-button${liked ? " is-liked" : ""}`}
               type="button"
               aria-label={liked ? "从我喜欢的音乐移除" : "加入我喜欢的音乐"}
               disabled={!hasTrack}
               onClick={() => sendControl({ action: "like" })}
             >
-              <Icon name="heart" size={15} />
+              <LikeHeart liked={liked} pulse={likePulse} />
             </button>
           </div>
           <div className="island-card-artist">{displayArtist}</div>
@@ -242,14 +269,7 @@ export function IslandCardApp() {
                 <i className="island-card-seek-knob" />
               </span>
             </div>
-            <button
-              className="island-card-volume"
-              type="button"
-              aria-label={muted ? "取消静音" : "静音"}
-              onClick={() => sendControl({ action: "mute" })}
-            >
-              <Icon name={muted ? "volume-mute" : "volume"} size={15} />
-            </button>
+            <IslandVolumeButton muted={muted} />
           </div>
         </div>
       </div>
