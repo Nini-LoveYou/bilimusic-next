@@ -29,15 +29,11 @@
 
 ## 验证与验收
 
-- 用户确认这版后、提交前，前端至少在 `app/` 执行 `npm run build`，Rust 至少在 `app/src-tauri/` 执行 `cargo test --lib`。
-- 前端改动默认走 `npx tauri dev` 热更新：dev 没在运行就自己启动并保持窗口运行，保存即刷新；不打包、不替换安装版。
-- 用户确认前只做 dev 热更新给用户看，不跑提交前的构建/测试，也不提交；用户确认后再跑对应构建/测试，通过后本地提交。
-- 只有安装版验收、发 release、改 Rust/Tauri 配置或依赖时才完整构建；改 Rust 时 dev 会自动重编译并重启。
-- 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版会显示控制台窗口，属预期现象。
-- 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
-- 需要保留 debug 同时试用 release 时，release 安装到独立目录并使用 `BiliMusic Next Release.lnk`；不要覆盖默认 debug 安装目录。
-- 需要安装版验收时的代码改动流程：构建/测试 → 替换已安装程序（测试阶段为 debug）→ 重启 → 通知用户验收；不要用这套流程处理日常前端小改。
-- 替换已安装程序前的旧版备份只滚存一份，每次直接覆盖同一位置：debug 用 `%TEMP%\bilimusic-debug-backup\BiliMusic Next.exe`，release 用 `%TEMP%\bilimusic-release-backup\BiliMusic Next.exe`；不要按日期或时间戳新建备份目录或备份文件（包含无扩展名的单文件），也不要保留多份历史备份。
+- 前端改动先用 `npx tauri dev` 给用户看，没运行就自己启动；改 Rust 时 dev 自动重编译并重启。用户确认前不构建、不测试、不提交，也不替换安装版。
+- 用户确认后、提交前：前端在 `app/` 执行 `npm run build`，Rust 在 `app/src-tauri/` 执行 `cargo test --lib`；通过后本地提交。
+- 安装版验收：在 `app/` 执行 `npx tauri build --debug --no-bundle`，替换默认 debug 安装目录并重启；debug 版带控制台窗口属正常。
+- 发 release：在 `app/` 执行 `npx tauri build --no-bundle`，安装到独立的 `Programs\BiliMusic Next Release`，用 `BiliMusic Next Release.lnk` 启动；不覆盖 debug。
+- 替换前备份旧 exe，覆盖固定位置：debug `%TEMP%\bilimusic-debug-backup\BiliMusic Next.exe`，release `%TEMP%\bilimusic-release-backup\BiliMusic Next.exe`。不留时间戳或多份备份。
 - 纯文档改动不构建、不重启。
 - 默认不截图、不录屏、不模拟鼠标键盘；只有用户明确要求时才操作电脑。
 - 交付时报告实际执行的命令和结果；未运行的验证明确写“未运行”。
