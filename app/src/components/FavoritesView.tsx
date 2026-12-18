@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -222,6 +223,8 @@ export function FavoritesView({
   const detailSequence = useRef(0);
   const detailCache = useRef(new Map<string, VideoDetail>());
   const detailPanel = useRef<HTMLElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const listScrollTop = useRef(0);
   const playQueue = usePlayerStore((state) => state.playQueue);
   const createPlaylist = usePlaylistStore((state) => state.createPlaylist);
   const addTracks = usePlaylistStore((state) => state.addTracks);
@@ -240,6 +243,14 @@ export function FavoritesView({
   const { held: viewFolderId, exiting: viewExiting } = useHoldForExit(selectedFolderId);
   const viewSelectedFolder =
     folders.find((folder) => folder.id === viewFolderId) ?? selectedFolder;
+
+  // 列表和详情是两个页面，不能沿用同一个 .view 的滚动位置：
+  // 进详情固定从顶部开始，返回列表时回到进入前看到的收藏夹。
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.scrollTop = viewFolderId === null ? listScrollTop.current : 0;
+  }, [viewFolderId]);
 
   const loadVideo = useCallback(async (media: FavoriteMedia) => {
     const cached = detailCache.current.get(media.bvid);
@@ -497,6 +508,7 @@ export function FavoritesView({
   const openFolder = (folderId: number) => {
     const sequence = ++itemSequence.current;
     detailSequence.current += 1;
+    listScrollTop.current = viewRef.current?.scrollTop ?? 0;
     setSelectedFolderId(folderId);
     setMediaCount(0);
     setItems([]);
@@ -859,6 +871,8 @@ export function FavoritesView({
   if (!viewFolderId) {
     return (
       <div
+        key="favorites-list"
+        ref={viewRef}
         className={`view source-page collection-page is-active${
           viewExiting ? " is-exiting" : ""
         }`}
@@ -1020,6 +1034,8 @@ export function FavoritesView({
 
   return (
     <div
+      key={`favorites-folder-${viewFolderId}`}
+      ref={viewRef}
       className={`view source-page collection-page has-crumb is-active${
         viewExiting ? " is-exiting" : ""
       }`}
