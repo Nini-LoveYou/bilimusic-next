@@ -11,6 +11,7 @@ mod local_media;
 mod online_lyrics;
 mod session_crypto;
 mod storage;
+mod user_data;
 mod window_shell;
 
 use tauri::Manager;
@@ -72,6 +73,9 @@ pub fn run() {
             diagnostics::export_diagnostics,
             diagnostics::open_log_folder,
             diagnostics::open_data_folder,
+            user_data::read_user_data_file,
+            user_data::write_user_data_file,
+            user_data::write_user_data_auto_backup,
             local_media::covers::get_cover_cache_info,
             local_media::covers::clear_cover_cache,
             local_media::tracks::register_local_tracks,

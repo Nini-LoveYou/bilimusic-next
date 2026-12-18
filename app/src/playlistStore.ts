@@ -93,6 +93,8 @@ interface PlaylistStore {
   toggleTrackLike: (track: PlayerTrack) => boolean;
   setPlaylistHidden: (playlistId: string, hidden: boolean) => void;
   reorderPlaylists: (activeId: string, overId: string) => void;
+  /** 备份导入：整表替换并保证「我喜欢的音乐」存在。 */
+  replacePlaylists: (playlists: MusicPlaylist[]) => void;
 }
 
 function createId() {
@@ -504,6 +506,10 @@ export const usePlaylistStore = create<PlaylistStore>()(
         const [moved] = next.splice(fromIndex, 1);
         next.splice(toIndex, 0, moved);
         set({ playlists: next });
+      },
+
+      replacePlaylists: (playlists) => {
+        set({ playlists: ensureLikedPlaylist(playlists) });
       },
     }),
     {

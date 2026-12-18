@@ -36,6 +36,8 @@ interface HistoryStore {
   updateTrackMetadata: (trackId: string, patch: TrackMetadataPatch) => void;
   removeTrack: (trackId: string) => void;
   clearHistory: () => void;
+  /** 备份导入：整表替换并沿用历史条数上限。 */
+  replaceEntries: (entries: HistoryEntry[]) => void;
 }
 
 const MAX_HISTORY_ENTRIES = 300;
@@ -142,6 +144,10 @@ export const useHistoryStore = create<HistoryStore>()(
       },
 
       clearHistory: () => set({ entries: [] }),
+
+      replaceEntries: (entries) => {
+        set({ entries: entries.slice(0, MAX_HISTORY_ENTRIES) });
+      },
     }),
     {
       name: "bilimusic-play-history",

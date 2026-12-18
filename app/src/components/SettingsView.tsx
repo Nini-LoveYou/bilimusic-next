@@ -1,4 +1,4 @@
-// v1.7 ｜ 2026-12-16 ｜ 设置页：外观、下拉改用音质浮层视觉、快捷键、下载、缓存数据、版本与诊断
+// v1.8 ｜ 2026-12-18 ｜ 设置页：新增数据备份卡片，支持歌单/历史/设置 JSON 导出与确认后导入
 
 import {
   useCallback,
@@ -73,6 +73,14 @@ import { Icon } from "./Icon";
 import { qualityFaces } from "./QualityPicker";
 import { SettingsSelect, type SettingsSelectOption } from "./SettingsSelect";
 import { ShortcutSettings } from "./ShortcutSettings";
+import {
+  applyUserDataBackup,
+  exportUserDataBackupToFile,
+  readUserDataBackupFromFile,
+  summarizeUserDataBackup,
+  type UserDataBackup,
+  type UserDataBackupSummary,
+} from "../userDataBackup";
 
 interface SettingsViewProps {
   onNotify: (message: string) => void;
@@ -148,6 +156,21 @@ function formatBytes(bytes: number) {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : fallback;
+}
+
+function formatBackupTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "这份备份"
+    : `${date.toLocaleString("zh-CN", { hour12: false })} 的备份`;
+}
+
 export function SettingsView({ onNotify }: SettingsViewProps) {
   const [meta, setMeta] = useState<AppMeta | null>(null);
   const [entries, setEntries] = useState<ErrorLogEntry[]>(() =>
@@ -173,6 +196,13 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const [savingRule, setSavingRule] = useState(false);
   const [savingDeleteLocalFile, setSavingDeleteLocalFile] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [importingData, setImportingData] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    backup: UserDataBackup;
+    summary: UserDataBackupSummary;
+  } | null>(null);
+  const [applyingImport, setApplyingImport] = useState(false);
 
   const accentTrack = useMemo(() => accentHueGradient(theme), [theme]);
   const [accentPickerOpen, setAccentPickerOpen] = useState(false);
@@ -327,6 +357,63 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       onNotify(
         typeof error === "string" ? error : "无法打开应用数据目录。",
       );
+    }
+  };
+
+  const handleExportData = async () => {
+    if (exportingData) return;
+    setExportingData(true);
+    try {
+      const path = await exportUserDataBackupToFile();
+      if (path) onNotify(`数据备份已导出：${path}`);
+    } catch (error) {
+      reportError("settings-export-user-data", error);
+      onNotify(errorMessage(error, "导出数据备份失败。"));
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleImportData = async () => {
+    if (importingData) return;
+    setImportingData(true);
+    try {
+      const backup = await readUserDataBackupFromFile();
+      if (!backup) return;
+      setPendingImport({ backup, summary: summarizeUserDataBackup(backup) });
+    } catch (error) {
+      reportError("settings-import-user-data", error);
+      onNotify(errorMessage(error, "读取备份文件失败。"));
+    } finally {
+      setImportingData(false);
+    }
+  };
+
+  const confirmImportData = async () => {
+    if (!pendingImport || applyingImport) return;
+    setApplyingImport(true);
+    try {
+      const result = await applyUserDataBackup(pendingImport.backup);
+      setPendingImport(null);
+      let message = `已导入 ${result.playlists} 个歌单（${result.tracks} 首曲目）、${result.historyEntries} 条播放历史`;
+      if (result.settingsApplied > 0) {
+        message += `，并恢复 ${result.settingsApplied} 项设置`;
+      }
+      message += "。";
+      if (result.skippedLocalTracks > 0) {
+        message += `跳过 ${result.skippedLocalTracks} 首当前本地曲库中找不到的曲目。`;
+      }
+      if (result.settingsFailed > 0) {
+        message += `${result.settingsFailed} 项设置写入失败。`;
+      }
+      message += `导入前数据已自动备份到 ${result.autoBackupPath}`;
+      onNotify(message);
+      await refresh();
+    } catch (error) {
+      reportError("settings-import-apply", error);
+      onNotify(errorMessage(error, "导入失败，当前数据未修改。"));
+    } finally {
+      setApplyingImport(false);
     }
   };
 
@@ -689,6 +776,36 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         </label>
       </section>
 
+      <section className="settings-card" aria-label="数据备份">
+        <div className="settings-card-head">
+          <h2>数据备份</h2>
+        </div>
+        <p className="settings-card-note settings-card-lead">
+          把歌单、播放历史和常用设置导出为一个 JSON 文件，换电脑或重装后可导入恢复。登录状态、本地音乐文件路径、下载目录、歌词与封面缓存不在备份内。
+        </p>
+        <div className="settings-actions">
+          <button
+            className="settings-link"
+            type="button"
+            disabled={exportingData}
+            onClick={() => void handleExportData()}
+          >
+            {exportingData ? "正在导出…" : "导出数据"}
+          </button>
+          <button
+            className="settings-link"
+            type="button"
+            disabled={importingData}
+            onClick={() => void handleImportData()}
+          >
+            {importingData ? "正在读取…" : "导入数据"}
+          </button>
+        </div>
+        <p className="settings-card-note">
+          导入会用备份覆盖当前的歌单、播放历史和备份中携带的设置，导入前自动把当前数据备份到数据目录。本地曲目不含文件路径，只有在当前本地曲库中找到对应文件时才会恢复，否则会被跳过。
+        </p>
+      </section>
+
       <section className="settings-card" aria-label="缓存与数据">
         <div className="settings-card-head">
           <h2>缓存与数据</h2>
@@ -855,6 +972,28 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
           将删除 {cacheInfo ? `${cacheInfo.files} 个封面缓存文件（${formatBytes(cacheInfo.bytes)}）` : "全部封面缓存"}。
           本机音乐文件、歌单和下载内容不受影响。
         </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={pendingImport !== null}
+        eyebrow="数据备份"
+        title="导入并覆盖当前数据？"
+        confirmLabel={applyingImport ? "正在导入…" : "覆盖导入"}
+        confirmDisabled={applyingImport}
+        onConfirm={() => void confirmImportData()}
+        onClose={() => {
+          if (!applyingImport) setPendingImport(null);
+        }}
+      >
+        {pendingImport ? (
+          <p>
+            {formatBackupTime(pendingImport.summary.exportedAt)}包含{" "}
+            {pendingImport.summary.playlists} 个歌单（
+            {pendingImport.summary.tracks} 首曲目）、
+            {pendingImport.summary.historyEntries} 条播放历史和{" "}
+            {pendingImport.summary.settings} 项设置。导入后当前歌单、播放历史和这些设置会被覆盖，其他数据不受影响；导入前会自动把当前数据备份到数据目录。
+          </p>
+        ) : null}
       </ConfirmDialog>
 
       {accentPickerOpen

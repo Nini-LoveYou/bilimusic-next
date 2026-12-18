@@ -2,7 +2,7 @@
 // v1.2 ｜ 2026-12-15 ｜ 设置页：外观、音质、下载、缓存与诊断；下拉改为浮层选项
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -16,6 +16,13 @@ const mocks = vi.hoisted(() => ({
   reportErrorOnce: vi.fn(),
 }));
 
+const backupMocks = vi.hoisted(() => ({
+  exportUserDataBackupToFile: vi.fn(),
+  readUserDataBackupFromFile: vi.fn(),
+  applyUserDataBackup: vi.fn(),
+  summarizeUserDataBackup: vi.fn(),
+}));
+
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("../errorReporting", () => ({
   getErrorLog: mocks.getErrorLog,
@@ -26,6 +33,12 @@ vi.mock("../errorReporting", () => ({
   buildDiagnosticReport: mocks.buildDiagnosticReport,
   reportError: mocks.reportError,
   reportErrorOnce: mocks.reportErrorOnce,
+}));
+vi.mock("../userDataBackup", () => ({
+  exportUserDataBackupToFile: backupMocks.exportUserDataBackupToFile,
+  readUserDataBackupFromFile: backupMocks.readUserDataBackupFromFile,
+  applyUserDataBackup: backupMocks.applyUserDataBackup,
+  summarizeUserDataBackup: backupMocks.summarizeUserDataBackup,
 }));
 
 import { SettingsView } from "./SettingsView";
@@ -39,6 +52,16 @@ const downloadSettings = {
   isCustom: true,
   fileNameRule: "artist-title",
   deleteLocalFileOnRemove: false,
+};
+
+const sampleBackup = {
+  app: "BiliMusic Next",
+  kind: "user-data",
+  schemaVersion: 1,
+  exportedAt: "2026-12-18T08:00:00.000Z",
+  playlists: [],
+  history: [],
+  settings: {},
 };
 
 beforeEach(() => {
@@ -89,6 +112,26 @@ beforeEach(() => {
   mocks.exportDiagnosticReport.mockResolvedValue("C:\\logs\\diagnostics.json");
   mocks.openLogDirectory.mockResolvedValue(undefined);
   mocks.buildDiagnosticReport.mockReturnValue("{\"report\":true}");
+  backupMocks.exportUserDataBackupToFile.mockResolvedValue(
+    "D:\\Backup\\bilimusic-backup.json",
+  );
+  backupMocks.readUserDataBackupFromFile.mockResolvedValue(sampleBackup);
+  backupMocks.summarizeUserDataBackup.mockReturnValue({
+    playlists: 2,
+    tracks: 4,
+    historyEntries: 3,
+    settings: 8,
+    exportedAt: "2026-12-18T08:00:00.000Z",
+  });
+  backupMocks.applyUserDataBackup.mockResolvedValue({
+    playlists: 2,
+    tracks: 4,
+    historyEntries: 3,
+    skippedLocalTracks: 1,
+    settingsApplied: 8,
+    settingsFailed: 0,
+    autoBackupPath: "C:\\data\\backups\\auto.json",
+  });
 });
 
 afterEach(() => {
@@ -388,5 +431,119 @@ describe("SettingsView", () => {
       JSON.parse(localStorage.getItem("bilimusic-shortcut-bindings") ?? "{}"),
     ).toEqual(DEFAULT_SHORTCUT_BINDINGS);
     expect(notify).toHaveBeenLastCalledWith("快捷键已全部恢复默认");
+  });
+
+  it("导出数据备份成功后提示保存路径", async () => {
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "导出数据" }));
+
+    await waitFor(() => {
+      expect(backupMocks.exportUserDataBackupToFile).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith(
+        "数据备份已导出：D:\\Backup\\bilimusic-backup.json",
+      );
+    });
+    expect(mocks.reportError).not.toHaveBeenCalled();
+  });
+
+  it("取消导出或导出失败时不提示成功路径", async () => {
+    backupMocks.exportUserDataBackupToFile.mockResolvedValueOnce(null);
+    render(<SettingsView onNotify={notify} />);
+    fireEvent.click(screen.getByRole("button", { name: "导出数据" }));
+    await waitFor(() => expect(backupMocks.exportUserDataBackupToFile).toHaveBeenCalledTimes(1));
+    expect(notify).not.toHaveBeenCalled();
+
+    backupMocks.exportUserDataBackupToFile.mockRejectedValueOnce(
+      new Error("无法写入备份文件：拒绝访问"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "导出数据" }));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("无法写入备份文件：拒绝访问"),
+    );
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      "settings-export-user-data",
+      expect.any(Error),
+    );
+  });
+
+  it("导入先显示摘要，取消不应用，确认后覆盖并提示自动备份位置", async () => {
+    render(<SettingsView onNotify={notify} />);
+    await screen.findByText(downloadSettings.directory);
+
+    fireEvent.click(screen.getByRole("button", { name: "导入数据" }));
+    let dialog = await screen.findByRole("dialog", { name: "导入并覆盖当前数据？" });
+    expect(within(dialog).getByText(/2 个歌单/)).toBeTruthy();
+    expect(within(dialog).getByText(/4 首曲目/)).toBeTruthy();
+    expect(within(dialog).getByText(/3 条播放历史和 8 项设置/)).toBeTruthy();
+    expect(backupMocks.applyUserDataBackup).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "导入并覆盖当前数据？" })).toBeNull(),
+    );
+    expect(backupMocks.applyUserDataBackup).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入数据" }));
+    dialog = await screen.findByRole("dialog", { name: "导入并覆盖当前数据？" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "覆盖导入" }));
+
+    await waitFor(() => {
+      expect(backupMocks.applyUserDataBackup).toHaveBeenCalledWith(sampleBackup);
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "已导入 2 个歌单（4 首曲目）、3 条播放历史，并恢复 8 项设置。跳过 1 首当前本地曲库中找不到的曲目。",
+        ),
+      );
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining("C:\\data\\backups\\auto.json"),
+      );
+      expect(screen.queryByRole("dialog", { name: "导入并覆盖当前数据？" })).toBeNull();
+    });
+    expect(mocks.reportError).not.toHaveBeenCalled();
+  });
+
+  it("备份读取失败时提示原因且不弹确认框", async () => {
+    backupMocks.readUserDataBackupFromFile.mockRejectedValueOnce(
+      new Error("备份文件来自更新版本的应用，请先更新后再导入。"),
+    );
+    render(<SettingsView onNotify={notify} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "导入数据" }));
+
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "备份文件来自更新版本的应用，请先更新后再导入。",
+      ),
+    );
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      "settings-import-user-data",
+      expect.any(Error),
+    );
+    expect(screen.queryByRole("dialog", { name: "导入并覆盖当前数据？" })).toBeNull();
+  });
+
+  it("确认导入后应用失败会提示当前数据未修改并保留弹窗", async () => {
+    backupMocks.applyUserDataBackup.mockRejectedValueOnce(
+      new Error("磁盘已满，无法写入自动备份。"),
+    );
+    render(<SettingsView onNotify={notify} />);
+    fireEvent.click(screen.getByRole("button", { name: "导入数据" }));
+    const dialog = await screen.findByRole("dialog", { name: "导入并覆盖当前数据？" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "覆盖导入" }));
+
+    await waitFor(() => {
+      expect(notify).toHaveBeenCalledWith("磁盘已满，无法写入自动备份。");
+      expect(mocks.reportError).toHaveBeenCalledWith(
+        "settings-import-apply",
+        expect.any(Error),
+      );
+    });
+    expect(screen.getByRole("dialog", { name: "导入并覆盖当前数据？" })).toBeTruthy();
+    expect(
+      (within(dialog).getByRole("button", { name: "覆盖导入" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 });

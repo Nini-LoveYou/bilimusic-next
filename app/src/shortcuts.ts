@@ -194,39 +194,43 @@ function upgradeStoredBinding(value: unknown): string | null {
   return canonicalizeShortcutBinding(trimmed);
 }
 
-export function readShortcutBindings(): ShortcutBindings {
+/** 把任意存储/备份值规范为完整快捷键表：升级旧键名、剔除非法项、重复键回退默认。 */
+export function normalizeShortcutBindings(parsed: unknown): ShortcutBindings {
   const fallback = { ...DEFAULT_SHORTCUT_BINDINGS };
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return fallback;
+  }
+  const stored = parsed as Record<string, unknown>;
+  const bindings = {} as ShortcutBindings;
+  const used = new Set<string>();
+  for (const action of CONFIGURABLE_SHORTCUTS) {
+    let custom = upgradeStoredBinding(stored[action.id]);
+    // 旧版拆分的两个窗口键并回一键收放：任一旧键都迁移过来。
+    if (action.id === "toggle-window" && !custom) {
+      custom =
+        upgradeStoredBinding(stored["minimize-window"]) ??
+        upgradeStoredBinding(stored["restore-window"]);
+    }
+    let binding = custom ?? action.defaultBinding;
+    if (used.has(binding)) binding = action.defaultBinding;
+    if (used.has(binding)) {
+      binding =
+        FALLBACK_BINDINGS.find((candidate) => !used.has(candidate)) ??
+        action.defaultBinding;
+    }
+    used.add(binding);
+    bindings[action.id] = binding;
+  }
+  return bindings;
+}
+
+export function readShortcutBindings(): ShortcutBindings {
   try {
     const raw = localStorage.getItem(SHORTCUT_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return fallback;
-    }
-    const stored = parsed as Record<string, unknown>;
-    const bindings = {} as ShortcutBindings;
-    const used = new Set<string>();
-    for (const action of CONFIGURABLE_SHORTCUTS) {
-      let custom = upgradeStoredBinding(stored[action.id]);
-      // 旧版拆分的两个窗口键并回一键收放：任一旧键都迁移过来。
-      if (action.id === "toggle-window" && !custom) {
-        custom =
-          upgradeStoredBinding(stored["minimize-window"]) ??
-          upgradeStoredBinding(stored["restore-window"]);
-      }
-      let binding = custom ?? action.defaultBinding;
-      if (used.has(binding)) binding = action.defaultBinding;
-      if (used.has(binding)) {
-        binding =
-          FALLBACK_BINDINGS.find((candidate) => !used.has(candidate)) ??
-          action.defaultBinding;
-      }
-      used.add(binding);
-      bindings[action.id] = binding;
-    }
-    return bindings;
+    if (!raw) return { ...DEFAULT_SHORTCUT_BINDINGS };
+    return normalizeShortcutBindings(JSON.parse(raw) as unknown);
   } catch {
-    return fallback;
+    return { ...DEFAULT_SHORTCUT_BINDINGS };
   }
 }
 

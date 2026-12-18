@@ -8668,6 +8668,10 @@
       line-height: 1.7;
     }
 
+    .settings-card-note.settings-card-lead {
+      margin-top: 0;
+    }
+
     .settings-empty {
       display: flex;
       align-items: center;
