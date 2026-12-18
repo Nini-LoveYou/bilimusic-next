@@ -667,7 +667,7 @@ export function BilibiliView({
       <header className="view-head">
         <div>
           <h1>B站搜索</h1>
-          <p>不用复制 BV 号，直接搜索歌曲或视频，点开就能听。</p>
+          <p>歌曲、现场、翻唱，搜到就能听。</p>
         </div>
         <div className="bili-head-actions">
           <QualityPicker
@@ -695,7 +695,7 @@ export function BilibiliView({
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="搜歌名、歌手、UP 主，例如「夜曲 周杰伦」"
+            placeholder="搜歌名、歌手或 UP 主"
             autoFocus
             onChange={(event) => setKeyword(event.target.value)}
             aria-label="搜索 B站视频"
