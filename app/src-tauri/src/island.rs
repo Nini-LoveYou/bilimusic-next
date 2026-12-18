@@ -1,7 +1,8 @@
 // v2.0 ｜ 2026-12-15 ｜ 双窗口：胶囊窗恒定 44px 不resize，卡片窗悬停 show/hide
 //
 // Windows 不允许把外部内容真正嵌进任务栏（Win11 任务栏是 Explorer 的 XAML），
-// 所以胶囊是一个无边框透明置顶小窗，贴在任务栏左侧空白区，视觉等价嵌入。
+// 所以胶囊是一个无边框透明置顶小窗，贴在任务栏空白区（默认右侧锚托盘簇左缘，
+// 可选左侧空白区），视觉等价嵌入。
 // 悬停卡片是第二个独立窗口：透明窗 resize 会闪白（WebView2 合成背景），
 // 单窗撑大/缩小的方案绕不开，改双窗后只 show/hide、永不 resize。
 // 播放逻辑不在这里：音频留在主窗口，两窗靠前端事件桥同步。
@@ -42,7 +43,7 @@ pub struct IslandState {
     active: AtomicBool,
     /// 悬停宽限计时用的代数：enter/leave 都自增，过期线程发现代数变了就放弃。
     hover_gen: AtomicU64,
-    /// 贴边偏好：false=任务栏左侧空白区，true=托盘簇左缘让位。
+    /// 贴边偏好：false=任务栏左侧空白区，true=托盘簇左缘让位（默认）。
     right: AtomicBool,
     /// 卡片横向校准值（物理像素）：每次悬停进入按可见胶囊中心算一次，
     /// 展开期间不变；i32::MIN = 未校准，退回均衡参考中心。
@@ -233,7 +234,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
     app.manage(IslandState {
         active: AtomicBool::new(false),
         hover_gen: AtomicU64::new(0),
-        right: AtomicBool::new(false),
+        right: AtomicBool::new(true),
         card_x: std::sync::atomic::AtomicI32::new(i32::MIN),
     });
     {

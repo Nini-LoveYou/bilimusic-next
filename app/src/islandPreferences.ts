@@ -1,15 +1,18 @@
-// v1.0 ｜ 2026-12-15 ｜ 灵动岛贴边偏好：左/右，读写与跨组件同步
+// v1.1 ｜ 2026-12-18 ｜ 灵动岛贴边偏好：默认右侧，左侧为可选项
 
 const SIDE_STORAGE_KEY = "bilimusic-island-side";
 const SIDE_CHANGE_EVENT = "bilimusic-island-side-change";
 
 export type IslandSide = "left" | "right";
 
+const DEFAULT_SIDE: IslandSide = "right";
+
 export function readIslandSide(): IslandSide {
   try {
-    return localStorage.getItem(SIDE_STORAGE_KEY) === "right" ? "right" : "left";
+    // 只有明确存过 left 才贴左；未保存、旧值异常或读取失败都回退默认右侧。
+    return localStorage.getItem(SIDE_STORAGE_KEY) === "left" ? "left" : DEFAULT_SIDE;
   } catch {
-    return "left";
+    return DEFAULT_SIDE;
   }
 }
 

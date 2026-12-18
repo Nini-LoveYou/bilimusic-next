@@ -58,6 +58,6 @@ export const EMPTY_ISLAND_SNAPSHOT: IslandSnapshot = {
   liked: false,
   muted: false,
   lyric: null,
-  side: "left",
+  side: "right",
   theme: "light",
 };

@@ -258,6 +258,26 @@ describe("SettingsView", () => {
     expect(notify).toHaveBeenCalledWith("已关闭剪贴板分享识别");
   });
 
+  it("灵动岛位置默认右侧，并保留切换到左侧的选项", async () => {
+    render(<SettingsView onNotify={notify} />);
+
+    expect(
+      await screen.findByRole("button", { name: "灵动岛位置：右侧" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "灵动岛位置：右侧" }));
+    expect(screen.getByRole("option", { name: "右侧" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "左侧" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("option", { name: "左侧" }));
+
+    expect(localStorage.getItem("bilimusic-island-side")).toBe("left");
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith("island_set_side", { right: false }),
+    );
+    expect(notify).toHaveBeenCalledWith("灵动岛已贴到任务栏左侧");
+    expect(screen.getByRole("button", { name: "灵动岛位置：左侧" })).toBeTruthy();
+  });
+
   it("下拉浮层 Esc 收起且不写入偏好", () => {
     render(<SettingsView onNotify={notify} />);
 

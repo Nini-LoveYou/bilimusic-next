@@ -63,7 +63,7 @@ export function ensureIslandBridge() {
   if (installed) return;
   installed = true;
 
-  // 启动时把存好的贴边偏好同步给 Rust（默认左）。
+  // 启动时把存好的贴边偏好同步给 Rust（默认右）。
   void invoke("island_set_side", { right: readIslandSide() === "right" }).catch(() => {});
 
   let pushTimer: number | null = null;
