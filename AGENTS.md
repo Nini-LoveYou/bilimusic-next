@@ -30,7 +30,7 @@
 ## 验证与验收
 
 - 改前端提交前至少在 `app/` 执行 `npm run build`；改 Rust 至少在 `app/src-tauri/` 执行 `cargo test --lib`。
-- 前端改动默认走 `npx tauri dev` 热更新：先起好 dev 并保持窗口运行，告诉用户直接编辑 `app/src` 保存查看，不用等 agent；不打包、不替换安装版。
+- 前端改动默认走 `npx tauri dev` 热更新：保持 dev 窗口运行，保存即刷新；不打包、不替换安装版。
 - 只有安装版验收、发 release、改 Rust/Tauri 配置或依赖时才完整构建；改 Rust 时 dev 会自动重编译并重启。
 - 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版会显示控制台窗口，属预期现象。
 - 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
