@@ -8,6 +8,8 @@ interface ConfirmDialogProps {
   eyebrow?: string;
   title: string;
   confirmLabel: string;
+  /** 默认是危险操作的红色按钮；普通确认可用强调色。 */
+  confirmTone?: "danger" | "primary";
   confirmDisabled?: boolean;
   /** 底部已有「取消」，需要时可以去掉右上角的关闭按钮。 */
   showClose?: boolean;
@@ -21,6 +23,7 @@ export function ConfirmDialog({
   eyebrow,
   title,
   confirmLabel,
+  confirmTone = "danger",
   confirmDisabled = false,
   showClose = true,
   children,
@@ -57,7 +60,7 @@ export function ConfirmDialog({
             取消
           </button>
           <button
-            className="is-danger"
+            className={confirmTone === "primary" ? "is-primary" : "is-danger"}
             type="button"
             disabled={confirmDisabled}
             onClick={onConfirm}

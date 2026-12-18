@@ -70,6 +70,12 @@ interface PlaylistRemovalUndo {
   placements: PlaylistTrackPlacement[];
 }
 
+interface PlaylistDownloadRequest {
+  action: "all" | "selected";
+  playlistTitle: string;
+  tracks: PlaylistTrack[];
+}
+
 function formatDuration(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(safe / 3600);
@@ -274,6 +280,7 @@ export function PlaylistsView({
   const [removeSelectedOpen, setRemoveSelectedOpen] = useState(false);
   const [downloadAction, setDownloadAction] = useState<"all" | "selected" | null>(null);
   const [downloadProgress, setDownloadProgress] = useState("");
+  const [downloadConfirm, setDownloadConfirm] = useState<PlaylistDownloadRequest | null>(null);
   const [undoRemoval, setUndoRemoval] = useState<PlaylistRemovalUndo | null>(null);
   const [hideTarget, setHideTarget] = useState<MusicPlaylist | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -288,6 +295,7 @@ export function PlaylistsView({
     setDeleteTarget(null);
     setSelectedTrackIds(new Set());
     setRemoveSelectedOpen(false);
+    setDownloadConfirm(null);
     if (enteredFromHome && onBackToHome) {
       setEnteredFromHome(false);
       onBackToHome();
@@ -609,6 +617,24 @@ export function PlaylistsView({
     }
   };
 
+  const requestPlaylistDownload = (action: "all" | "selected") => {
+    if (!selected || downloadAction !== null) return;
+    const tracks = action === "all" ? selected.tracks : selectedTracksForRemoval;
+    if (tracks.length === 0) return;
+    setDownloadConfirm({
+      action,
+      playlistTitle: selected.title,
+      tracks: [...tracks],
+    });
+  };
+
+  const confirmPlaylistDownload = () => {
+    const request = downloadConfirm;
+    if (!request) return;
+    setDownloadConfirm(null);
+    void downloadPlaylistTracks(request.tracks, request.action);
+  };
+
   const undoRemoveTracks = () => {
     if (!selected || !undoRemovalForSelected) return;
     restoreTracks(selected.id, undoRemovalForSelected.placements);
@@ -671,6 +697,7 @@ export function PlaylistsView({
   const shownRenameTarget = useHeldValue(renameTarget);
   // 同上：隐藏确认弹窗退场时也要留住标题。
   const shownHideTarget = useHeldValue(hideTarget);
+  const shownDownloadConfirm = useHeldValue(downloadConfirm);
 
   const playlistDialogs = (
     <>
@@ -767,6 +794,29 @@ export function PlaylistsView({
           {selectedTracksForRemoval.length} 首音乐，不会删除本地文件或 B站原内容。
           删除后可使用「撤销删除」或按 Ctrl+Z 恢复。
         </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={downloadConfirm !== null}
+        eyebrow="批量下载"
+        title={
+          shownDownloadConfirm?.action === "selected"
+            ? "下载选中的歌曲？"
+            : "下载歌单全部歌曲？"
+        }
+        confirmLabel="开始下载"
+        confirmTone="primary"
+        onClose={() => setDownloadConfirm(null)}
+        onConfirm={confirmPlaylistDownload}
+      >
+        {shownDownloadConfirm ? (
+          <p>
+            {shownDownloadConfirm.action === "selected"
+              ? `将从「${shownDownloadConfirm.playlistTitle}」中把选中的 ${shownDownloadConfirm.tracks.length} 首音乐加入下载队列。`
+              : `将把「${shownDownloadConfirm.playlistTitle}」中的 ${shownDownloadConfirm.tracks.length} 首音乐全部加入下载队列。`}
+            {" "}B站视频默认下载首 P，可在「下载中心」查看进度。
+          </p>
+        ) : null}
       </ConfirmDialog>
     </>
   );
@@ -885,9 +935,7 @@ export function PlaylistsView({
                       className="collection-secondary"
                       type="button"
                       disabled={downloadAction !== null}
-                      onClick={() =>
-                        void downloadPlaylistTracks(selectedTracksForRemoval, "selected")
-                      }
+                      onClick={() => requestPlaylistDownload("selected")}
                     >
                       {downloadAction === "selected"
                         ? `准备中 ${downloadProgress}`
@@ -927,7 +975,7 @@ export function PlaylistsView({
                 className="collection-secondary"
                 type="button"
                 disabled={selected.tracks.length === 0 || downloadAction !== null}
-                onClick={() => void downloadPlaylistTracks(selected.tracks, "all")}
+                onClick={() => requestPlaylistDownload("all")}
               >
                 {downloadAction === "all"
                   ? `准备中 ${downloadProgress}`

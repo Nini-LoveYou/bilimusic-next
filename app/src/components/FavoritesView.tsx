@@ -12,7 +12,7 @@ import {
 import { startTrackDownload } from "../downloadActions";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import { isLikedPlaylist, usePlaylistStore } from "../playlistStore";
-import { useHoldForExit } from "../useExitMotion";
+import { useHeldValue, useHoldForExit } from "../useExitMotion";
 import type { BiliAccount } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
@@ -97,6 +97,12 @@ interface VideoDetail {
 
 type BulkAction = "play" | "playlist" | "download" | null;
 type FavoriteOrder = "mtime" | "view" | "pubtime";
+
+interface FavoriteDownloadRequest {
+  action: "all" | "selected";
+  folderTitle: string;
+  count: number;
+}
 
 const PAGE_SIZE = 20;
 const MAX_IMPORT_ITEMS = 600;
@@ -206,6 +212,7 @@ export function FavoritesView({
   const [busyPartCid, setBusyPartCid] = useState<number | null>(null);
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
   const [bulkProgress, setBulkProgress] = useState("");
+  const [downloadConfirm, setDownloadConfirm] = useState<FavoriteDownloadRequest | null>(null);
   const [selectedBvids, setSelectedBvids] = useState<string[]>([]);
   const [isSelectionDownloading, setIsSelectionDownloading] = useState(false);
   const [order, setOrder] = useState<FavoriteOrder>("mtime");
@@ -243,6 +250,7 @@ export function FavoritesView({
   const { held: viewFolderId, exiting: viewExiting } = useHoldForExit(selectedFolderId);
   const viewSelectedFolder =
     folders.find((folder) => folder.id === viewFolderId) ?? selectedFolder;
+  const shownDownloadConfirm = useHeldValue(downloadConfirm);
 
   // 列表和详情是两个页面，不能沿用同一个 .view 的滚动位置：
   // 进详情固定从顶部开始，返回列表时回到进入前看到的收藏夹。
@@ -456,6 +464,7 @@ export function FavoritesView({
     setSelectedMedia(null);
     setSelectedVideo(null);
     setManagingTracks(false);
+    setDownloadConfirm(null);
     setCreateFolderOpen(false);
     setRemoveTarget(null);
     setDeleteFolderOpen(false);
@@ -517,6 +526,7 @@ export function FavoritesView({
     setSelectedMedia(null);
     setSelectedVideo(null);
     setManagingTracks(false);
+    setDownloadConfirm(null);
     setError("");
     setIsLoadingItems(false);
     setIsLoadingMore(false);
@@ -553,6 +563,7 @@ export function FavoritesView({
     detailSequence.current += 1;
     setSelectedFolderId(null);
     setManagingTracks(false);
+    setDownloadConfirm(null);
     setRemoveTarget(null);
     setDeleteFolderOpen(false);
     setError("");
@@ -865,6 +876,41 @@ export function FavoritesView({
     }
   };
 
+  const requestFolderDownload = () => {
+    if (!selectedFolder || bulkAction !== null || isSelectionDownloading) return;
+    setDownloadConfirm({
+      action: "all",
+      folderTitle: selectedFolder.title,
+      count: Math.min(mediaCount, MAX_IMPORT_ITEMS),
+    });
+  };
+
+  const requestSelectedDownload = () => {
+    if (
+      selectedMediaItems.length === 0 ||
+      isSelectionDownloading ||
+      bulkAction !== null
+    ) {
+      return;
+    }
+    setDownloadConfirm({
+      action: "selected",
+      folderTitle: selectedFolder?.title ?? "",
+      count: selectedMediaItems.length,
+    });
+  };
+
+  const confirmFavoriteDownload = () => {
+    const request = downloadConfirm;
+    if (!request) return;
+    setDownloadConfirm(null);
+    if (request.action === "all") {
+      void importFolder("download");
+    } else {
+      void downloadSelectedMedia();
+    }
+  };
+
   const isLoggedIn = Boolean(account?.isLoggedIn);
   const isBulkBusy = bulkAction !== null;
 
@@ -1129,7 +1175,7 @@ export function FavoritesView({
                 className="collection-secondary"
                 type="button"
                 disabled={isBulkBusy || mediaCount === 0}
-                onClick={() => void importFolder("download")}
+                onClick={requestFolderDownload}
               >
                 {bulkAction === "download"
                   ? bulkProgress
@@ -1213,7 +1259,7 @@ export function FavoritesView({
               disabled={
                 selectedBvids.length === 0 || isSelectionDownloading || isBulkBusy
               }
-              onClick={() => void downloadSelectedMedia()}
+              onClick={requestSelectedDownload}
             >
               {isSelectionDownloading ? `准备中 ${bulkProgress}` : "下载所选"}
             </button>
@@ -1480,6 +1526,29 @@ export function FavoritesView({
         <p>
           将从收藏夹移除《{removeTarget?.title}》，此操作会同步 B站收藏夹。
         </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={downloadConfirm !== null}
+        eyebrow="批量下载"
+        title={
+          shownDownloadConfirm?.action === "selected"
+            ? "下载选中的视频？"
+            : "下载收藏夹全部视频？"
+        }
+        confirmLabel="开始下载"
+        confirmTone="primary"
+        onClose={() => setDownloadConfirm(null)}
+        onConfirm={confirmFavoriteDownload}
+      >
+        {shownDownloadConfirm ? (
+          <p>
+            {shownDownloadConfirm.action === "selected"
+              ? `将把「${shownDownloadConfirm.folderTitle}」中选中的 ${shownDownloadConfirm.count} 个视频加入下载队列。`
+              : `将把收藏夹「${shownDownloadConfirm.folderTitle}」中的 ${shownDownloadConfirm.count} 个视频加入下载队列。`}
+            {" "}每个视频默认下载首 P，可在「下载中心」查看进度。
+          </p>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

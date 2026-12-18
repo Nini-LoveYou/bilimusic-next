@@ -25,8 +25,9 @@ import {
 } from "../playbackPreferences";
 import { usePlayerStore, type PlayerTrack } from "../playerStore";
 import type { BiliAccount, GlobalSearchRequest } from "../types";
-import { useHoldForExit } from "../useExitMotion";
+import { useHeldValue, useHoldForExit } from "../useExitMotion";
 import { CoverImage } from "./CoverImage";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PlaylistPickerDialog } from "./PlaylistPickerDialog";
 import { QualityPicker } from "./QualityPicker";
@@ -197,10 +198,12 @@ export function BilibiliView({
   );
   const [batchAction, setBatchAction] = useState<"playlist" | "download" | null>(null);
   const [batchProgress, setBatchProgress] = useState("");
+  const [downloadConfirm, setDownloadConfirm] = useState<SearchItem[] | null>(null);
   const [batchPicker, setBatchPicker] = useState<{
     tracks: PlayerTrack[];
     videos: { bvid: string; title: string }[];
   } | null>(null);
+  const shownDownloadConfirm = useHeldValue(downloadConfirm);
   const searchSequence = useRef(0);
   const detailSequence = useRef(0);
   const detailPanel = useRef<HTMLElement>(null);
@@ -258,6 +261,7 @@ export function BilibiliView({
     setSelectedBvids([]);
     setBatchAction(null);
     setBatchProgress("");
+    setDownloadConfirm(null);
     setBatchPicker(null);
     setSelectedBvid("");
     setSelectedVideo(null);
@@ -646,6 +650,18 @@ export function BilibiliView({
     setSelectedBvids(allSelected ? [] : results.map((item) => item.bvid));
   };
 
+  const requestDownloadSelected = () => {
+    if (selectedItems.length === 0 || batchAction !== null) return;
+    setDownloadConfirm(selectedItems);
+  };
+
+  const confirmDownloadSelected = () => {
+    const items = downloadConfirm;
+    if (!items) return;
+    setDownloadConfirm(null);
+    void downloadItems(items);
+  };
+
   return (
     <div className="view source-page bili-page is-active" data-panel="bilibili">
       <header className="view-head">
@@ -915,7 +931,7 @@ export function BilibiliView({
               <button
                 type="button"
                 disabled={selectedBvids.length === 0 || batchAction !== null}
-                onClick={() => void downloadItems(selectedItems)}
+                onClick={requestDownloadSelected}
               >
                 {batchAction === "download" ? `准备中 ${batchProgress}` : "下载所选"}
               </button>
@@ -1087,6 +1103,20 @@ export function BilibiliView({
           onNotify={onNotify}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={downloadConfirm !== null}
+        eyebrow="批量下载"
+        title="下载所选视频？"
+        confirmLabel="开始下载"
+        confirmTone="primary"
+        onClose={() => setDownloadConfirm(null)}
+        onConfirm={confirmDownloadSelected}
+      >
+        <p>
+          将把选中的 {shownDownloadConfirm?.length ?? 0} 个视频加入下载队列，可在「下载中心」查看进度。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
