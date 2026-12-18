@@ -7,6 +7,7 @@ use tauri::utils::config::{AppDirectoriesOverride, AppDirectoryOverrides};
 const LEGACY_APP_DIR: &str = "com.bilimusic.next";
 const MIGRATION_MARKER: &str = ".migrated-from-appdata-v1";
 const WEBVIEW_SKIP_ROOT_FILES: &[&str] = &["lockfile"];
+const INSTALLED_DEBUG_DIR: &str = "BiliMusic Next";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct StorageLayout {
@@ -36,6 +37,12 @@ impl StorageLayout {
             .parent()
             .ok_or_else(|| "程序安装目录无效。".to_string())?;
         Ok(Self::new(install_dir))
+    }
+
+    fn dev_debug() -> Option<Self> {
+        let local_app_data = PathBuf::from(env::var_os("LOCALAPPDATA")?);
+        let install_dir = installed_debug_dir(&local_app_data);
+        install_dir.is_dir().then(|| Self::new(&install_dir))
     }
 
     fn prepare(&self) -> Result<(), String> {
@@ -118,8 +125,23 @@ impl StorageLayout {
     }
 }
 
+fn installed_debug_dir(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("Programs").join(INSTALLED_DEBUG_DIR)
+}
+
 pub fn configure_install_directories<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
     if tauri::is_dev() {
+        if let Some(layout) = StorageLayout::dev_debug() {
+            match layout.prepare() {
+                Ok(()) => {
+                    context.config_mut().app.app_directories_override =
+                        Some(layout.override_config());
+                }
+                Err(error) => eprintln!(
+                    "BiliMusic Next: dev 无法使用 debug 安装目录，继续使用系统 AppData。{error}"
+                ),
+            }
+        }
         return;
     }
     let layout = match StorageLayout::current().and_then(|layout| {
@@ -185,7 +207,7 @@ fn copy_directory(
 
 #[cfg(test)]
 mod tests {
-    use super::{StorageLayout, WEBVIEW_SKIP_ROOT_FILES, copy_directory};
+    use super::{StorageLayout, WEBVIEW_SKIP_ROOT_FILES, copy_directory, installed_debug_dir};
     use std::{fs, path::Path};
 
     fn test_root(label: &str) -> std::path::PathBuf {
@@ -204,6 +226,20 @@ mod tests {
         assert_eq!(layout.cache, root.join("cache"));
         assert_eq!(layout.config, root.join("data\\config"));
         assert_eq!(layout.log, root.join("data\\logs"));
+    }
+
+    #[test]
+    fn dev_uses_installed_debug_data_and_cache() {
+        let local_app_data = Path::new("C:\\Users\\Example\\AppData\\Local");
+        let install_dir = installed_debug_dir(local_app_data);
+        assert_eq!(
+            install_dir,
+            local_app_data.join("Programs").join("BiliMusic Next")
+        );
+        let layout = StorageLayout::new(&install_dir);
+        assert_eq!(layout.data, install_dir.join("data"));
+        assert_eq!(layout.local_data, install_dir.join("data\\webview"));
+        assert_eq!(layout.cache, install_dir.join("cache"));
     }
 
     #[test]
