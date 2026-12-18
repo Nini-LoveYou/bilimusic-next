@@ -35,7 +35,7 @@
 - 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
 - 需要保留 debug 同时试用 release 时，release 安装到独立目录并使用 `BiliMusic Next Release.lnk`；不要覆盖默认 debug 安装目录。
 - 代码改动流程：构建/测试 → 替换已安装程序（测试阶段为 debug）→ 重启 → 通知用户验收。
-- 替换已安装程序前的旧版备份只滚存一份，每次直接覆盖同一位置：debug 用 `%TEMP%\bilimusic-debug-backup\BiliMusic Next.exe`，release 用 `%TEMP%\bilimusic-release-backup\BiliMusic Next.exe`；不要按日期或时间戳新建备份目录，也不要保留多份历史备份。
+- 替换已安装程序前的旧版备份只滚存一份，每次直接覆盖同一位置：debug 用 `%TEMP%\bilimusic-debug-backup\BiliMusic Next.exe`，release 用 `%TEMP%\bilimusic-release-backup\BiliMusic Next.exe`；不要按日期或时间戳新建备份目录或备份文件（包含无扩展名的单文件），也不要保留多份历史备份。
 - 纯文档改动不构建、不重启。
 - 默认不截图、不录屏、不模拟鼠标键盘；只有用户明确要求时才操作电脑。
 - 交付时报告实际执行的命令和结果；未运行的验证明确写“未运行”。
