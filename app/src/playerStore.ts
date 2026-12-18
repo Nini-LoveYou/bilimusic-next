@@ -1,4 +1,4 @@
-// v1.5 ｜ 2026-12-16 ｜ 接入 navigator.mediaSession，歌曲信息同步系统 SMTC
+// v1.6 ｜ 2026-12-19 ｜ 音量淡入淡出（200ms / 300ms）；dev 热更新时整页重载，避免旧 Audio 残留
 
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
@@ -401,6 +401,88 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   let shuffleBag: number[] = [];
   let shuffleHistory: number[] = [];
 
+  // —— 音量淡入淡出 ——
+  // 只动 HTMLAudioElement.volume：起播 200ms 淡入、暂停 300ms 淡出到 0 再 pause。
+  // 第一版 60 / 100ms 用户实听「没感觉有区别」，所以拉到能听出来的长度。
+  // 窗口隐藏时 Chromium 会节流定时器，隐藏状态直接落到目标音量，避免停在半路。
+  const FADE_IN_MS = 200;
+  const FADE_OUT_MS = 300;
+  const FADE_TICK_MS = 12;
+  let fadePhase: "in" | "out" | null = null;
+  let fadeTimer: number | null = null;
+  let fadeWaiters: Array<(completed: boolean) => void> = [];
+  let playbackIntent = 0;
+
+  const settleFade = (completed: boolean) => {
+    const waiters = fadeWaiters;
+    fadeWaiters = [];
+    for (const settle of waiters) settle(completed);
+  };
+
+  const cancelFade = () => {
+    if (fadeTimer !== null) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+    fadePhase = null;
+    settleFade(false);
+  };
+
+  const fadeVolume = (phase: "in" | "out", durationMs: number) => {
+    cancelFade();
+    fadePhase = phase;
+    const from = audio.volume;
+    const startedAt = Date.now();
+    const targetVolume = () => (phase === "in" ? clamp(get().volume, 0, 1) : 0);
+
+    return new Promise<boolean>((resolve) => {
+      fadeWaiters.push(resolve);
+
+      const finish = () => {
+        if (fadeTimer !== null) {
+          window.clearTimeout(fadeTimer);
+          fadeTimer = null;
+        }
+        audio.volume = clamp(targetVolume(), 0, 1);
+        fadePhase = null;
+        settleFade(true);
+      };
+
+      const tick = () => {
+        const target = targetVolume();
+        const progress = Math.min(1, (Date.now() - startedAt) / durationMs);
+        audio.volume = clamp(from + (target - from) * progress, 0, 1);
+        if (progress >= 1) {
+          finish();
+          return;
+        }
+        fadeTimer = window.setTimeout(tick, FADE_TICK_MS);
+      };
+
+      if (
+        document.visibilityState === "hidden" ||
+        durationMs <= 0 ||
+        Math.abs(from - targetVolume()) < 0.0005
+      ) {
+        finish();
+        return;
+      }
+      tick();
+    });
+  };
+
+  /** 窗口隐藏等场景：把进行中的淡入淡出立即落到终点。 */
+  const completeFadeNow = () => {
+    if (fadePhase === null) return;
+    if (fadeTimer !== null) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+    audio.volume = fadePhase === "in" ? clamp(get().volume, 0, 1) : 0;
+    fadePhase = null;
+    settleFade(true);
+  };
+
   const resetShuffleState = () => {
     shuffleBag = [];
     shuffleHistory = [];
@@ -526,6 +608,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   });
   audio.addEventListener("error", () => {
     if (!audio.getAttribute("src")) return;
+    cancelFade();
     const track = get().queue[get().currentIndex];
     set({
       isPlaying: false,
@@ -544,7 +627,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   window.addEventListener("pagehide", flushSession);
   window.addEventListener("beforeunload", flushSession);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushSession();
+    if (document.visibilityState === "hidden") {
+      completeFadeNow();
+      flushSession();
+    }
   });
 
   return {
@@ -684,6 +770,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       resetShuffleState();
       const nextQueue = queue.filter((_, itemIndex) => itemIndex !== index);
       if (nextQueue.length === 0) {
+        playbackIntent += 1;
+        cancelFade();
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
@@ -714,6 +802,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const shouldResume = isPlaying || (!audio.paused && Boolean(audio.src));
       const nextIndex = Math.min(index, nextQueue.length - 1);
       const nextTrack = nextQueue[nextIndex];
+      playbackIntent += 1;
+      cancelFade();
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -752,6 +842,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
       playRequest += 1;
       const request = playRequest;
+      playbackIntent += 1;
+      cancelFade();
+      audio.volume = clamp(get().volume, 0, 1);
+      const previousTrackId = get().queue[get().currentIndex]?.id ?? null;
+      const previousDuration = get().duration;
       const trackDuration = safeDuration(queuedTrack.durationSeconds);
       const requestedTime = Number.isFinite(startAt) ? Math.max(0, startAt) : 0;
       const resumeTime =
@@ -786,9 +881,36 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
               ? Math.min(resumeTime, resolvedDuration)
               : resumeTime;
 
+        // 切歌：先让旧歌淡出，再换源，新歌最后淡入。
+        if (!audio.paused && !audio.ended) {
+          const fadeIntent = playbackIntent;
+          const fadedOut = await fadeVolume("out", FADE_OUT_MS);
+          if (!fadedOut) {
+            if (request !== playRequest) return;
+            // 淡出被别的意图打断（典型是点了暂停）：音频还停在旧歌上，
+            // 把界面状态退回旧歌，避免“显示新歌、播的却是旧歌”。
+            if (fadeIntent !== playbackIntent && previousTrackId) {
+              const previousIndexNow = get().queue.findIndex(
+                (item) => item.id === previousTrackId,
+              );
+              if (previousIndexNow >= 0) {
+                set({
+                  currentIndex: previousIndexNow,
+                  currentTime: safeDuration(audio.currentTime),
+                  duration: safeDuration(audio.duration, previousDuration),
+                  isLoading: false,
+                });
+              }
+            }
+            return;
+          }
+        }
+        if (request !== playRequest) return;
+
         audio.pause();
         audio.src = track.streamUrl;
         audio.load();
+        audio.volume = 0;
         setAudioTime(startTime);
         await audio.play();
         if (request !== playRequest) return;
@@ -798,6 +920,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
           currentTime: startTime,
           duration: safeDuration(audio.duration, resolvedDuration),
         });
+        void fadeVolume("in", FADE_IN_MS);
         persistSessionNow();
       } catch (error) {
         if (request !== playRequest) return;
@@ -826,22 +949,29 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         await get().playTrackAt(currentIndex, currentTime);
         return;
       }
+      const intent = ++playbackIntent;
       if (audio.paused) {
         const target =
           duration > 0 && currentTime >= duration - 0.5 ? 0 : Math.max(0, currentTime);
         setAudioTime(duration > 0 ? Math.min(target, duration) : target);
+        audio.volume = 0;
         try {
           await audio.play();
+          if (intent !== playbackIntent) return;
           if (target > 0) setAudioTime(target);
           set({
             currentTime: target,
             duration: safeDuration(audio.duration, duration),
           });
+          void fadeVolume("in", FADE_IN_MS);
         } catch {
+          if (intent !== playbackIntent) return;
           set({ isPlaying: false, isLoading: false, error: "无法继续播放当前音频。" });
           persistSessionNow();
         }
       } else {
+        const completed = await fadeVolume("out", FADE_OUT_MS);
+        if (!completed || intent !== playbackIntent) return;
         audio.pause();
         persistSessionNow();
       }
@@ -862,6 +992,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       } else if (currentIndex + 1 < queue.length) {
         nextIndex = currentIndex + 1;
       } else if (playMode === "sequential") {
+        if (!audio.paused && !audio.ended) {
+          const intent = ++playbackIntent;
+          const completed = await fadeVolume("out", FADE_OUT_MS);
+          if (!completed || intent !== playbackIntent) return;
+        }
         audio.pause();
         set({ isPlaying: false, isLoading: false });
         persistSessionNow();
@@ -899,7 +1034,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     setVolume: (volume) => {
       const nextVolume = clamp(volume, 0, 1);
       if (nextVolume > 0) lastAudibleVolume = nextVolume;
-      audio.volume = nextVolume;
+      // 淡入途中由 tick 按新目标推进；淡出途中不打断衰减。
+      if (fadePhase === null) audio.volume = nextVolume;
       audio.muted = false;
       set({ volume: nextVolume, muted: false });
       scheduleSessionSave();
@@ -910,7 +1046,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       // 静音中、或音量被拖到 0 时，点图标恢复上一次的听声音量。
       if (muted || volume <= 0) {
         const restoredVolume = lastAudibleVolume > 0 ? lastAudibleVolume : 0.72;
-        audio.volume = restoredVolume;
+        if (fadePhase === null) audio.volume = restoredVolume;
         audio.muted = false;
         set({ volume: restoredVolume, muted: false });
       } else {
@@ -957,6 +1093,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     clearQueue: () => {
+      playbackIntent += 1;
+      cancelFade();
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -979,3 +1117,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
 // 把播放状态同步给系统 SMTC（眠屿、音量浮窗、媒体键都从这里读）。
 bindMediaSession(usePlayerStore);
+
+// 开发态热更新保护：Vite 的 React Fast Refresh 会经由 App.tsx 重新执行本模块，
+// 旧的 `new Audio()` 不会被销毁、会和新模块的 Audio 同时出声（幽灵伴奏）。
+// 这里自己接管热更新：先停掉旧 audio，再整页 reload，保证始终只有一个播放音频。
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  });
+  import.meta.hot.accept(() => {
+    window.location.reload();
+  });
+}

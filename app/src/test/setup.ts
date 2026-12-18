@@ -97,8 +97,10 @@ if (!hasDom) {
       location: { href: "http://localhost/" },
       addEventListener: () => {},
       removeEventListener: () => {},
-      setTimeout: globalThis.setTimeout.bind(globalThis),
-      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      // 调用时才取 globalThis 上的实现，这样 vi.useFakeTimers() 也能接管 window.setTimeout。
+      setTimeout: (...args: Parameters<typeof setTimeout>) => globalThis.setTimeout(...args),
+      clearTimeout: (...args: Parameters<typeof clearTimeout>) =>
+        globalThis.clearTimeout(...args),
     },
   });
 

@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { useHistoryStore } from "./historyStore";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
+import { audioInstances } from "./test/setup";
 
 function makeTrack(id: string, overrides: Partial<PlayerTrack> = {}): PlayerTrack {
   return {
@@ -396,5 +397,180 @@ describe("playerStore 会话恢复", () => {
     state.toggleMute();
     expect(restored.usePlayerStore.getState().muted).toBe(false);
     expect(restored.usePlayerStore.getState().volume).toBe(0.5);
+  });
+});
+
+describe("playerStore 音量淡入淡出", () => {
+  const localResponse = [
+    {
+      album: null,
+      coverUrl: null,
+      durationSeconds: 180,
+      streamUrl: "http://127.0.0.1:9/media/a",
+    },
+  ];
+
+  const twoTracks = () => [
+    makeTrack("a", { streamUrl: "http://127.0.0.1:9/media/a" }),
+    makeTrack("b", { streamUrl: "http://127.0.0.1:9/media/b" }),
+  ];
+
+  it("开始播放时从 0 淡入到设定音量", async () => {
+    vi.useFakeTimers();
+    try {
+      invokeMock.mockResolvedValue(localResponse);
+      await usePlayerStore.getState().playQueue([makeTrack("a")]);
+      const audio = audioInstances[0];
+
+      expect(audio.volume).toBe(0);
+      await vi.advanceTimersByTimeAsync(24);
+      expect(audio.volume).toBeGreaterThan(0);
+      expect(audio.volume).toBeLessThan(0.72);
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("暂停先淡出到 0 再停，续播再从 0 淡入", async () => {
+    vi.useFakeTimers();
+    try {
+      invokeMock.mockResolvedValue(localResponse);
+      await usePlayerStore.getState().playQueue([makeTrack("a")]);
+      await vi.advanceTimersByTimeAsync(220);
+      const audio = audioInstances[0];
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+
+      const pausing = usePlayerStore.getState().toggle();
+      await vi.advanceTimersByTimeAsync(48);
+      expect(audio.paused).toBe(false);
+      expect(audio.volume).toBeGreaterThan(0);
+      expect(audio.volume).toBeLessThan(0.72);
+      expect(usePlayerStore.getState().isPlaying).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(300);
+      await pausing;
+      expect(audio.paused).toBe(true);
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
+      expect(audio.volume).toBe(0);
+
+      await usePlayerStore.getState().toggle();
+      expect(audio.paused).toBe(false);
+      expect(audio.volume).toBe(0);
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("淡入途中拖音量会跟到新目标，不落回旧音量", async () => {
+    vi.useFakeTimers();
+    try {
+      invokeMock.mockResolvedValue(localResponse);
+      await usePlayerStore.getState().playQueue([makeTrack("a")]);
+      await vi.advanceTimersByTimeAsync(24);
+
+      usePlayerStore.getState().setVolume(0.3);
+      await vi.advanceTimersByTimeAsync(220);
+
+      expect(audioInstances[0].volume).toBeCloseTo(0.3, 5);
+      expect(usePlayerStore.getState().volume).toBe(0.3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("暂停淡出途中切歌会取消暂停，新歌照常淡入", async () => {
+    vi.useFakeTimers();
+    try {
+      const audio = audioInstances[0];
+      usePlayerStore.setState({
+        queue: twoTracks(),
+        currentIndex: 0,
+      });
+      await usePlayerStore.getState().playTrackAt(0);
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+
+      const pausing = usePlayerStore.getState().toggle();
+      await vi.advanceTimersByTimeAsync(24);
+      expect(audio.volume).toBeLessThan(0.72);
+
+      const switching = usePlayerStore.getState().next();
+      await vi.advanceTimersByTimeAsync(300);
+      await switching;
+      expect(usePlayerStore.getState().currentIndex).toBe(1);
+      expect(audio.src).toBe("http://127.0.0.1:9/media/b");
+      expect(audio.volume).toBeLessThan(0.72);
+
+      await vi.advanceTimersByTimeAsync(220);
+      await pausing;
+      expect(audio.paused).toBe(false);
+      expect(usePlayerStore.getState().isPlaying).toBe(true);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("切歌时旧歌先淡出，换源后新歌淡入", async () => {
+    vi.useFakeTimers();
+    try {
+      const audio = audioInstances[0];
+      usePlayerStore.setState({ queue: twoTracks(), currentIndex: 0 });
+      await usePlayerStore.getState().playTrackAt(0);
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+
+      const switching = usePlayerStore.getState().next();
+      await vi.advanceTimersByTimeAsync(150);
+      expect(audio.src).toBe("http://127.0.0.1:9/media/a");
+      expect(audio.volume).toBeLessThan(0.72);
+      expect(audio.volume).toBeGreaterThan(0);
+
+      await vi.advanceTimersByTimeAsync(150);
+      await switching;
+      expect(audio.src).toBe("http://127.0.0.1:9/media/b");
+      expect(audio.volume).toBeLessThan(0.72);
+
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("切歌淡出途中点暂停会退回原曲并停住", async () => {
+    vi.useFakeTimers();
+    try {
+      const audio = audioInstances[0];
+      usePlayerStore.setState({ queue: twoTracks(), currentIndex: 0 });
+      await usePlayerStore.getState().playTrackAt(0);
+      await vi.advanceTimersByTimeAsync(220);
+
+      const switching = usePlayerStore.getState().next();
+      await vi.advanceTimersByTimeAsync(120);
+      expect(audio.src).toBe("http://127.0.0.1:9/media/a");
+
+      const pausing = usePlayerStore.getState().toggle();
+      await vi.advanceTimersByTimeAsync(300);
+      await Promise.all([switching, pausing]);
+
+      expect(usePlayerStore.getState().currentIndex).toBe(0);
+      expect(audio.src).toBe("http://127.0.0.1:9/media/a");
+      expect(audio.paused).toBe(true);
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
+      expect(usePlayerStore.getState().isLoading).toBe(false);
+
+      await usePlayerStore.getState().toggle();
+      await vi.advanceTimersByTimeAsync(220);
+      expect(audio.paused).toBe(false);
+      expect(audio.src).toBe("http://127.0.0.1:9/media/a");
+      expect(audio.volume).toBeCloseTo(0.72, 5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
