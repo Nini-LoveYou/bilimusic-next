@@ -337,7 +337,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
           </button>
           {tracks.length > 0 ? (
             <button
-              className="collection-danger"
+              className="collection-danger is-ink"
               type="button"
               onClick={() => openRemoval({ kind: "all" })}
             >
@@ -360,46 +360,45 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
         <span className="download-directory-bar-icon" aria-hidden="true">
           <Icon name="folder" />
         </span>
-        <div className="download-directory-bar-copy">
-          <span>
-            下载目录
-            {settings ? (
-              <small className={settings.isCustom ? "is-custom" : ""}>
-                {settings.isCustom ? "自定义" : "默认"}
-              </small>
-            ) : null}
-          </span>
+        <div className="download-directory-bar-line">
+          <span className="download-directory-bar-label">下载目录</span>
+          {settings ? (
+            <small
+              className={`download-directory-bar-kind${settings.isCustom ? " is-custom" : ""}`}
+            >
+              {settings.isCustom ? "自定义" : "默认"}
+            </small>
+          ) : null}
           <strong title={settings?.directory}>
             {directoryLoading
               ? "正在读取下载目录..."
               : settings?.directory || "暂未读取到下载目录"}
           </strong>
-          {settings?.isCustom ? (
-            <small title={settings.defaultDirectory}>
-              默认目录：{settings.defaultDirectory}
-            </small>
-          ) : directoryError ? (
-            <small className="is-error">{directoryError}</small>
-          ) : null}
-        </div>
-        <div className="download-directory-bar-actions">
-          {settings?.isCustom ? (
+          <div className="download-directory-bar-actions">
+            {settings?.isCustom ? (
+              <button
+                type="button"
+                onClick={() => void restoreDefaultDirectory()}
+              >
+                恢复默认
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => void restoreDefaultDirectory()}
+              disabled={directoryLoading}
+              onClick={() => setDirectoryDialogOpen(true)}
             >
-              恢复默认
+              修改
             </button>
-          ) : null}
-          <button
-            className="is-primary"
-            type="button"
-            disabled={directoryLoading}
-            onClick={() => setDirectoryDialogOpen(true)}
-          >
-            修改
-          </button>
+          </div>
         </div>
+        {settings?.isCustom ? (
+          <small className="download-directory-bar-note" title={settings.defaultDirectory}>
+            默认目录：{settings.defaultDirectory}
+          </small>
+        ) : directoryError ? (
+          <small className="download-directory-bar-note is-error">{directoryError}</small>
+        ) : null}
       </section>
 
       {pendingTasks.length > 0 ? (
@@ -442,15 +441,7 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
             <Icon name="download" />
           </span>
           <h2>还没有下载内容</h2>
-          <p>在 B站歌曲或本地歌曲的右键菜单里选择「下载歌曲」，完成后会按歌曲名称整理到这里。</p>
-          <button
-            className="collection-secondary"
-            type="button"
-            onClick={() => void openDownloadFolder()}
-          >
-            <Icon name="folder" />
-            打开下载文件夹
-          </button>
+          <p>在歌曲上点右键，选择「下载歌曲」，下载完成后会出现在这里。</p>
         </div>
       ) : (
         <div className="playlist-track-list download-track-list">
@@ -515,9 +506,8 @@ export function DownloadsView({ onNotify }: DownloadsViewProps) {
       <DownloadDirectoryDialog
         open={directoryDialogOpen}
         title="修改下载目录"
-        eyebrow="下载设置"
-        description="修改后，新下载的任务会保存到新的文件夹。已有下载文件仍保留在原目录。"
-        confirmLabel="保存目录"
+        description="只影响之后的下载，已有文件不会移动。"
+        confirmLabel="保存"
         onClose={() => setDirectoryDialogOpen(false)}
         onConfirm={(nextSettings) => {
           setSettings(nextSettings);

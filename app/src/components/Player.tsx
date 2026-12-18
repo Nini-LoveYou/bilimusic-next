@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
+import { usePlayIconSwap } from "../usePlayIconSwap";
 import { CoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 
@@ -39,6 +40,7 @@ export function Player({
   const trackRef = useRef<HTMLDivElement>(null);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const playIconArmed = usePlayIconSwap(isPlaying);
   const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
@@ -224,10 +226,10 @@ export function Player({
             disabled={!hasTrack}
             onClick={handlePrevious}
           >
-            <Icon name="prev" />
+            <Icon name="prev" className="icon-prev" />
           </button>
           <button
-            className="icon-button play-button"
+            className={`icon-button play-button${playIconArmed ? " play-icon-armed" : ""}`}
             id="play-button"
             type="button"
             aria-label={isPlaying ? "暂停" : "播放"}
@@ -243,7 +245,7 @@ export function Player({
             disabled={!hasTrack}
             onClick={handleNext}
           >
-            <Icon name="next" />
+            <Icon name="next" className="icon-next" />
           </button>
           <button
             className="icon-button queue-button"

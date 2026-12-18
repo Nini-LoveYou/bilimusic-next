@@ -112,28 +112,21 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
         </span>
         <div className="collection-detail-copy">
           <h1>播放历史</h1>
-          <small>
-            {uniqueEntries.length > 0 && latest
-              ? `${uniqueEntries.length} 首音乐 · 最近播放 ${formatRecentPlayedAt(latest.playedAt)}`
-              : "还没有播放记录"}
-          </small>
+          {uniqueEntries.length > 0 && latest ? (
+            <small>
+              {uniqueEntries.length} 首音乐 · 最近播放{" "}
+              {formatRecentPlayedAt(latest.playedAt)}
+            </small>
+          ) : null}
         </div>
         {uniqueEntries.length > 0 ? (
           <div className="collection-detail-actions">
             <button
-              className="collection-danger"
+              className="collection-danger is-ink"
               type="button"
               onClick={() => setClearOpen(true)}
             >
               清空历史
-            </button>
-            <button
-              className="collection-secondary"
-              type="button"
-              onClick={() => void playHistoryAt(0)}
-            >
-              <Icon name="play" />
-              播放全部
             </button>
           </div>
         ) : null}
@@ -145,7 +138,7 @@ export function HistoryView({ onNotify }: HistoryViewProps) {
             <Icon name="clock" />
           </span>
           <h2>还没有播放记录</h2>
-          <p>从首页、B站搜索或本地导入开始播放，之后就能在这里快速找回听过的音乐。</p>
+          <p>播放过的歌会自动记在这里。</p>
         </div>
       ) : (
         <div className="history-day-list">

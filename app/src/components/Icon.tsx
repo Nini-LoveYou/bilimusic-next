@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import type { IconName } from "../types";
+import { TEMPLATE_ICON_MASKS } from "../templateIconMasks";
 
 interface IconProps {
   name: IconName;
@@ -7,11 +9,23 @@ interface IconProps {
 }
 
 export function Icon({ name, className = "", size }: IconProps) {
+  const maskSource = Object.entries(TEMPLATE_ICON_MASKS).find(([token]) =>
+    className.split(/\s+/).includes(token),
+  )?.[1];
+  const style: CSSProperties = {};
+  if (size) {
+    style.width = size;
+    style.height = size;
+  }
+  if (maskSource) {
+    style.maskImage = `url(${maskSource})`;
+    style.WebkitMaskImage = `url(${maskSource})`;
+  }
   return (
     <svg
       className={`icon ${className}`.trim()}
       aria-hidden="true"
-      style={size ? { width: size, height: size } : undefined}
+      style={style}
     >
       <use href={`#i-${name}`} />
     </svg>
@@ -38,6 +52,11 @@ export function IconSprite() {
         <symbol id="i-import" viewBox="0 0 24 24">
           <path d="M4 8.5h6l1.7 2H20v8H4Z" />
           <path d="M12 3.5v5M9.8 6.3 12 8.5l2.2-2.2" />
+        </symbol>
+        <symbol id="i-music" viewBox="0 0 24 24">
+          <path d="M9 18V5l12-2v13" fill="none" />
+          <circle cx="6" cy="18" r="3" fill="none" />
+          <circle cx="18" cy="16" r="3" fill="none" />
         </symbol>
         <symbol id="i-disc" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8.5" />
@@ -105,12 +124,15 @@ export function IconSprite() {
         <symbol id="i-moon" viewBox="0 0 24 24">
           <path d="M20 15.2A8.2 8.2 0 0 1 8.8 4a8.4 8.4 0 1 0 11.2 11.2Z" />
         </symbol>
-        <symbol id="i-play" viewBox="0 0 24 24">
-          <path d="M8.6 5.1 18.9 12 8.6 18.9Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+        {/* From Uiverse.io by catraco - https://uiverse.io/catraco/wet-rabbit-81
+            MIT License, Copyright (c) catraco, catraco (Catraco), catraco (Catraco) */}
+        {/* viewBox 的 x 中心对准三角形面积重心 143.23，而不是路径外接框中心 192：
+            指向右侧的三角形按外接框居中会显得偏左，旋转也会绕偏。 */}
+        <symbol id="i-play" viewBox="-97.54 0 481.54 512">
+          <path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z" fill="currentColor" stroke="none" />
         </symbol>
-        <symbol id="i-pause" viewBox="0 0 24 24">
-          <rect x="7.7" y="4.8" width="2.9" height="14.4" rx="1.45" fill="currentColor" stroke="none" />
-          <rect x="13.4" y="4.8" width="2.9" height="14.4" rx="1.45" fill="currentColor" stroke="none" />
+        <symbol id="i-pause" viewBox="0 0 320 512">
+          <path d="M48 64C21.5 64 0 85.5 0 112V400c0 26.5 21.5 48 48 48H80c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H48zm192 0c-26.5 0-48 21.5-48 48V400c0 26.5 21.5 48 48 48h32c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H240z" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-video" viewBox="0 0 24 24">
           <rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2.4" />
@@ -140,13 +162,15 @@ export function IconSprite() {
           <path d="m15.8 4.3 3.2 3.2-3.2 3.2" stroke-width="1.5" />
           <path d="m15.8 13.3 3.2 3.2-3.2 3.2" stroke-width="1.5" />
         </symbol>
-        <symbol id="i-prev" viewBox="0 0 24 24">
-          <path d="M13 5.9 3.6 12l9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-          <path d="M20.4 5.9 11 12l9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+        {/* 上一首 / 下一首复用 i-play 的模板圆角三角路径（已从模板 viewBox 换到中心坐标），
+            左右镜像后两份按三角宽度的 65% 错位重叠，连成不带竖线的双三角。 */}
+        <symbol id="i-prev" viewBox="-4 -4 520 520">
+          <path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z" transform="translate(512 49.1458) scale(-0.808081 0.808081)" fill="currentColor" stroke="none" />
+          <path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z" transform="translate(310.303 49.1458) scale(-0.808081 0.808081)" fill="currentColor" stroke="none" />
         </symbol>
-        <symbol id="i-next" viewBox="0 0 24 24">
-          <path d="M3.6 5.9 13 12l-9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-          <path d="M11 5.9 20.4 12l-9.4 6.1Z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
+        <symbol id="i-next" viewBox="-4 -4 520 520">
+          <path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z" transform="translate(0 49.1458) scale(0.808081)" fill="currentColor" stroke="none" />
+          <path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z" transform="translate(201.697 49.1458) scale(0.808081)" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-repeat" viewBox="0 0 24 24">
           <path d="M3.6 11.2v-1.1a3.7 3.7 0 0 1 3.7-3.7h12.8" />

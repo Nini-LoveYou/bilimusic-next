@@ -404,31 +404,34 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
       <header className="view-head">
         <div>
           <h1>本地导入</h1>
-          <p>选择多首音乐或整个文件夹，整理成一张张本地音乐卡片。</p>
         </div>
         <div className="collection-head-actions">
           <div className="source-status is-blue">
             <span className="dot" aria-hidden="true" />
             {folders.length} 个本地文件夹
           </div>
-          <button
-            className="collection-secondary"
-            type="button"
-            disabled={isPicking !== null}
-            onClick={() => void chooseFolder()}
-          >
-            <Icon name="folder" />
-            {isPicking === "folder" ? "正在读取..." : "选择文件夹"}
-          </button>
-          <button
-            className="collection-primary"
-            type="button"
-            disabled={isPicking !== null}
-            onClick={() => void chooseFiles()}
-          >
-            <Icon name="import" />
-            {isPicking === "files" ? "正在读取..." : "选择音乐文件"}
-          </button>
+          {folders.length > 0 ? (
+            <>
+              <button
+                className="collection-secondary"
+                type="button"
+                disabled={isPicking !== null}
+                onClick={() => void chooseFolder()}
+              >
+                <Icon name="folder" />
+                {isPicking === "folder" ? "正在读取..." : "选择文件夹"}
+              </button>
+              <button
+                className="collection-primary"
+                type="button"
+                disabled={isPicking !== null}
+                onClick={() => void chooseFiles()}
+              >
+                <Icon name="music" />
+                {isPicking === "files" ? "正在读取..." : "选择音乐文件"}
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -437,15 +440,15 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
           <span>
             <Icon name="import" />
           </span>
-          <h2>把电脑里的音乐整理进来</h2>
-          <p>支持 FLAC、MP3、M4A、WAV 等常见格式，也可以直接选择一个音乐文件夹递归导入。</p>
+          <h2>还没有导入本地音乐</h2>
+          <p>FLAC、MP3、M4A、WAV 都能导入。选文件夹时，里面的子文件夹也会一起导入。</p>
           <button
             className="collection-primary"
             type="button"
             disabled={isPicking !== null}
             onClick={() => void chooseFiles()}
           >
-            <Icon name="import" />
+            <Icon name="music" />
             {isPicking === "files" ? "正在读取..." : "选择音乐文件"}
           </button>
           <button

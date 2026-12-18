@@ -18,6 +18,7 @@ import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
+import { usePlayIconSwap } from "../usePlayIconSwap";
 import { CoverCarousel, type CoverOriginRect } from "./CoverCarousel";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -115,6 +116,7 @@ export function NowPlayingView({
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const playTrackAt = usePlayerStore((state) => state.playTrackAt);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const playIconArmed = usePlayIconSwap(isPlaying, open);
   const isLoading = usePlayerStore((state) => state.isLoading);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
@@ -791,10 +793,10 @@ export function NowPlayingView({
               disabled={!hasTrack}
               onClick={() => void previous()}
             >
-              <Icon name="prev" />
+              <Icon name="prev" className="icon-prev" />
             </button>
             <button
-              className="now-playing-icon play-button"
+              className={`now-playing-icon play-button${playIconArmed ? " play-icon-armed" : ""}`}
               type="button"
               aria-label={isPlaying ? "暂停" : "播放"}
               onClick={() => {
@@ -815,7 +817,7 @@ export function NowPlayingView({
               disabled={!hasTrack}
               onClick={() => void next()}
             >
-              <Icon name="next" />
+              <Icon name="next" className="icon-next" />
             </button>
             <button
               className="now-playing-icon"

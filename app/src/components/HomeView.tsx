@@ -11,6 +11,7 @@ import { usePlayerStore } from "../playerStore";
 import { usePlaylistStore, isLikedPlaylist, type MusicPlaylist } from "../playlistStore";
 import { useCoverAccent } from "../coverAccent";
 import { useHeldValue } from "../useExitMotion";
+import { usePlayIconSwap } from "../usePlayIconSwap";
 import type { BiliAccount } from "../types";
 import { CoverImage, useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
@@ -109,6 +110,7 @@ export function HomeView({
   const queue = usePlayerStore((state) => state.queue);
   const currentIndex = usePlayerStore((state) => state.currentIndex);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const playIconArmed = usePlayIconSwap(isPlaying);
   const currentTime = usePlayerStore((state) => state.currentTime);
   const duration = usePlayerStore((state) => state.duration);
   const toggle = usePlayerStore((state) => state.toggle);
@@ -261,7 +263,12 @@ export function HomeView({
               </span>
             </div>
             <div className="hero-actions">
-              <button className="play-main" id="hero-play" type="button" onClick={handlePlayToggle}>
+              <button
+                className={`play-main${playIconArmed ? " play-icon-armed" : ""}`}
+                id="hero-play"
+                type="button"
+                onClick={handlePlayToggle}
+              >
                 <Icon name="pause" className="icon-pause" />
                 <Icon name="play" className="icon-play" />
                 <span>{currentTrack ? (isPlaying ? "暂停播放" : "继续播放") : "去本地导入"}</span>

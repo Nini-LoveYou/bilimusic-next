@@ -148,7 +148,8 @@ export function ClipboardVideoDialog({
               <div className="clipboard-video-facts">
                 <span>{video.artist}</span>
                 <span>
-                  {formatCount(video.playCount)} 次播放 · {video.parts.length} 个分P
+                  {formatCount(video.playCount)} 次播放
+                  {video.parts.length > 1 ? ` · ${video.parts.length} 个分P` : ""}
                 </span>
                 <small>{video.bvid}</small>
               </div>

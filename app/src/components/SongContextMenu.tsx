@@ -55,6 +55,8 @@ export interface SongMenuTarget {
   library?: SongFolderOptions;
   delete?: SongDeleteOptions;
   allowDownload?: boolean;
+  /** 传 false 时隐藏「编辑歌曲信息」；B站搜索与 B站收藏夹不提供这个入口。 */
+  allowEdit?: boolean;
 }
 
 export interface PlaylistMenuTarget {
@@ -102,8 +104,8 @@ interface PendingDownload {
 }
 
 const SongContext = createContext<SongContextValue | null>(null);
-const MENU_WIDTH = 238;
-const MENU_ESTIMATED_HEIGHT = 350;
+const MENU_WIDTH = 272;
+const MENU_ESTIMATED_HEIGHT = 380;
 let downloadDirectoryConfirmedThisSession = false;
 
 function errorMessage(error: unknown, fallback: string) {
@@ -435,16 +437,7 @@ export function SongContextMenuProvider({
               >
                 {songTarget ? (
                   <>
-                    <header className="song-context-head">
-                      <span className="song-context-source-icon" aria-hidden="true">
-                        <Icon
-                          name={
-                            songTarget.track.source === "local"
-                              ? "import"
-                              : "search-play"
-                          }
-                        />
-                      </span>
+                    <header className="song-context-head is-song">
                       <span className="song-context-title">
                         <strong>{songTarget.track.title}</strong>
                         <span>
@@ -515,14 +508,16 @@ export function SongContextMenuProvider({
                           <span>{songTarget.library?.label ?? "在本地曲库显示"}</span>
                         </button>
                       ) : null}
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => editTrack(songTarget)}
-                      >
-                        <Icon name="edit" />
-                        <span>编辑歌曲信息</span>
-                      </button>
+                      {songTarget.allowEdit !== false ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => editTrack(songTarget)}
+                        >
+                          <Icon name="edit" />
+                          <span>编辑歌曲信息</span>
+                        </button>
+                      ) : null}
                     </div>
 
                     {hasDelete ? (
@@ -614,7 +609,6 @@ export function SongContextMenuProvider({
       <DownloadDirectoryDialog
         open={Boolean(pendingDownload)}
         title="选择下载目录"
-        eyebrow="首次下载"
         confirmLabel="开始下载"
         onClose={cancelDownloadDirectory}
         onConfirm={confirmDownloadDirectory}

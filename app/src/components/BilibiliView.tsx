@@ -81,7 +81,7 @@ interface LocalTrackFallback {
   durationSeconds: number;
 }
 
-const fallbackSuggestions = ["周杰伦", "纯音乐", "Hi-Res 无损", "City Pop"];
+const fallbackSuggestions = ["周杰伦", "纯音乐", "演唱会现场", "City Pop"];
 const recentSearchesStorageKey = "bilimusic-bili-recent-searches";
 const suggestionCount = 4;
 const searchMaxPage = 50;
@@ -667,7 +667,6 @@ export function BilibiliView({
       <header className="view-head">
         <div>
           <h1>B站搜索</h1>
-          <p>歌曲、现场、翻唱，搜到就能听。</p>
         </div>
         <div className="bili-head-actions">
           <QualityPicker
@@ -743,7 +742,11 @@ export function BilibiliView({
                 </div>
                 <div className="bili-video-copy">
                   <span className="bili-video-eyebrow">
-                    {selectedVideo.bvid} · {selectedVideo.parts.length} P ·{" "}
+                    {selectedVideo.bvid}
+                    {selectedVideo.parts.length > 1
+                      ? ` · ${selectedVideo.parts.length} P`
+                      : ""}{" "}
+                    ·{" "}
                     {formatCount(selectedVideo.playCount)} 播放
                   </span>
                   <h2>{selectedVideo.title}</h2>
@@ -803,7 +806,10 @@ export function BilibiliView({
                   ×
                 </button>
               </div>
-              <div className="bili-parts" aria-label="视频分 P">
+              <div
+                className="bili-parts"
+                aria-label={selectedVideo.parts.length > 1 ? "视频分 P" : "视频歌曲"}
+              >
                 {selectedVideo.parts.map((part) => {
                   const track = trackFromVideoPart(selectedVideo, part);
                   return (
@@ -813,6 +819,7 @@ export function BilibiliView({
                       onContextMenu={(event) =>
                         openSongMenu(event, {
                           track,
+                          allowEdit: false,
                           onPlay: () => playPart(selectedVideo, part),
                           move: {
                             bilibiliVideo: {
@@ -824,12 +831,16 @@ export function BilibiliView({
                       }
                     >
                       <button
-                        className="bili-part"
+                        className={`bili-part${
+                          selectedVideo.parts.length === 1 ? " is-single" : ""
+                        }`}
                         type="button"
                         disabled={playingCid !== null}
                         onClick={() => void playPart(selectedVideo, part)}
                       >
-                        <span className="bili-part-index">P{part.page}</span>
+                        {selectedVideo.parts.length > 1 ? (
+                          <span className="bili-part-index">P{part.page}</span>
+                        ) : null}
                         <span className="bili-part-title">{part.title}</span>
                         <span className="bili-part-duration">
                           {formatDuration(part.durationSeconds)}
@@ -944,8 +955,8 @@ export function BilibiliView({
             <div className="bili-discover-symbol">
               <Icon name="search-play" />
             </div>
-            <h3>想听什么，直接搜</h3>
-            <p>输入歌名、歌手或 UP 主。找不到时试试加上「完整版」「纯享」「无损」。</p>
+            <h3>想听什么，搜一下</h3>
+            <p>歌名、歌手、现场、翻唱都能搜。找不到就换个关键词试试。</p>
             <div
               className="bili-suggestions"
               aria-label={recentSearches.length > 0 ? "最近搜索" : "搜索建议"}
@@ -1011,6 +1022,7 @@ export function BilibiliView({
                       onContextMenu={(event) =>
                         openSongMenu(event, {
                           track: menuTrack,
+                          allowEdit: false,
                           onPlay: () => openVideo(item),
                           resolveTrack: () => resolveTrackForItem(item),
                           move: {

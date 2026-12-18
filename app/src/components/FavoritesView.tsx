@@ -925,15 +925,19 @@ export function FavoritesView({
         data-panel="favorites"
       >
         <header className="view-head">
-          <div>
+          <div className="favorites-title-block">
             <h1>B站收藏夹</h1>
-            <p>已与 B 站收藏夹同步，新增或删除都将同步到关联账号。</p>
+            <div className="favorites-subtitle-row">
+              <div
+                className={`source-status is-plain ${isLoggedIn ? "is-green" : "is-orange"}`}
+              >
+                <span className="dot" aria-hidden="true" />
+                {isLoggedIn ? `已登录 ${account?.name}` : "需要登录 B站账号"}
+              </div>
+              <p>新增或删除都将同步到关联账号。</p>
+            </div>
           </div>
           <div className="collection-head-actions">
-            <div className={`source-status ${isLoggedIn ? "is-green" : "is-orange"}`}>
-              <span className="dot" aria-hidden="true" />
-              {isLoggedIn ? `已登录 ${account?.name}` : "需要登录 B站账号"}
-            </div>
             <button
               className="collection-secondary"
               type="button"
@@ -1107,11 +1111,11 @@ export function FavoritesView({
         />
         <div className="collection-detail-copy">
           <h1>{viewSelectedFolder?.title || "正在读取..."}</h1>
-          <p>
-            {managingTracks
-              ? "可勾选视频批量下载首 P，或逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。"
-              : "点播任意歌曲会把整个收藏夹加入播放队列；整夹生成歌单或全部下载时，每个视频默认取首 P。"}
-          </p>
+          {managingTracks ? (
+            <p>
+              可勾选视频批量下载首 P，或逐首移除收藏。B站暂不支持手动拖动排序，请使用下方的站内排序方式。
+            </p>
+          ) : null}
           <small>
             {formatCount(mediaCount)} 首音乐 · {formatCount(viewSelectedFolder?.playCount ?? 0)} 次播放
           </small>
@@ -1285,7 +1289,11 @@ export function FavoritesView({
                 />
                 <div className="fav-detail-copy">
                   <span>
-                    {selectedVideo.bvid} · {selectedVideo.parts.length} P ·{" "}
+                    {selectedVideo.bvid}
+                    {selectedVideo.parts.length > 1
+                      ? ` · ${selectedVideo.parts.length} P`
+                      : ""}{" "}
+                    ·{" "}
                     {formatCount(selectedVideo.playCount)} 播放
                   </span>
                   <h3>{selectedVideo.title}</h3>
@@ -1304,7 +1312,10 @@ export function FavoritesView({
                   ×
                 </button>
               </div>
-              <div className="fav-parts" aria-label="选择分 P">
+              <div
+                className="fav-parts"
+                aria-label={selectedVideo.parts.length > 1 ? "选择分 P" : "视频歌曲"}
+              >
                 {selectedVideo.parts.map((part) => {
                   const partTrack = trackFromPart(selectedVideo, part);
                   return (
@@ -1314,6 +1325,7 @@ export function FavoritesView({
                       onContextMenu={(event) =>
                         openSongMenu(event, {
                           track: partTrack,
+                          allowEdit: false,
                           onPlay: () => playPart(part),
                           move: {
                             bilibiliVideo: {
@@ -1325,12 +1337,16 @@ export function FavoritesView({
                       }
                     >
                       <button
-                        className="fav-part-main"
+                        className={`fav-part-main${
+                          selectedVideo.parts.length === 1 ? " is-single" : ""
+                        }`}
                         type="button"
                         disabled={busyPartCid !== null}
                         onClick={() => void playPart(part)}
                       >
-                        <span className="fav-part-index">P{part.page}</span>
+                        {selectedVideo.parts.length > 1 ? (
+                          <span className="fav-part-index">P{part.page}</span>
+                        ) : null}
                         <span className="fav-part-title">{part.title}</span>
                         <span className="fav-part-duration">
                           {formatDuration(part.durationSeconds)}
@@ -1398,6 +1414,7 @@ export function FavoritesView({
                   onContextMenu={(event) =>
                     openSongMenu(event, {
                       track: immediateTrack ?? menuTrackFromMedia(media),
+                      allowEdit: false,
                       onPlay: () => playMedia(media),
                       resolveTrack: () => firstPartTrack(media),
                       move: {

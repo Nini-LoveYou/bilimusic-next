@@ -1,4 +1,4 @@
-// v1.9 ｜ 2026-12-18 ｜ 设置页：精简冗余副标题与下载信息，移除运行信息、最近错误两张开发者卡片
+// v2.0 ｜ 2026-12-18 ｜ 设置页整体重排：左侧分类索引 + 右侧单列分区，统一控件尺寸，去掉重复信息
 
 import {
   useCallback,
@@ -120,6 +120,18 @@ const FILE_NAME_OPTIONS: SettingsSelectOption[] = DOWNLOAD_FILE_NAME_RULE_OPTION
   (option) => ({ value: option.value, label: option.label, spec: option.example }),
 );
 
+// 左侧分类索引。分区不套卡片，靠标题和行分隔线组织；顺序即页面自上而下的阅读顺序。
+const SETTINGS_SECTIONS = [
+  { id: "appearance", label: "外观" },
+  { id: "playback", label: "播放" },
+  { id: "shortcuts", label: "快捷键" },
+  { id: "downloads", label: "下载" },
+  { id: "data", label: "数据管理" },
+  { id: "about", label: "关于" },
+] as const;
+
+type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
   if (bytes < 1024) return `${bytes} B`;
@@ -150,7 +162,6 @@ function formatBackupTime(value: string) {
 
 export function SettingsView({ onNotify }: SettingsViewProps) {
   const [meta, setMeta] = useState<AppMeta | null>(null);
-  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [fontScale, setFontScale] =
@@ -176,6 +187,69 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     summary: UserDataBackupSummary;
   } | null>(null);
   const [applyingImport, setApplyingImport] = useState(false);
+
+  const viewRef = useRef<HTMLDivElement>(null);
+  const [activeSection, setActiveSection] =
+    useState<SettingsSectionId>("appearance");
+  // 点击索引后平滑滚动期间锁定高亮，避免滚动经过的中间分区把选中项抢走。
+  const spyLockRef = useRef<SettingsSectionId | null>(null);
+  const spyLockTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const root = viewRef.current;
+    if (!root) return;
+    const updateActiveSection = () => {
+      if (spyLockRef.current) return;
+      if (root.scrollHeight <= root.clientHeight) return;
+      const marker = root.getBoundingClientRect().top + 140;
+      let current: SettingsSectionId = SETTINGS_SECTIONS[0].id;
+      for (const section of SETTINGS_SECTIONS) {
+        const element = root.querySelector<HTMLElement>(
+          `[data-settings-section="${section.id}"]`,
+        );
+        if (element && element.getBoundingClientRect().top <= marker) {
+          current = section.id;
+        }
+      }
+      // 滚到最底时最后的「关于」可能永远到不了标记线，直接归到末项。
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4) {
+        current = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id;
+      }
+      setActiveSection(current);
+    };
+    root.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      root.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+      if (spyLockTimerRef.current !== null) {
+        window.clearTimeout(spyLockTimerRef.current);
+      }
+    };
+  }, []);
+
+  const jumpToSection = (id: SettingsSectionId) => {
+    setActiveSection(id);
+    spyLockRef.current = id;
+    if (spyLockTimerRef.current !== null) {
+      window.clearTimeout(spyLockTimerRef.current);
+    }
+    spyLockTimerRef.current = window.setTimeout(() => {
+      spyLockRef.current = null;
+      spyLockTimerRef.current = null;
+    }, 650);
+    const target = viewRef.current?.querySelector<HTMLElement>(
+      `[data-settings-section="${id}"]`,
+    );
+    if (!target || typeof target.scrollIntoView !== "function") return;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  };
 
   const accentTrack = useMemo(() => accentHueGradient(theme), [theme]);
   const [accentPickerOpen, setAccentPickerOpen] = useState(false);
@@ -255,17 +329,12 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   }, [accentPickerOpen, closeAccentPicker]);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [settings, cache] = await Promise.allSettled([
-        getDownloadSettings(),
-        invoke<CoverCacheInfo>("get_cover_cache_info"),
-      ]);
-      if (settings.status === "fulfilled") setDownloadSettings(settings.value);
-      if (cache.status === "fulfilled") setCacheInfo(cache.value);
-    } finally {
-      setLoading(false);
-    }
+    const [settings, cache] = await Promise.allSettled([
+      getDownloadSettings(),
+      invoke<CoverCacheInfo>("get_cover_cache_info"),
+    ]);
+    if (settings.status === "fulfilled") setDownloadSettings(settings.value);
+    if (cache.status === "fulfilled") setCacheInfo(cache.value);
   }, []);
 
   useEffect(() => {
@@ -491,315 +560,382 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
 
   return (
     <div
+      ref={viewRef}
       className="view source-page collection-page settings-page is-active"
       data-panel="settings"
     >
-      <header className="collection-detail-head">
+      <header className="collection-detail-head settings-head">
         <span className="page-emblem" aria-hidden="true">
           <Icon name="settings" />
         </span>
         <div className="collection-detail-copy">
           <h1>偏好与设置</h1>
-          <small>
-            {meta ? `${meta.name} v${meta.version}` : "正在读取版本信息"}
-          </small>
         </div>
-        <div className="collection-detail-actions">
-          <button
-            className="collection-secondary"
-            type="button"
-            onClick={() => void refresh()}
-            disabled={loading}
-          >
-            {loading ? "读取中…" : "刷新"}
-          </button>
-          <button
-            className="collection-secondary"
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={exporting}
-          >
-            {exporting ? "正在导出…" : "导出诊断"}
-          </button>
-        </div>
+        <span className="settings-autosave">更改会自动保存</span>
       </header>
 
-      <section className="settings-card" aria-label="外观">
-        <div className="settings-card-head">
-          <h2>外观</h2>
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>主题</strong>
-          </span>
-          <div className="settings-segmented" role="group" aria-label="主题">
-            <button
-              className={theme === "light" ? "is-active" : undefined}
-              type="button"
-              aria-pressed={theme === "light"}
-              onClick={() => changeTheme("light")}
-            >
-              <Icon name="sun" />
-              白色
-            </button>
-            <button
-              className={theme === "dark" ? "is-active" : undefined}
-              type="button"
-              aria-pressed={theme === "dark"}
-              onClick={() => changeTheme("dark")}
-            >
-              <Icon name="moon" />
-              黑色
-            </button>
-          </div>
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>界面字号</strong>
-          </span>
-          <div className="settings-segmented" role="group" aria-label="界面字号">
-            {fontScaleChoices.map((choice) => (
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="设置分类">
+          {SETTINGS_SECTIONS.map((section) => {
+            const active = activeSection === section.id;
+            return (
               <button
-                key={choice.id}
-                className={fontScale === choice.id ? "is-active" : undefined}
+                key={section.id}
+                className={active ? "is-active" : undefined}
                 type="button"
-                aria-pressed={fontScale === choice.id}
-                onClick={() => changeFontScale(choice.id)}
+                aria-current={active ? "true" : undefined}
+                onClick={() => jumpToSection(section.id)}
               >
-                {choice.label}
+                {section.label}
               </button>
-            ))}
-          </div>
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>主题色</strong>
-          </span>
-          <button
-            ref={accentTriggerRef}
-            className={
-              accentPickerOpen
-                ? "settings-accent-trigger is-open"
-                : "settings-accent-trigger"
-            }
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={accentPickerOpen}
-            aria-label={`主题色：${accentLabel ?? accentToneLabel(accentHue)}`}
-            onClick={() =>
-              accentPickerOpen ? closeAccentPicker() : setAccentPickerOpen(true)
-            }
+            );
+          })}
+        </nav>
+
+        <div className="settings-content">
+          <section
+            className="settings-section"
+            id="settings-appearance"
+            data-settings-section="appearance"
+            aria-labelledby="settings-appearance-title"
           >
-            <i
-              aria-hidden="true"
-              style={{ background: accentSwatchColor(accentHue, theme) }}
-            />
-            <span>{accentLabel ?? accentToneLabel(accentHue)}</span>
-            <Icon name="arrow" />
-          </button>
-        </div>
-      </section>
+            <div className="settings-section-head">
+              <h2 id="settings-appearance-title">外观</h2>
+            </div>
+            <div className="settings-rows">
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>主题</strong>
+                </div>
+                <div className="settings-segmented" role="group" aria-label="主题">
+                  <button
+                    className={theme === "light" ? "is-active" : undefined}
+                    type="button"
+                    aria-pressed={theme === "light"}
+                    onClick={() => changeTheme("light")}
+                  >
+                    <Icon name="sun" />
+                    白色
+                  </button>
+                  <button
+                    className={theme === "dark" ? "is-active" : undefined}
+                    type="button"
+                    aria-pressed={theme === "dark"}
+                    onClick={() => changeTheme("dark")}
+                  >
+                    <Icon name="moon" />
+                    黑色
+                  </button>
+                </div>
+              </div>
 
-      <section className="settings-card" aria-label="播放">
-        <div className="settings-card-head">
-          <h2>播放</h2>
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>默认音质</strong>
-          </span>
-          <SettingsSelect
-            value={String(qualityId)}
-            options={QUALITY_OPTIONS}
-            ariaLabel="默认音质"
-            panelTitle="默认音质"
-            panelHint="数字为码率"
-            foot="Hi-Res 需要大会员；不可用时自动回退到账号可用的最高 AAC。"
-            onChange={(next) => changeQuality(Number(next))}
-          />
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>剪贴板分享识别</strong>
-            <small>复制 B站链接或 BV 号后切回窗口，会弹出对应视频并可直接播放。</small>
-          </span>
-          <SettingsSelect
-            value={clipboardWatch ? "on" : "off"}
-            options={CLIPBOARD_OPTIONS}
-            ariaLabel="剪贴板分享识别"
-            panelTitle="剪贴板分享识别"
-            onChange={(next) => changeClipboardWatch(next === "on")}
-          />
-        </div>
-        <div className="settings-field">
-          <span>
-            <strong>灵动岛位置</strong>
-            <small>最小化胶囊贴任务栏哪侧；右侧锚托盘图标簇左缘，图标增减自动让位。</small>
-          </span>
-          <SettingsSelect
-            value={islandSide}
-            options={ISLAND_SIDE_OPTIONS}
-            ariaLabel="灵动岛位置"
-            panelTitle="灵动岛位置"
-            onChange={(next) => changeIslandSide(next === "right" ? "right" : "left")}
-          />
-        </div>
-      </section>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>界面字号</strong>
+                </div>
+                <div className="settings-segmented" role="group" aria-label="界面字号">
+                  {fontScaleChoices.map((choice) => (
+                    <button
+                      key={choice.id}
+                      className={fontScale === choice.id ? "is-active" : undefined}
+                      type="button"
+                      aria-pressed={fontScale === choice.id}
+                      onClick={() => changeFontScale(choice.id)}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-      <ShortcutSettings onNotify={onNotify} />
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>主题色</strong>
+                </div>
+                <button
+                  ref={accentTriggerRef}
+                  className={
+                    accentPickerOpen
+                      ? "settings-accent-trigger is-open"
+                      : "settings-accent-trigger"
+                  }
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={accentPickerOpen}
+                  aria-label={`主题色：${accentLabel ?? accentToneLabel(accentHue)}`}
+                  onClick={() =>
+                    accentPickerOpen
+                      ? closeAccentPicker()
+                      : setAccentPickerOpen(true)
+                  }
+                >
+                  <i
+                    aria-hidden="true"
+                    style={{ background: accentSwatchColor(accentHue, theme) }}
+                  />
+                  <span>{accentLabel ?? accentToneLabel(accentHue)}</span>
+                  <Icon name="arrow" />
+                </button>
+              </div>
+            </div>
+          </section>
 
-      <section className="settings-card" aria-label="下载">
-        <div className="settings-card-head">
-          <h2>下载</h2>
-          <button
-            className="settings-link"
-            type="button"
-            onClick={() => setDirectoryDialogOpen(true)}
+          <section
+            className="settings-section"
+            id="settings-playback"
+            data-settings-section="playback"
+            aria-labelledby="settings-playback-title"
           >
-            更改目录
-          </button>
-        </div>
-        <dl className="settings-facts">
-          <div>
-            <dt>下载目录</dt>
-            <dd title={downloadSettings?.directory}>
-              {downloadSettings?.directory || "读取中…"}
-            </dd>
-          </div>
-        </dl>
-        <div className="settings-field">
-          <span>
-            <strong>文件名规则</strong>
-            <small>仅影响之后的新下载，已有文件不会改名。</small>
-          </span>
-          <SettingsSelect
-            value={downloadSettings?.fileNameRule ?? "artist-title"}
-            options={FILE_NAME_OPTIONS}
-            ariaLabel="下载文件名规则"
-            panelTitle="文件名规则"
-            panelHint="右侧为示例"
-            disabled={!downloadSettings || savingRule}
-            onChange={(next) =>
-              void changeFileNameRule(next as DownloadFileNameRule)
-            }
-          />
-        </div>
-        <label className="settings-field settings-field-toggle">
-          <span>
-            <strong>同时删除本地文件</strong>
-            <small>
-              勾选后，删除下载内容会直接删除本地音频，且不再弹出确认窗口；默认不勾选，只清除下载记录。
-            </small>
-          </span>
-          <input
-            type="checkbox"
-            aria-label="删除时同时删除本地文件"
-            checked={downloadSettings?.deleteLocalFileOnRemove ?? false}
-            disabled={!downloadSettings || savingDeleteLocalFile}
-            onChange={(event) => void changeDeleteLocalFile(event.target.checked)}
-          />
-        </label>
-      </section>
+            <div className="settings-section-head">
+              <h2 id="settings-playback-title">播放</h2>
+            </div>
+            <div className="settings-rows">
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>默认音质</strong>
+                </div>
+                <SettingsSelect
+                  value={String(qualityId)}
+                  options={QUALITY_OPTIONS}
+                  ariaLabel="默认音质"
+                  panelTitle="默认音质"
+                  panelHint="数字为码率"
+                  foot="Hi-Res 需要大会员；不可用时自动回退到账号可用的最高 AAC。"
+                  onChange={(next) => changeQuality(Number(next))}
+                />
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>剪贴板分享识别</strong>
+                  <small>
+                    复制 B站链接或 BV 号后切回窗口，会弹出对应视频并可直接播放。
+                  </small>
+                </div>
+                <SettingsSelect
+                  value={clipboardWatch ? "on" : "off"}
+                  options={CLIPBOARD_OPTIONS}
+                  ariaLabel="剪贴板分享识别"
+                  panelTitle="剪贴板分享识别"
+                  onChange={(next) => changeClipboardWatch(next === "on")}
+                />
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>灵动岛位置</strong>
+                  <small>
+                    最小化胶囊贴任务栏哪侧；右侧锚托盘图标簇左缘，图标增减自动让位。
+                  </small>
+                </div>
+                <SettingsSelect
+                  value={islandSide}
+                  options={ISLAND_SIDE_OPTIONS}
+                  ariaLabel="灵动岛位置"
+                  panelTitle="灵动岛位置"
+                  onChange={(next) =>
+                    changeIslandSide(next === "right" ? "right" : "left")
+                  }
+                />
+              </div>
+            </div>
+          </section>
 
-      <section className="settings-card" aria-label="数据备份">
-        <div className="settings-card-head">
-          <h2>数据备份</h2>
-        </div>
-        <p className="settings-card-note settings-card-lead">
-          把歌单、播放历史和常用设置导出为一个 JSON 文件，换电脑或重装后可导入恢复。登录状态、本地音乐文件路径、下载目录、歌词与封面缓存不在备份内。
-        </p>
-        <div className="settings-actions">
-          <button
-            className="settings-link"
-            type="button"
-            disabled={exportingData}
-            onClick={() => void handleExportData()}
-          >
-            {exportingData ? "正在导出…" : "导出数据"}
-          </button>
-          <button
-            className="settings-link"
-            type="button"
-            disabled={importingData}
-            onClick={() => void handleImportData()}
-          >
-            {importingData ? "正在读取…" : "导入数据"}
-          </button>
-        </div>
-        <p className="settings-card-note">
-          导入会用备份覆盖当前的歌单、播放历史和备份中携带的设置，导入前自动把当前数据备份到数据目录。本地曲目不含文件路径，只有在当前本地曲库中找到对应文件时才会恢复，否则会被跳过。
-        </p>
-      </section>
+          <ShortcutSettings onNotify={onNotify} />
 
-      <section className="settings-card" aria-label="缓存与数据">
-        <div className="settings-card-head">
-          <h2>缓存与数据</h2>
-          <div className="settings-card-actions">
-            <button
-              className="settings-link"
-              type="button"
-              onClick={() => void handleOpenData()}
-            >
-              打开数据目录
-            </button>
-          </div>
-        </div>
-        <dl className="settings-facts">
-          <div>
-            <dt>封面缓存</dt>
-            <dd>
-              {cacheInfo
-                ? `${formatBytes(cacheInfo.bytes)} · ${cacheInfo.files} 个文件`
-                : "读取中…"}
-            </dd>
-          </div>
-          <div>
-            <dt>缓存位置</dt>
-            <dd title={cacheInfo?.directory}>
-              {cacheInfo?.directory || "仅在桌面客户端中可用"}
-            </dd>
-          </div>
-        </dl>
-        <div className="settings-actions">
-          <button
-            className="settings-link is-danger"
-            type="button"
-            disabled={!cacheInfo || cacheInfo.files === 0 || clearingCache}
-            onClick={() => setConfirmClearCache(true)}
+          <section
+            className="settings-section"
+            id="settings-downloads"
+            data-settings-section="downloads"
+            aria-labelledby="settings-downloads-title"
           >
-            {clearingCache ? "正在清理…" : "清理封面缓存"}
-          </button>
-        </div>
-        <p className="settings-card-note">
-          清理后，正在显示的远程封面会在下次进入页面时重新缓存；本机音乐文件不受影响。
-        </p>
-      </section>
+            <div className="settings-section-head">
+              <h2 id="settings-downloads-title">下载</h2>
+            </div>
+            <div className="settings-rows">
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>下载目录</strong>
+                  <small
+                    className="settings-path"
+                    title={downloadSettings?.directory}
+                  >
+                    {downloadSettings?.directory || "正在读取下载目录…"}
+                  </small>
+                </div>
+                <button
+                  className="settings-button"
+                  type="button"
+                  onClick={() => setDirectoryDialogOpen(true)}
+                >
+                  更改目录
+                </button>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>文件名规则</strong>
+                  <small>只影响之后的新下载，已有文件不会改名。</small>
+                </div>
+                <SettingsSelect
+                  value={downloadSettings?.fileNameRule ?? "artist-title"}
+                  options={FILE_NAME_OPTIONS}
+                  ariaLabel="下载文件名规则"
+                  panelTitle="文件名规则"
+                  panelHint="右侧为示例"
+                  disabled={!downloadSettings || savingRule}
+                  onChange={(next) =>
+                    void changeFileNameRule(next as DownloadFileNameRule)
+                  }
+                />
+              </div>
+              <label className="settings-row settings-row-toggle">
+                <span className="settings-row-copy">
+                  <strong>同时删除本地文件</strong>
+                  <small>
+                    开启后，删除下载内容会直接删除本地音频并跳过确认；关闭时每次都会先询问。
+                  </small>
+                </span>
+                <input
+                  className="settings-switch"
+                  type="checkbox"
+                  role="switch"
+                  aria-label="删除时同时删除本地文件"
+                  checked={downloadSettings?.deleteLocalFileOnRemove ?? false}
+                  disabled={!downloadSettings || savingDeleteLocalFile}
+                  onChange={(event) =>
+                    void changeDeleteLocalFile(event.target.checked)
+                  }
+                />
+              </label>
+            </div>
+          </section>
 
-      <section className="settings-card" aria-label="版本与更新">
-        <div className="settings-card-head">
-          <h2>版本与更新</h2>
+          <section
+            className="settings-section"
+            id="settings-data"
+            data-settings-section="data"
+            aria-labelledby="settings-data-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="settings-data-title">数据管理</h2>
+            </div>
+            <div className="settings-rows">
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>数据备份</strong>
+                  <small>
+                    歌单、播放历史与设置可导出为 JSON 文件；不含登录状态、媒体文件、下载目录和缓存。导入会覆盖当前数据，操作前自动备份。
+                  </small>
+                </div>
+                <div className="settings-row-actions">
+                  <button
+                    className="settings-button"
+                    type="button"
+                    disabled={exportingData}
+                    onClick={() => void handleExportData()}
+                  >
+                    {exportingData ? "正在导出…" : "导出数据"}
+                  </button>
+                  <button
+                    className="settings-button"
+                    type="button"
+                    disabled={importingData}
+                    onClick={() => void handleImportData()}
+                  >
+                    {importingData ? "正在读取…" : "导入数据"}
+                  </button>
+                </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>封面缓存</strong>
+                  <small className="settings-row-meta" title={cacheInfo?.directory}>
+                    <span>
+                      {cacheInfo
+                        ? `${formatBytes(cacheInfo.bytes)} · ${cacheInfo.files} 个文件`
+                        : "读取中…"}
+                    </span>
+                    <span>清理后会在下次显示时重新缓存，不影响本机音乐文件。</span>
+                  </small>
+                </div>
+                <button
+                  className="settings-button is-danger"
+                  type="button"
+                  disabled={!cacheInfo || cacheInfo.files === 0 || clearingCache}
+                  onClick={() => setConfirmClearCache(true)}
+                >
+                  {clearingCache ? "正在清理…" : "清理封面缓存"}
+                </button>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>应用数据目录</strong>
+                  <small>歌单、播放历史、下载记录与设置保存在本机这个目录。</small>
+                </div>
+                <button
+                  className="settings-button"
+                  type="button"
+                  onClick={() => void handleOpenData()}
+                >
+                  打开数据目录
+                </button>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>诊断报告</strong>
+                  <small>
+                    导出最近错误、页面地址与系统环境信息，方便排查问题。
+                  </small>
+                </div>
+                <button
+                  className="settings-button"
+                  type="button"
+                  onClick={() => void handleExport()}
+                  disabled={exporting}
+                >
+                  {exporting ? "正在导出…" : "导出诊断"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            className="settings-section"
+            id="settings-about"
+            data-settings-section="about"
+            aria-labelledby="settings-about-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="settings-about-title">关于</h2>
+            </div>
+            <div className="settings-rows">
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>版本</strong>
+                </div>
+                <span className="settings-value">
+                  {meta
+                    ? `${meta.name} v${meta.version}`
+                    : "正在读取版本信息"}
+                </span>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>更新方式</strong>
+                  <small>
+                    下载新版本安装包后覆盖安装。当前未配置自动更新源；账号、歌单、下载与设置数据都会保留。
+                  </small>
+                </div>
+                <span className="settings-value">手动覆盖安装</span>
+              </div>
+            </div>
+          </section>
         </div>
-        <dl className="settings-facts">
-          <div>
-            <dt>当前版本</dt>
-            <dd>{meta ? `${meta.name} v${meta.version}` : "读取中…"}</dd>
-          </div>
-          <div>
-            <dt>更新方式</dt>
-            <dd>下载新版本安装包后覆盖安装</dd>
-          </div>
-        </dl>
-        <p className="settings-card-note">
-          当前版本未配置自动更新源；覆盖安装会保留账号、歌单、下载与设置数据。
-        </p>
-      </section>
+      </div>
 
       <DownloadDirectoryDialog
         open={directoryDialogOpen}
-        title="下载目录设置"
-        eyebrow="下载设置"
-        description="下载任务会保存到这个文件夹。更改后只影响新下载，已有文件不会移动。"
-        confirmLabel="保存目录"
+        title="修改下载目录"
+        description="只影响之后的下载，已有文件不会移动。"
+        confirmLabel="保存"
         onClose={() => setDirectoryDialogOpen(false)}
         onConfirm={(settings) => {
           setDownloadSettings(settings);
@@ -841,6 +977,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             {pendingImport.summary.tracks} 首曲目）、
             {pendingImport.summary.historyEntries} 条播放历史和{" "}
             {pendingImport.summary.settings} 项设置。导入后当前歌单、播放历史和这些设置会被覆盖，其他数据不受影响；导入前会自动把当前数据备份到数据目录。
+            本地曲目只有在当前曲库中找到对应文件时才会恢复。
           </p>
         ) : null}
       </ConfirmDialog>

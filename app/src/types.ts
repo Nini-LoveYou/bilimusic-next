@@ -59,6 +59,7 @@ export type IconName =
   | "search-play"
   | "download"
   | "import"
+  | "music"
   | "disc"
   | "playlist"
   | "playlist-plus"

@@ -11,7 +11,6 @@ import { ModalOverlay } from "./ModalOverlay";
 interface DownloadDirectoryDialogProps {
   open: boolean;
   title?: string;
-  eyebrow?: string;
   description?: string;
   confirmLabel?: string;
   onClose: () => void;
@@ -21,8 +20,7 @@ interface DownloadDirectoryDialogProps {
 export function DownloadDirectoryDialog({
   open,
   title = "选择下载目录",
-  eyebrow = "下载设置",
-  description = "下载任务会保存到这个文件夹。你可以沿用当前目录，也可以选择其他位置；之后可在「下载中心」中修改。",
+  description = "下载文件会保存到这里，之后可在下载中心修改。",
   confirmLabel = "开始下载",
   onClose,
   onConfirm,
@@ -125,7 +123,6 @@ export function DownloadDirectoryDialog({
       >
         <header className="playlist-modal-head">
           <div className="playlist-modal-title-wrap">
-            <span>{eyebrow}</span>
             <h2 className="playlist-modal-title">{title}</h2>
           </div>
           <button
@@ -146,10 +143,9 @@ export function DownloadDirectoryDialog({
             <Icon name="folder" />
           </span>
           <span className="download-directory-choice-copy">
-            <small>保存位置</small>
             <strong title={selectedDirectory}>
               {loading
-                ? "正在读取当前下载目录..."
+                ? "正在读取..."
                 : selectedDirectory || "尚未选择下载目录"}
             </strong>
           </span>
@@ -171,7 +167,7 @@ export function DownloadDirectoryDialog({
         <div className="playlist-create-actions download-directory-actions">
           <button type="button" disabled={busy} onClick={() => void chooseDirectory()}>
             <Icon name="folder" />
-            选择其他文件夹
+            选择文件夹
           </button>
           <button
             className="is-primary"

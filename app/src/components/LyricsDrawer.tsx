@@ -21,7 +21,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   );
   const currentTime = usePlayerStore((state) => state.currentTime);
   const seek = usePlayerStore((state) => state.seek);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const lyricsBodyRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const {
@@ -44,7 +44,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
+    drawerRef.current?.focus();
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (document.querySelector(".lyrics-chooser-backdrop")) return;
@@ -102,10 +102,12 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
       }}
     >
       <aside
+        ref={drawerRef}
         className="lyrics-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="lyrics-drawer-title"
+        tabIndex={-1}
       >
         <header className="lyrics-drawer-head">
           <div>
@@ -148,15 +150,6 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
                 onResetBias={resetBias}
               />
             )}
-            <button
-              className="lyrics-drawer-close"
-              type="button"
-              aria-label="关闭歌词"
-              ref={closeRef}
-              onClick={onClose}
-            >
-              <Icon name="close" />
-            </button>
           </div>
         </header>
 
