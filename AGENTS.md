@@ -30,8 +30,8 @@
 ## 验证与验收
 
 - 改前端提交前至少在 `app/` 执行 `npm run build`；改 Rust 至少在 `app/src-tauri/` 执行 `cargo test --lib`。
-- 改前端（`app/src` 下的 `.tsx` / `.ts` / `.css`、`app/index.html`、`app/public` 等）默认走 `npx tauri dev` 热更新：在 `app/` 启动并保持终端和 dev 窗口运行，改字、样式、交互等保存文件即自动刷新/重载，不重新打包、不替换 `Programs` 里的安装版，也不重启 dev 进程。让用户改前端时先确认 dev 已启动，并告诉用户可以直接编辑 `app/src` 文件、保存查看，不用等 agent 走构建流程。
-- 只有需要安装版验收、生成 release、改 Rust/Tauri 配置或依赖时，才走完整构建/替换流程。改 Rust 时 `tauri dev` 会重新编译并重启 dev 窗口。
+- 前端改动默认走 `npx tauri dev` 热更新：先起好 dev 并保持窗口运行，告诉用户直接编辑 `app/src` 保存查看，不用等 agent；不打包、不替换安装版。
+- 只有安装版验收、发 release、改 Rust/Tauri 配置或依赖时才完整构建；改 Rust 时 dev 会自动重编译并重启。
 - 测试阶段本机验收在 `app/` 执行 `npx tauri build --debug --no-bundle`，然后把 debug 产物替换到已安装目录；本机安装目录和桌面快捷方式默认使用 debug 构建，debug 版会显示控制台窗口，属预期现象。
 - 正式发行构建在 `app/` 执行 `npx tauri build --no-bundle`，用于里程碑验收和最终发布。
 - 需要保留 debug 同时试用 release 时，release 安装到独立目录并使用 `BiliMusic Next Release.lnk`；不要覆盖默认 debug 安装目录。
