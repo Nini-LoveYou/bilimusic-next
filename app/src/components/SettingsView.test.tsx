@@ -1,17 +1,12 @@
 // @vitest-environment jsdom
-// v1.2 ｜ 2026-12-15 ｜ 设置页：外观、音质、下载、缓存与诊断；下拉改为浮层选项
+// v1.3 ｜ 2026-12-18 ｜ 设置页：精简冗余说明与下载信息，移除运行信息/最近错误分区
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
-  getErrorLog: vi.fn(),
-  getPersistedErrorLog: vi.fn(),
-  getLogDirectory: vi.fn(),
   exportDiagnosticReport: vi.fn(),
-  openLogDirectory: vi.fn(),
-  buildDiagnosticReport: vi.fn(),
   reportError: vi.fn(),
   reportErrorOnce: vi.fn(),
 }));
@@ -25,12 +20,7 @@ const backupMocks = vi.hoisted(() => ({
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("../errorReporting", () => ({
-  getErrorLog: mocks.getErrorLog,
-  getPersistedErrorLog: mocks.getPersistedErrorLog,
-  getLogDirectory: mocks.getLogDirectory,
   exportDiagnosticReport: mocks.exportDiagnosticReport,
-  openLogDirectory: mocks.openLogDirectory,
-  buildDiagnosticReport: mocks.buildDiagnosticReport,
   reportError: mocks.reportError,
   reportErrorOnce: mocks.reportErrorOnce,
 }));
@@ -102,16 +92,7 @@ beforeEach(() => {
     return Promise.resolve(null);
     },
   );
-  mocks.getErrorLog.mockReturnValue([
-    { at: 1_000, kind: "local-storage", message: "本地缓存写入失败" },
-  ]);
-  mocks.getPersistedErrorLog.mockResolvedValue([
-    { at: 2_000, kind: "network", message: "落盘错误", detail: "请求堆栈" },
-  ]);
-  mocks.getLogDirectory.mockResolvedValue("C:\\logs");
   mocks.exportDiagnosticReport.mockResolvedValue("C:\\logs\\diagnostics.json");
-  mocks.openLogDirectory.mockResolvedValue(undefined);
-  mocks.buildDiagnosticReport.mockReturnValue("{\"report\":true}");
   backupMocks.exportUserDataBackupToFile.mockResolvedValue(
     "D:\\Backup\\bilimusic-backup.json",
   );
@@ -139,32 +120,43 @@ afterEach(() => {
 });
 
 describe("SettingsView", () => {
-  it("显示版本、日志位置与合并后的最近错误", async () => {
+  it("保留版本信息，不再显示运行信息与最近错误分区", async () => {
     render(<SettingsView onNotify={notify} />);
 
     expect((await screen.findAllByText("BiliMusic Next v0.1.0")).length).toBeGreaterThan(0);
-    expect(await screen.findByText("C:\\logs")).toBeTruthy();
-    expect(screen.getByText("2 条")).toBeTruthy();
-    expect(screen.getByText("本地缓存写入失败")).toBeTruthy();
-    expect(screen.getByText("落盘错误")).toBeTruthy();
-    expect(screen.getByText("请求堆栈")).toBeTruthy();
+    expect(await screen.findByText(downloadSettings.directory)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "运行信息" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "最近错误" })).toBeNull();
+    expect(screen.queryByText("运行信息")).toBeNull();
+    expect(screen.queryByText("最近错误")).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开日志目录" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "复制诊断信息" })).toBeNull();
+    expect(screen.getByRole("button", { name: "导出诊断" })).toBeTruthy();
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("没有错误时显示空状态且不显示复制按钮", async () => {
-    mocks.getErrorLog.mockReturnValue([]);
-    mocks.getPersistedErrorLog.mockResolvedValue([]);
-
+  it("主题、字号、主题色与默认音质不再挂说明副标题", async () => {
     render(<SettingsView onNotify={notify} />);
+    await screen.findByText(downloadSettings.directory);
 
-    expect(await screen.findByText("没有记录")).toBeTruthy();
-    expect(screen.getByText("最近没有记录到前端错误")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "复制诊断信息" })).toBeNull();
+    for (const hint of [
+      "切换后立即应用，并在下次启动时保留。",
+      "只缩放文字，窗口、封面与播放器尺寸保持不变；以 100% 为基准，可在 90%–120% 之间调整，立即生效。",
+      "只调整强调色的色相，黑白层级、中性灰与状态色保持不变；立即生效并保留到下次启动。",
+      "B站搜索与播放使用；B站页内的音质选择会同步。",
+    ]) {
+      expect(screen.queryByText(hint)).toBeNull();
+    }
+    expect(screen.getByText("主题")).toBeTruthy();
+    expect(screen.getByText("界面字号")).toBeTruthy();
+    expect(screen.getByText("主题色")).toBeTruthy();
+    expect(screen.getByText("默认音质")).toBeTruthy();
+    expect(screen.getByText("剪贴板分享识别")).toBeTruthy();
   });
 
   it("导出诊断后提示保存路径并刷新", async () => {
     render(<SettingsView onNotify={notify} />);
-    await screen.findByText("2 条");
+    await screen.findByText(downloadSettings.directory);
 
     fireEvent.click(screen.getByRole("button", { name: "导出诊断" }));
 
@@ -173,31 +165,6 @@ describe("SettingsView", () => {
       expect(notify).toHaveBeenCalledWith("诊断报告已导出：C:\\logs\\diagnostics.json");
     });
     expect(mocks.reportError).not.toHaveBeenCalled();
-  });
-
-  it("打开日志目录会调用后端命令", async () => {
-    render(<SettingsView onNotify={notify} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "打开日志目录" }));
-
-    await waitFor(() => expect(mocks.openLogDirectory).toHaveBeenCalledTimes(1));
-  });
-
-  it("复制诊断信息写入剪贴板并提示", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-    render(<SettingsView onNotify={notify} />);
-    await screen.findByText("2 条");
-
-    fireEvent.click(screen.getByRole("button", { name: "复制诊断信息" }));
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith("{\"report\":true}");
-      expect(notify).toHaveBeenCalledWith("诊断信息已复制");
-    });
   });
 
   it("切换主题会立即应用到文档并提示", () => {
@@ -307,7 +274,10 @@ describe("SettingsView", () => {
 
     expect(await screen.findByText(downloadSettings.directory)).toBeTruthy();
     expect(screen.getByText("2.0 MB · 12 个文件")).toBeTruthy();
-    expect(screen.getByText("示例：周杰伦-夜曲")).toBeTruthy();
+    expect(screen.queryByText("目录类型")).toBeNull();
+    expect(screen.queryByText("自定义")).toBeNull();
+    expect(screen.queryByText("示例：周杰伦-夜曲")).toBeNull();
+    expect(screen.getByText("文件名规则")).toBeTruthy();
   });
 
   it("修改文件名规则会调用后端保存", async () => {

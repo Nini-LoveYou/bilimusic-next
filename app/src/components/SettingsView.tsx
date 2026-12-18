@@ -1,4 +1,4 @@
-// v1.8 ｜ 2026-12-18 ｜ 设置页：新增数据备份卡片，支持歌单/历史/设置 JSON 导出与确认后导入
+// v1.9 ｜ 2026-12-18 ｜ 设置页：精简冗余副标题与下载信息，移除运行信息、最近错误两张开发者卡片
 
 import {
   useCallback,
@@ -36,15 +36,9 @@ import {
   type DownloadSettings,
 } from "../downloadSettings";
 import {
-  buildDiagnosticReport,
   exportDiagnosticReport,
-  getErrorLog,
-  getLogDirectory,
-  getPersistedErrorLog,
-  openLogDirectory,
   reportError,
   reportErrorOnce,
-  type ErrorLogEntry,
 } from "../errorReporting";
 import {
   qualityChoices,
@@ -97,8 +91,6 @@ interface CoverCacheInfo {
   directory: string;
 }
 
-const MAX_VISIBLE_ERRORS = 30;
-
 // 默认音质下拉复用播放音质浮层的展示数据：徽标标类型、右端标档位。
 const QUALITY_OPTIONS: SettingsSelectOption[] = qualityChoices.map((choice) => {
   const face = qualityFaces[choice.id];
@@ -127,21 +119,6 @@ const CLIPBOARD_OPTIONS: SettingsSelectOption[] = [
 const FILE_NAME_OPTIONS: SettingsSelectOption[] = DOWNLOAD_FILE_NAME_RULE_OPTIONS.map(
   (option) => ({ value: option.value, label: option.label, spec: option.example }),
 );
-
-function mergeErrorLogs(...logs: ErrorLogEntry[][]) {
-  const merged = new Map<string, ErrorLogEntry>();
-  for (const entry of logs.flat()) {
-    const key = `${entry.at}:${entry.kind}:${entry.message}:${entry.detail ?? ""}`;
-    merged.set(key, entry);
-  }
-  return Array.from(merged.values())
-    .sort((left, right) => right.at - left.at)
-    .slice(0, MAX_VISIBLE_ERRORS);
-}
-
-function formatErrorTime(at: number) {
-  return new Date(at).toLocaleString("zh-CN", { hour12: false });
-}
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
@@ -173,10 +150,6 @@ function formatBackupTime(value: string) {
 
 export function SettingsView({ onNotify }: SettingsViewProps) {
   const [meta, setMeta] = useState<AppMeta | null>(null);
-  const [entries, setEntries] = useState<ErrorLogEntry[]>(() =>
-    mergeErrorLogs(getErrorLog()),
-  );
-  const [logDirectory, setLogDirectory] = useState("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -284,19 +257,10 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [persisted, directory, settings, cache] = await Promise.allSettled([
-        getPersistedErrorLog(),
-        getLogDirectory(),
+      const [settings, cache] = await Promise.allSettled([
         getDownloadSettings(),
         invoke<CoverCacheInfo>("get_cover_cache_info"),
       ]);
-      setEntries(
-        mergeErrorLogs(
-          getErrorLog(),
-          persisted.status === "fulfilled" ? persisted.value : [],
-        ),
-      );
-      if (directory.status === "fulfilled") setLogDirectory(directory.value);
       if (settings.status === "fulfilled") setDownloadSettings(settings.value);
       if (cache.status === "fulfilled") setCacheInfo(cache.value);
     } finally {
@@ -337,15 +301,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       onNotify(error instanceof Error ? error.message : "诊断导出失败。");
     } finally {
       setExporting(false);
-    }
-  };
-
-  const handleOpenLogs = async () => {
-    try {
-      await openLogDirectory();
-    } catch (error) {
-      reportError("settings-open-logs", error);
-      onNotify(error instanceof Error ? error.message : "无法打开日志目录。");
     }
   };
 
@@ -414,17 +369,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       onNotify(errorMessage(error, "导入失败，当前数据未修改。"));
     } finally {
       setApplyingImport(false);
-    }
-  };
-
-  const handleCopy = async () => {
-    const report = buildDiagnosticReport(null, entries);
-    try {
-      await navigator.clipboard.writeText(report);
-      onNotify("诊断信息已复制");
-    } catch (error) {
-      reportError("settings-copy-diagnostics", error);
-      onNotify("复制失败，请改用「导出诊断」。");
     }
   };
 
@@ -545,10 +489,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     }
   };
 
-  const ruleOption = DOWNLOAD_FILE_NAME_RULE_OPTIONS.find(
-    (option) => option.value === (downloadSettings?.fileNameRule ?? "artist-title"),
-  );
-
   return (
     <div
       className="view source-page collection-page settings-page is-active"
@@ -591,7 +531,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <div className="settings-field">
           <span>
             <strong>主题</strong>
-            <small>切换后立即应用，并在下次启动时保留。</small>
           </span>
           <div className="settings-segmented" role="group" aria-label="主题">
             <button
@@ -617,9 +556,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <div className="settings-field">
           <span>
             <strong>界面字号</strong>
-            <small>
-              只缩放文字，窗口、封面与播放器尺寸保持不变；以 100% 为基准，可在 90%–120% 之间调整，立即生效。
-            </small>
           </span>
           <div className="settings-segmented" role="group" aria-label="界面字号">
             {fontScaleChoices.map((choice) => (
@@ -638,9 +574,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <div className="settings-field">
           <span>
             <strong>主题色</strong>
-            <small>
-              只调整强调色的色相，黑白层级、中性灰与状态色保持不变；立即生效并保留到下次启动。
-            </small>
           </span>
           <button
             ref={accentTriggerRef}
@@ -674,7 +607,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <div className="settings-field">
           <span>
             <strong>默认音质</strong>
-            <small>B站搜索与播放使用；B站页内的音质选择会同步。</small>
           </span>
           <SettingsSelect
             value={String(qualityId)}
@@ -734,10 +666,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
               {downloadSettings?.directory || "读取中…"}
             </dd>
           </div>
-          <div>
-            <dt>目录类型</dt>
-            <dd>{downloadSettings?.isCustom ? "自定义" : "默认"}</dd>
-          </div>
         </dl>
         <div className="settings-field">
           <span>
@@ -756,9 +684,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             }
           />
         </div>
-        <p className="settings-card-note">
-          示例：{ruleOption?.example ?? "周杰伦-夜曲"}
-        </p>
         <label className="settings-field settings-field-toggle">
           <span>
             <strong>同时删除本地文件</strong>
@@ -867,82 +792,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
         <p className="settings-card-note">
           当前版本未配置自动更新源；覆盖安装会保留账号、歌单、下载与设置数据。
         </p>
-      </section>
-
-      <section className="settings-card" aria-label="运行信息">
-        <div className="settings-card-head">
-          <h2>运行信息</h2>
-          <button
-            className="settings-link"
-            type="button"
-            onClick={() => void handleOpenLogs()}
-          >
-            打开日志目录
-          </button>
-        </div>
-        <dl className="settings-facts">
-          <div>
-            <dt>应用版本</dt>
-            <dd>{meta ? `${meta.name} v${meta.version}` : "桌面客户端启动后可见"}</dd>
-          </div>
-          <div>
-            <dt>日志位置</dt>
-            <dd title={logDirectory}>
-              {logDirectory || "仅在桌面客户端中可用"}
-            </dd>
-          </div>
-          <div>
-            <dt>最近错误</dt>
-            <dd>{entries.length > 0 ? `${entries.length} 条` : "没有记录"}</dd>
-          </div>
-        </dl>
-        <p className="settings-card-note">
-          诊断报告包含应用版本、WebView 标识、浏览器地址和最近错误，不包含 Cookie、登录令牌或音频文件内容。
-        </p>
-      </section>
-
-      <section className="settings-card" aria-label="最近错误">
-        <div className="settings-card-head">
-          <h2>最近错误</h2>
-          {entries.length > 0 ? (
-            <button
-              className="settings-link"
-              type="button"
-              onClick={() => void handleCopy()}
-            >
-              复制诊断信息
-            </button>
-          ) : null}
-        </div>
-        {entries.length === 0 ? (
-          <div className="settings-empty">
-            <Icon name="clock" />
-            <div>
-              <strong>最近没有记录到前端错误</strong>
-              <p>应用出现异常时，错误会自动写入日志，并在这里显示最近 30 条。</p>
-            </div>
-          </div>
-        ) : (
-          <ol className="settings-error-list">
-            {entries.map((entry, index) => (
-              <li key={`${entry.at}:${entry.kind}:${entry.message}:${index}`}>
-                <div className="settings-error-meta">
-                  <span>{entry.kind}</span>
-                  <time dateTime={new Date(entry.at).toISOString()}>
-                    {formatErrorTime(entry.at)}
-                  </time>
-                </div>
-                <p>{entry.message}</p>
-                {entry.detail ? (
-                  <details>
-                    <summary>查看详情</summary>
-                    <pre>{entry.detail}</pre>
-                  </details>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        )}
       </section>
 
       <DownloadDirectoryDialog
