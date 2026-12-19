@@ -177,7 +177,7 @@ fn hide_card(app: &tauri::AppHandle) {
     }
 }
 
-fn show_main(app: &tauri::AppHandle) {
+pub(crate) fn show_main(app: &tauri::AppHandle) {
     app.state::<IslandState>().active.store(false, Ordering::Relaxed);
     if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
         let _ = island.hide();

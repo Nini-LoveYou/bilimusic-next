@@ -120,6 +120,40 @@ export async function pickLocalFolder(): Promise<{
   };
 }
 
+export async function importDroppedLocalPaths(paths: string[]) {
+  const uniquePaths = Array.from(new Set(paths.filter(Boolean)));
+  if (uniquePaths.length === 0) {
+    throw new Error("没有找到可导入的音频文件。");
+  }
+
+  let tracks: LocalTrackResponse[];
+  try {
+    tracks = await invoke<LocalTrackResponse[]>("register_dropped_local_paths", {
+      paths: uniquePaths,
+    });
+  } catch (error) {
+    throw new Error(typeof error === "string" ? error : "读取拖入的本地音乐失败。");
+  }
+
+  if (tracks.length === 0) {
+    throw new Error("没有找到可导入的音频文件。");
+  }
+
+  const firstPath = uniquePaths[0].replace(/\\/g, "/").replace(/\/+$/, "");
+  const firstName = firstPath.split("/").pop() ?? "";
+  const firstExtension = firstName.includes(".")
+    ? firstName.slice(firstName.lastIndexOf(".") + 1).toLowerCase()
+    : "";
+  const defaultTitle = audioExtensions.includes(firstExtension)
+    ? parentFolderNameFromPath(firstPath)
+    : firstName || "本地音乐";
+
+  return {
+    defaultTitle,
+    tracks: tracks.map(localTrackToPlayerTrack),
+  };
+}
+
 export async function resolveLocalTrackCovers(paths: string[]) {
   const uniquePaths = Array.from(new Set(paths.filter(Boolean)));
   const coversByPath: Record<string, string | null> = Object.fromEntries(

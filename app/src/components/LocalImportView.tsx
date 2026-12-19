@@ -10,6 +10,7 @@ import {
   pickLocalTracks,
   refreshSessionTrackCovers,
 } from "../localLibrary";
+import { useLocalImportStore } from "../localImportStore";
 import {
   useLocalMusicStore,
   type LocalMusicFolder,
@@ -26,12 +27,6 @@ import { TrackActions } from "./TrackActions";
 
 interface LocalImportViewProps {
   onNotify: (message: string) => void;
-}
-
-interface PendingImport {
-  kind: "files" | "folder";
-  defaultTitle: string;
-  tracks: PlayerTrack[];
 }
 
 function formatDuration(seconds: number) {
@@ -69,9 +64,11 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   const recordPlay = useLocalMusicStore((state) => state.recordPlay);
   const refreshTrackCovers = useLocalMusicStore((state) => state.refreshTrackCovers);
   const playQueue = usePlayerStore((state) => state.playQueue);
+  const pendingImport = useLocalImportStore((state) => state.pending);
+  const queueImport = useLocalImportStore((state) => state.queueImport);
+  const clearImport = useLocalImportStore((state) => state.clearImport);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState<"files" | "folder" | null>(null);
-  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [importTitle, setImportTitle] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
@@ -81,6 +78,10 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   const selected = folders.find((folder) => folder.id === viewSelectedId) ?? null;
   // 导入弹窗关闭时 pendingImport 会清空，退场期间用它留住内容。
   const shownPendingImport = useHeldValue(pendingImport);
+
+  useEffect(() => {
+    if (pendingImport) setImportTitle(pendingImport.defaultTitle);
+  }, [pendingImport]);
 
   useEffect(() => {
     if (selectedId && !folders.some((folder) => folder.id === selectedId)) {
@@ -118,8 +119,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
       const tracks = await pickLocalTracks();
       if (tracks.length === 0) return;
       const defaultTitle = parentFolderNameFromPath(tracks[0]?.localPath);
-      setPendingImport({ kind: "files", defaultTitle, tracks });
-      setImportTitle(defaultTitle);
+      queueImport({ kind: "files", defaultTitle, tracks });
     } catch (error) {
       onNotify(errorMessage(error, "导入本地音乐失败。"));
     } finally {
@@ -133,8 +133,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
       const result = await pickLocalFolder();
       if (result.tracks.length === 0) return;
       const defaultTitle = result.name || "本地音乐";
-      setPendingImport({ kind: "folder", defaultTitle, tracks: result.tracks });
-      setImportTitle(defaultTitle);
+      queueImport({ kind: "folder", defaultTitle, tracks: result.tracks });
     } catch (error) {
       onNotify(errorMessage(error, "导入音乐文件夹失败。"));
     } finally {
@@ -143,7 +142,7 @@ export function LocalImportView({ onNotify }: LocalImportViewProps) {
   };
 
   const closeImportDialog = () => {
-    setPendingImport(null);
+    clearImport();
     setImportTitle("");
   };
 

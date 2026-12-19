@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./App.css";
 import { AccountPanel } from "./components/AccountPanel";
 import { BilibiliView } from "./components/BilibiliView";
@@ -13,6 +14,7 @@ import { HomeView } from "./components/HomeView";
 import { HistoryView } from "./components/HistoryView";
 import { IconSprite } from "./components/Icon";
 import { LocalImportView } from "./components/LocalImportView";
+import { LocalDropOverlay } from "./components/LocalDropOverlay";
 import { LyricsDrawer } from "./components/LyricsDrawer";
 import { NowPlayingView } from "./components/NowPlayingView";
 import { PLAY_MODE_LABELS, Player } from "./components/Player";
@@ -29,6 +31,8 @@ import { ensureDownloadProgressSync } from "./downloadProgressSync";
 import { useGreeting } from "./greeting";
 import { ensureIslandBridge } from "./islandBridge";
 import { IslandLyricsFeed } from "./islandLyrics";
+import { importDroppedLocalPaths } from "./localLibrary";
+import { useLocalImportStore } from "./localImportStore";
 import { usePlayerStore, type PlayerTrack } from "./playerStore";
 import { LIKED_PLAYLIST_ID, usePlaylistStore } from "./playlistStore";
 import {
@@ -80,6 +84,7 @@ function App() {
     requestId: 0,
   });
   const [toast, setToast] = useState("");
+  const [dropOverlay, setDropOverlay] = useState<"idle" | "dragging" | "reading">("idle");
   const [account, setAccount] = useState<BiliAccount | null>(null);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [playlistPickerTracks, setPlaylistPickerTracks] = useState<PlayerTrack[] | null>(null);
@@ -96,6 +101,7 @@ function App() {
   const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
   const [favoriteImportPlaylistId, setFavoriteImportPlaylistId] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const localDropBusy = useRef(false);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null);
   const playerError = usePlayerStore((state) => state.error);
@@ -175,6 +181,61 @@ function App() {
     setToast(message);
     toastTimer.current = window.setTimeout(() => setToast(""), 1800);
   }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let stopListening: (() => void) | undefined;
+
+    const importDrop = async (paths: string[]) => {
+      if (localDropBusy.current) return;
+      localDropBusy.current = true;
+      setDropOverlay("reading");
+      try {
+        const imported = await importDroppedLocalPaths(paths);
+        if (disposed) return;
+        useLocalImportStore.getState().queueImport({ kind: "drop", ...imported });
+        setActiveView("local");
+      } catch (error) {
+        if (disposed) return;
+        showToast(
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : "导入拖入的本地音乐失败。",
+        );
+      } finally {
+        localDropBusy.current = false;
+        if (!disposed) setDropOverlay("idle");
+      }
+    };
+
+    void Promise.resolve()
+      .then(() =>
+        getCurrentWebview().onDragDropEvent((event) => {
+          if (event.payload.type === "enter" || event.payload.type === "over") {
+            if (!localDropBusy.current) setDropOverlay("dragging");
+          } else if (event.payload.type === "leave") {
+            if (!localDropBusy.current) setDropOverlay("idle");
+          } else if (event.payload.type === "drop") {
+            void importDrop(event.payload.paths);
+          }
+        }),
+      )
+      .then((stop) => {
+        if (disposed) stop();
+        else stopListening = stop;
+      })
+      .catch(() => {
+        // 非 Tauri 环境没有原生拖放事件，不影响普通页面行为。
+      });
+
+    return () => {
+      disposed = true;
+      localDropBusy.current = false;
+      stopListening?.();
+    };
+  }, [showToast]);
 
   const closeAccountPanel = useCallback(() => setAccountPanelOpen(false), []);
   const closeQueueDrawer = useCallback(() => setQueueOpen(false), []);
@@ -580,6 +641,7 @@ function App() {
           onOpenDownloads={() => navigate("downloads")}
           onNotify={showToast}
         />
+        <LocalDropOverlay state={dropOverlay} />
         <WindowResizeHandles />
       </div>
 

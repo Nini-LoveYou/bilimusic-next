@@ -23,6 +23,32 @@ pub struct LocalTrack {
     pub path: String,
     pub source: String,
 }
+
+fn local_track_from_path(media: &LocalMedia, path: &Path) -> Option<LocalTrack> {
+    let TrackMetadata {
+        title,
+        artist,
+        album,
+        duration_seconds,
+        cover,
+    } = read_metadata(path)?;
+    let id = format!(
+        "local:{:x}",
+        md5::compute(path.to_string_lossy().as_bytes())
+    );
+    Some(LocalTrack {
+        id,
+        title,
+        artist,
+        album,
+        cover_url: cover.map(|cover| media.register_artwork(cover.data, cover.mime_type)),
+        duration_seconds,
+        path: path.to_string_lossy().into_owned(),
+        stream_url: media.register(path.to_path_buf()),
+        source: "local".into(),
+    })
+}
+
 #[tauri::command]
 pub async fn register_local_tracks(
     media: tauri::State<'_, LocalMedia>,
@@ -46,31 +72,9 @@ pub async fn register_local_tracks(
             if !path.is_file() || !is_audio(&path) {
                 continue;
             }
-            let Some(metadata) = read_metadata(&path) else {
-                continue;
-            };
-            let TrackMetadata {
-                title,
-                artist,
-                album,
-                duration_seconds,
-                cover,
-            } = metadata;
-            let id = format!(
-                "local:{:x}",
-                md5::compute(path.to_string_lossy().as_bytes())
-            );
-            tracks.push(LocalTrack {
-                id,
-                title,
-                artist,
-                album,
-                cover_url: cover.map(|cover| media.register_artwork(cover.data, cover.mime_type)),
-                duration_seconds,
-                path: path.to_string_lossy().into_owned(),
-                stream_url: media.register(path),
-                source: "local".into(),
-            });
+            if let Some(track) = local_track_from_path(&media, &path) {
+                tracks.push(track);
+            }
         }
         Ok(tracks)
     })
@@ -97,37 +101,63 @@ pub async fn register_local_folder(
 
         let mut tracks = Vec::new();
         for path in paths {
-            let Some(metadata) = read_metadata(&path) else {
-                continue;
-            };
-            let TrackMetadata {
-                title,
-                artist,
-                album,
-                duration_seconds,
-                cover,
-            } = metadata;
-            let id = format!(
-                "local:{:x}",
-                md5::compute(path.to_string_lossy().as_bytes())
-            );
-            tracks.push(LocalTrack {
-                id,
-                title,
-                artist,
-                album,
-                cover_url: cover.map(|cover| media.register_artwork(cover.data, cover.mime_type)),
-                duration_seconds,
-                path: path.to_string_lossy().into_owned(),
-                stream_url: media.register(path),
-                source: "local".into(),
-            });
+            if let Some(track) = local_track_from_path(&media, &path) {
+                tracks.push(track);
+            }
         }
         Ok(tracks)
     })
     .await
     .map_err(|error| error.to_string())?
 }
+
+/// 处理从系统拖进主窗的路径：可以是音频文件、文件夹，也可以混在一起。
+#[tauri::command]
+pub async fn register_dropped_local_paths(
+    media: tauri::State<'_, LocalMedia>,
+    paths: Vec<String>,
+) -> Result<Vec<LocalTrack>, String> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    if paths.len() > 500 {
+        return Err("一次最多拖入 500 个项目。".into());
+    }
+
+    let media = media.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut audio_paths = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for raw_path in paths {
+            if audio_paths.len() >= 1000 {
+                break;
+            }
+            let Ok(path) = std::fs::canonicalize(raw_path) else {
+                continue;
+            };
+            if path.is_dir() {
+                let mut in_folder = Vec::new();
+                collect_audio_files(&path, &mut in_folder, 0);
+                in_folder.sort();
+                for audio_path in in_folder {
+                    if seen.insert(audio_path.clone()) {
+                        audio_paths.push(audio_path);
+                    }
+                }
+            } else if path.is_file() && is_audio(&path) && seen.insert(path.clone()) {
+                audio_paths.push(path);
+            }
+        }
+        audio_paths.truncate(1000);
+        Ok(audio_paths
+            .iter()
+            .filter_map(|path| local_track_from_path(&media, path))
+            .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadedTrack {

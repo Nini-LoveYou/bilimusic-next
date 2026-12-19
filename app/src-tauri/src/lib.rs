@@ -23,6 +23,11 @@ struct AppMeta {
     version: String,
 }
 
+fn window_state_flags() -> tauri_plugin_window_state::StateFlags {
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED
+}
+
 #[tauri::command]
 fn app_meta(app: tauri::AppHandle) -> AppMeta {
     let package = app.package_info();
@@ -37,6 +42,16 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     storage::configure_install_directories(&mut context);
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            island::show_main(app);
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_filter(|label| label == "main")
+                .with_state_flags(window_state_flags())
+                .skip_initial_state("main")
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -56,6 +71,18 @@ pub fn run() {
             }
             island::install(app.handle())?;
             global_hotkey::track_main_window(app.handle());
+            // 主窗配置为先隐藏，window-state 在窗口就绪时恢复上次的位置、尺寸和最大化状态，
+            // 随后再显示并聚焦，避免恢复前在默认居中位置闪一下。
+            if let Some(window) = app.get_webview_window("main") {
+                app.run_on_main_thread(move || {
+                    use tauri_plugin_window_state::WindowExt;
+                    // 窗口创建回调里显示器列表可能尚未就绪，这一步要等事件循环启动后再做，
+                    // 否则位置恢复会落空；恢复完再显示/聚焦，避免在默认居中处闪一下。
+                    let _ = window.restore_state(window_state_flags());
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                })?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -80,6 +107,7 @@ pub fn run() {
             local_media::covers::clear_cover_cache,
             local_media::tracks::register_local_tracks,
             local_media::tracks::register_local_folder,
+            local_media::tracks::register_dropped_local_paths,
             local_media::covers::cache_remote_image,
             local_media::covers::resolve_cached_cover,
             local_media::tracks::update_local_track_metadata,
