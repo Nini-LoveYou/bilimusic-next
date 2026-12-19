@@ -76,7 +76,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "BiliMusic Next ${{ github.ref_name }}"
           releaseBody: |
-            Windows 正式版。安装后可在「偏好与设置 → 关于 → 软件更新」检查并自动更新到新版本。
+            Windows 正式版。进入设置页后会自动检查更新；有新版本时，页头「本地客户端」状态胶囊后会显示「新版本✨」，点击并确认即可自动下载、安装并重启。
 
             完整的版本改动见仓库的 变更日志.md。
           releaseDraft: false
