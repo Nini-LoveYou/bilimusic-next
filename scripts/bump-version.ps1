@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   同步更新 BiliMusic Next 的版本号。
 
@@ -115,9 +115,9 @@ if ($changed -eq 0) {
     Write-Host "所有文件已是 $Version，未做修改。"
 } else {
     Write-Host "版本已从 $oldVersion 更新为 $Version。下一步："
-    Write-Host "  1. 在 变更日志.md 顶部补充本版说明"
-    Write-Host "  2. 在 app/ 运行 npm run build；改了 Rust 时在 app/src-tauri/ 运行 cargo test --lib"
-    Write-Host "  3. 在 app/ 运行 npx tauri build --no-bundle 产出正式程序"
-    Write-Host "  4. git add 相关文件并提交：chore(release): v$Version ..."
-    Write-Host "  5. git tag -a v$Version -m `"BiliMusic Next v$Version`""
+    Write-Host "  1. 在 变更日志.md 顶部补充本版发行说明"
+    Write-Host "  2. 在 app/ 运行 npm run build、npm test；在 app/src-tauri/ 运行 cargo test --lib"
+    Write-Host "  3. git add 相关文件并提交：chore(release): v$Version ..."
+    Write-Host "  4. git tag -a v$Version -m `"BiliMusic Next v$Version`""
+    Write-Host "  5. 推送提交与标签到 GitHub，由 Actions 的 tauri-action 构建 NSIS、签名并发布 Release"
 }
