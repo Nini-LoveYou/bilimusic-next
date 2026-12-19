@@ -35,6 +35,7 @@ import { SettingsView } from "./SettingsView";
 import { DEFAULT_SHORTCUT_BINDINGS } from "../shortcuts";
 
 const notify = vi.fn();
+let updateCheckResult: { version: string; currentVersion: string; notes: string | null } | null = null;
 
 const downloadSettings = {
   directory: "D:\\Music\\BiliMusic Next",
@@ -62,6 +63,7 @@ beforeEach(() => {
   delete document.documentElement.dataset.fontScale;
   document.documentElement.style.removeProperty("--accent-hue");
   document.documentElement.style.removeProperty("--accent-light");
+  updateCheckResult = null;
   mocks.invoke.mockImplementation(
     (command: string, args?: Record<string, unknown>) => {
     if (command === "app_meta") {
@@ -88,6 +90,9 @@ beforeEach(() => {
         files: 12,
         directory: "C:\\cache\\covers",
       });
+    }
+    if (command === "check_for_update") {
+      return Promise.resolve(updateCheckResult);
     }
     return Promise.resolve(null);
     },
@@ -134,6 +139,30 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "打开日志目录" })).toBeNull();
     expect(screen.queryByRole("button", { name: "复制诊断信息" })).toBeNull();
     expect(screen.getByRole("button", { name: "导出诊断" })).toBeTruthy();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("只有发现新版本时才在设置页头状态胶囊后显示「新版本✨」，关于行不再放入口", async () => {
+    updateCheckResult = {
+      version: "0.3.0",
+      currentVersion: "0.1.0",
+      notes: "更新说明",
+    };
+    render(<SettingsView onNotify={notify} />);
+
+    const entry = await screen.findByRole("button", { name: "新版本✨" });
+    const runtimeLabel = await screen.findByText("本地客户端 v0.1.0");
+    const statusPill = runtimeLabel.closest(".source-status");
+    expect(statusPill?.closest(".settings-head")).not.toBeNull();
+    expect(entry.previousElementSibling).toBe(statusPill);
+    expect(entry.parentElement?.classList.contains("collection-detail-actions")).toBe(true);
+    expect(entry.getAttribute("title")).toBe("发现新版本 v0.3.0");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const aboutVersion = await screen.findByText("BiliMusic Next v0.1.0");
+    const about = aboutVersion.closest("#settings-about");
+    expect(about).not.toBeNull();
+    expect(about?.querySelector(".version-update-entry")).toBeNull();
     expect(notify).not.toHaveBeenCalled();
   });
 

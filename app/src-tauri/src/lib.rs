@@ -11,6 +11,7 @@ mod local_media;
 mod online_lyrics;
 mod session_crypto;
 mod storage;
+mod updater;
 mod user_data;
 mod window_shell;
 
@@ -54,6 +55,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let cover_cache_dir = app.path().app_cache_dir()?.join("covers");
             let media =
@@ -148,7 +150,9 @@ pub fn run() {
             bilibili::favorites::add_bilibili_favorite,
             bilibili::favorites::create_bilibili_favorite_folder,
             bilibili::favorites::delete_bilibili_favorite_folder,
-            bilibili::favorites::remove_bilibili_favorite_items
+            bilibili::favorites::remove_bilibili_favorite_items,
+            updater::check_for_update,
+            updater::install_update
         ])
         .run(context)
         .expect("error while running tauri application");

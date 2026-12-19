@@ -10,6 +10,7 @@
 - 歌单、我喜欢的音乐、播放历史、最近播放和完整播放队列。
 - B 站歌曲下载：原生 FLAC 保留、MP4 封装 FLAC 无损提取、AAC 转 MP3 320K，支持断点续传、失败重试和标签写入。
 - 下载内容管理：自定义目录、打开文件夹、定位文件、单曲/全部清理。
+- 应用内自动更新：进入设置页时后台检查 GitHub Releases，只有发现新版本时才在页头「本地客户端 vX.Y.Z」状态胶囊后显示「新版本✨」；点击并确认后自动下载、校验签名、安装并重启，保留账号与本地数据。
 
 ## 技术栈
 
@@ -49,11 +50,11 @@ cargo test --lib
 cd app
 npx tauri build --debug --no-bundle
 
-# 正式发布用 release 构建
-npx tauri build --no-bundle
+# 本机生成 NSIS 安装包（正式渠道由 CI 构建，需配置签名密钥）
+npx tauri build --bundles nsis
 ```
 
-产物位于 `app/src-tauri/target/<profile>/bilimusic-next.exe`。安装、桌面快捷方式和数据目录约定见根目录 `项目索引.md`。
+debug 产物位于 `app/src-tauri/target/debug/bilimusic-next.exe`。正式发行由推送 `vX.Y.Z` 标签触发 `.github/workflows/release.yml`：`tauri-action` 构建 NSIS 安装包、生成更新签名与 `latest.json` 并发布 GitHub Release。`--no-bundle` 不会产出安装包或更新签名，不能作为自动更新发行渠道。签名密钥、标签校验、安装与数据目录约定见根目录 `项目索引.md`。
 
 ## 数据位置
 

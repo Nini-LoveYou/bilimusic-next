@@ -36,6 +36,7 @@
     "targets": [
       "nsis"
     ],
+    "createUpdaterArtifacts": true,
     "windows": {
       "nsis": {
         "installMode": "currentUser"
@@ -48,5 +49,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI0QTU0M0YzRTQ2ODJEREIKUldUYkxXams4ME9sSk1zeWZxU3ZrQUYxbGNvUzdHNFJ3NmxsZnBQemlwbGx6dXFReC9BZHk5YjcK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

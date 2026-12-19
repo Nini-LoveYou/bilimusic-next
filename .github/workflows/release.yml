@@ -1,0 +1,86 @@
+name: Release
+
+# 发布方式见 项目索引.md「版本与发行」：升版 -> 提交 -> 打 vX.Y.Z 标签 -> 推送标签。
+# 标签触发后由 tauri-action 生成已签名的 NSIS 安装包、.sig 与应用内更新用的 latest.json。
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows:
+    name: Windows NSIS 安装包与更新签名
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "app/src-tauri -> target"
+
+      - name: Check release tag matches app version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content -LiteralPath app/src-tauri/tauri.conf.json -Raw -Encoding utf8 | ConvertFrom-Json).version
+          $expectedTag = "v$version"
+          if ($env:RELEASE_TAG -cne $expectedTag) {
+            throw "发布标签 $env:RELEASE_TAG 与应用版本 $expectedTag 不一致。先用 scripts/bump-version.ps1 升版，再提交并打 $expectedTag 标签。"
+          }
+          Write-Host "发布版本：$env:RELEASE_TAG"
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Frontend tests
+        working-directory: app
+        run: npm test
+
+      - name: Rust unit tests
+        working-directory: app/src-tauri
+        run: cargo test --lib
+
+      - name: Build NSIS installer, sign updater artifacts and publish GitHub Release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # 编译进应用，安装后始终从本仓库最新正式 Release 检查更新。
+          BILIMUSIC_UPDATER_ENDPOINT: "https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
+        with:
+          projectPath: app
+          args: --bundles nsis
+          tagName: ${{ github.ref_name }}
+          releaseName: "BiliMusic Next ${{ github.ref_name }}"
+          releaseBody: |
+            Windows 正式版。安装后可在「偏好与设置 → 关于 → 软件更新」检查并自动更新到新版本。
+
+            完整的版本改动见仓库的 变更日志.md。
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          uploadUpdaterSignatures: true

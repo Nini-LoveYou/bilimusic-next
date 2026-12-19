@@ -1,4 +1,4 @@
-/* v1.18 ｜ 2026-12-19 ｜ 增加本地音乐拖拽导入浮层 */
+/* v1.21 ｜ 2026-12-19 ｜ 「新版本✨」移到设置页头状态胶囊后，仅有新版时显示 */
 
     :root {
       color-scheme: light;
@@ -5376,6 +5376,90 @@
     .playlist-confirm-copy strong { color: var(--ink); font-weight: 650; }
     .playlist-confirm-modal .playlist-create-actions { margin-top: 18px; }
 
+    .update-dialog .playlist-confirm-copy p + p { margin-top: 8px; }
+
+    .update-release-notes {
+      margin-top: 15px;
+      padding: 12px 13px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--panel-soft);
+    }
+
+    .update-release-notes > strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.71875rem;
+      font-weight: 650;
+    }
+
+    .update-release-body {
+      max-height: 176px;
+      overflow-y: auto;
+      color: var(--muted);
+      font-size: 0.71875rem;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted) 30%, transparent) transparent;
+    }
+
+    .update-dialog .update-dialog-hint { color: var(--muted); }
+
+    .update-progress {
+      margin-top: 16px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--panel-soft);
+    }
+
+    .update-progress-track {
+      position: relative;
+      height: 6px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--line) 72%, transparent);
+    }
+
+    .update-progress-track i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+      transition: width .18s ease;
+    }
+
+    .update-progress.is-indeterminate .update-progress-track i {
+      width: 38%;
+      animation: download-task-scan 1.8s ease-in-out infinite;
+    }
+
+    .update-dialog .update-progress-detail {
+      margin: 9px 0 0;
+      color: var(--muted);
+      font-size: 0.71875rem;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.5;
+    }
+
+    .update-dialog .update-dialog-error {
+      padding: 10px 12px;
+      border: 1px solid rgba(180, 72, 67, .28);
+      border-radius: 13px;
+      background: rgba(180, 72, 67, .08);
+      color: #b44843;
+      overflow-wrap: anywhere;
+    }
+
+    [data-theme="dark"] .update-dialog .update-dialog-error {
+      border-color: rgba(225, 110, 103, .36);
+      background: rgba(205, 92, 86, .16);
+      color: #ec8a84;
+    }
+
     .download-remove-option {
       display: flex;
       align-items: flex-start;
@@ -8648,6 +8732,33 @@
       white-space: nowrap;
     }
 
+    .version-update-entry {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      height: 34px;
+      padding: 0 13px;
+      border: 1px solid var(--inverse-bg);
+      border-radius: 999px;
+      color: var(--inverse-ink);
+      background: var(--inverse-bg);
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 680;
+      letter-spacing: .01em;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background .16s ease, transform .16s ease, opacity .16s ease;
+    }
+
+    .collection-detail-actions > .version-update-entry { flex: 0 0 auto; }
+    .version-update-entry:hover:not(:disabled) { background: color-mix(in srgb, var(--inverse-bg) 86%, var(--accent)); }
+    .version-update-entry:active:not(:disabled) { transform: scale(.96); }
+    .version-update-entry:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+    .version-update-entry:disabled { cursor: wait; opacity: .56; }
+
     .settings-row-actions {
       display: flex;
       justify-content: flex-end;
@@ -8689,7 +8800,6 @@
     .settings-button:disabled { opacity: .46; cursor: default; }
     .settings-button.is-danger { color: var(--settings-coral); border-color: color-mix(in srgb, var(--settings-coral) 28%, var(--line)); }
     .settings-button.is-danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--settings-coral) 44%, var(--line)); background: color-mix(in srgb, var(--settings-coral) 7%, var(--panel)); }
-
     /* 分段胶囊：与下拉入口完全同高、同圆角、同字号。 */
     .settings-segmented {
       display: flex;

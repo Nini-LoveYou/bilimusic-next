@@ -1,4 +1,4 @@
-// v2.0 ｜ 2026-12-18 ｜ 设置页整体重排：左侧分类索引 + 右侧单列分区，统一控件尺寸，去掉重复信息
+// v2.1 ｜ 2026-12-19 ｜ 设置页整体重排：左侧分类索引 + 右侧单列分区，统一控件尺寸，去掉重复信息
 
 import {
   useCallback,
@@ -67,6 +67,7 @@ import { Icon } from "./Icon";
 import { qualityFaces } from "./QualityPicker";
 import { SettingsSelect, type SettingsSelectOption } from "./SettingsSelect";
 import { ShortcutSettings } from "./ShortcutSettings";
+import { UpdateEntry } from "./UpdateEntry";
 import {
   applyUserDataBackup,
   exportUserDataBackupToFile,
@@ -576,6 +577,7 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             <span className="dot" aria-hidden="true" />
             {meta ? `本地客户端 v${meta.version}` : "正在启动本地服务"}
           </span>
+          <UpdateEntry />
         </div>
       </header>
 
@@ -921,15 +923,6 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
                     ? `${meta.name} v${meta.version}`
                     : "正在读取版本信息"}
                 </span>
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-copy">
-                  <strong>更新方式</strong>
-                  <small>
-                    下载新版本安装包后覆盖安装。当前未配置自动更新源；账号、歌单、下载与设置数据都会保留。
-                  </small>
-                </div>
-                <span className="settings-value">手动覆盖安装</span>
               </div>
             </div>
           </section>
