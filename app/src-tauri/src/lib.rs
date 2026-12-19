@@ -1,4 +1,4 @@
-// v1.6 ｜ 2026-12-16 ｜ 恢复窗口系统热键：窗口隐藏时键盘钩子兜底唤起
+// v1.7 ｜ 2026-12-19 ｜ 主窗关闭显式退出应用，修复最小化恢复后残留隐藏窗口导致后台不退出
 
 mod audio_convert;
 mod bilibili;
@@ -56,6 +56,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                // 最小化会创建并保留两个隐藏的灵动岛窗口；恢复后关闭主窗时，
+                // 不能让它们继续撑着事件循环，否则窗口消失但后台进程还在。
+                api.prevent_close();
+                window.app_handle().exit(0);
+            }
+        })
         .setup(|app| {
             let cover_cache_dir = app.path().app_cache_dir()?.join("covers");
             let media =
