@@ -1,5 +1,3 @@
-// v1.5 ｜ 2026-12-15 ｜ 进度条预览式拖动定位，圆点按需浮现
-
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePlayerStore, type PlayMode } from "../playerStore";
 import { useLikePulse } from "../useLikePulse";

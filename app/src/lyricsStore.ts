@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 曲目歌词存库：自动匹配/手动挑选的结果与字幕语言 override，zustand persist
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 

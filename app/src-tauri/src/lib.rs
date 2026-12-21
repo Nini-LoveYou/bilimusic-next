@@ -1,5 +1,3 @@
-// v1.7 ｜ 2026-12-19 ｜ 主窗关闭显式退出应用，修复最小化恢复后残留隐藏窗口导致后台不退出
-
 mod audio_convert;
 mod bilibili;
 mod clipboard;

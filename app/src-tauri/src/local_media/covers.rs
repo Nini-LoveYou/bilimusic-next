@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 封面缓存、远程封面命令、缓存统计与清理（从 local_media.rs 拆出）
-
 use super::*;
 use axum::http::header;
 use image::{DynamicImage, GenericImageView, ImageFormat, imageops::FilterType};

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-06 ｜ 错误边界兜底界面、错误上报与诊断复制
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-19 ｜ 版本号后的「新版本✨」入口：后台自动检查，仅有新版时出现
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkForUpdate,

@@ -1,4 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 悬停卡片窗：独立窗口只 show/hide 不 resize，杜绝缩窗闪白
 //
 // 运行在 "island-card" 窗口。与胶囊窗一样绝不 import playerStore；
 // 快照/控制走事件桥，悬停进出上报给 Rust 统一管宽限收起。

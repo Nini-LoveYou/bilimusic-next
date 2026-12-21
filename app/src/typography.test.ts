@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v2.0 ｜ 2026-12-13 ｜ 字号偏好的读写、应用与订阅（内置字体已移除）
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

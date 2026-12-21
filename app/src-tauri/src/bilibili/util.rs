@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ B 站通用校验、文本处理与错误映射（从 bilibili.rs 拆出）
-
 pub(super) fn valid_bvid(value: &str) -> bool {
     (10..=16).contains(&value.len())
         && value.starts_with("BV")

@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-18 ｜ 用户数据 JSON 备份：歌单/历史/设置导出脱敏、校验、导入应用
-
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { applyAccentHue, clampAccentHue, readStoredAccentHue } from "./accentTheme";

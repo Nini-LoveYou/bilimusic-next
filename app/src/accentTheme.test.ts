@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-13 ｜ 主题强调色色相的读写、应用、订阅与对比度约束
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

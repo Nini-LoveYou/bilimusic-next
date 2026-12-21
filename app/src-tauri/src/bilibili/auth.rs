@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 扫码登录、账号读取、退出与会话迁移（从 bilibili.rs 拆出）
-
 use super::models::{BiliAccount, BiliLoginPoll, BiliLoginQr, LoginPollData, LoginQrData, NavData};
 use super::util::normalize_cover_url;
 use super::{API_BASE, BilibiliClient};

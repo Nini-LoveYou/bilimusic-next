@@ -1,5 +1,3 @@
-// v1.6 ｜ 2026-12-16 ｜ 吞抬起后补发注入抬起复位系统按键态，修复 Alt 卡长按
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 

@@ -1,11 +1,9 @@
-// v1.0 ｜ 2026-12-12 ｜ 退场动画：浮层先淡出再卸载，页面切换先淡出再换内容
-
 import { useEffect, useRef, useState } from "react";
 
 /** 浮层退场时长，对应 App.css 中各 `*-out` 关键帧。 */
 export const EXIT_MS = 190;
 
-/** 页面切换的淡出时长；加上进场 0.28s 后总时长约 0.39s，比原先只有进场的 0.42s 略快。 */
+/** 页面切换的淡出时长；与进场动画合计约 0.39s。 */
 export const VIEW_EXIT_MS = 110;
 
 /**

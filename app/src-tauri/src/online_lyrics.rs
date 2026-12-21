@@ -1,4 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 在线歌词三源（lrclib/网易云/QQ音乐）匿名链路：聚合候选与按 id 取词
 // 接口规格参照 licpp/BiliMusic-Desktop 实测：网易云匿名搜索/歌词、QQ musics.fcg zzc 签名、
 // QQ 歌词 qrc=0 取 base64 明文 LRC（不移植自定义 DES 的 QRC 解密）。
 
@@ -583,28 +582,5 @@ mod tests {
             "aggregated search took {:?}",
             started.elapsed()
         );
-    }
-
-    #[tokio::test]
-    #[ignore = "probe: single-char core title"]
-    async fn probe_single_char_title_queries() {
-        for (title, artist) in [
-            ("圆", "AGA"),
-            ("圆", ""),
-            ("雨爱", "杨丞琳"),
-            ("雨爱", ""),
-            ("ヤキモチ", "高桥优"),
-            ("ヤキモチ", ""),
-            ("在百万豪装录音棚大声听 AGA《圆》【Hi-res】", "JLRS-LeoFM"),
-        ] {
-            let found = super::search_online_lyrics(title.into(), artist.into(), 240.0)
-                .await
-                .unwrap_or_default();
-            eprintln!(
-                "PROBE q=({title},{artist}) n={} top={:?}",
-                found.len(),
-                found.iter().take(4).map(|c| (c.provider.as_str(), c.title.as_str(), c.artist.as_str(), c.duration_seconds)).collect::<Vec<_>>()
-            );
-        }
     }
 }

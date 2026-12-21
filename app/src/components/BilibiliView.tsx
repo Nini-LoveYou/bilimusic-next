@@ -1,5 +1,3 @@
-// v1.7 ｜ 2026-12-15 ｜ 标签轨只留白底描边的批量管理，批量加入歌单复用保存弹窗
-
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {

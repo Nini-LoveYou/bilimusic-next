@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-06 ｜ B 站音频下载、续传、暂停取消与离线索引登记
-
 use super::models::BiliDownload;
 use super::util::network_error;
 use super::{BilibiliClient, WEB_BASE};

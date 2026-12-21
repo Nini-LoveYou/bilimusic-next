@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-18 ｜ 灵动岛贴边偏好：默认右侧，左侧为可选项
-
 const SIDE_STORAGE_KEY = "bilimusic-island-side";
 const SIDE_CHANGE_EVENT = "bilimusic-island-side-change";
 

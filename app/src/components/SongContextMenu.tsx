@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
-
 import {
   createContext,
   useCallback,

@@ -1,5 +1,3 @@
-// v1.6 ｜ 2026-12-19 ｜ 音量淡入淡出（200ms / 300ms）；dev 热更新时整页重载，避免旧 Audio 残留
-
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { reportErrorOnce } from "./errorReporting";
@@ -403,7 +401,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
   // —— 音量淡入淡出 ——
   // 只动 HTMLAudioElement.volume：起播 200ms 淡入、暂停 300ms 淡出到 0 再 pause。
-  // 第一版 60 / 100ms 用户实听「没感觉有区别」，所以拉到能听出来的长度。
   // 窗口隐藏时 Chromium 会节流定时器，隐藏状态直接落到目标音量，避免停在半路。
   const FADE_IN_MS = 200;
   const FADE_OUT_MS = 300;
@@ -1010,7 +1007,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     previous: async () => {
       const { queue, currentIndex, playMode } = get();
       if (queue.length === 0) return;
-      // 上一首永远切上一首：不做「播放超 3 秒先回开头」那套，用户明确不要。
+      // 上一首永远切上一首：不做「播放超 3 秒先回开头」。
       if (playMode === "shuffle" && shuffleHistory.length > 0) {
         const previousIndex = shuffleHistory.pop();
         if (previousIndex !== undefined && previousIndex < queue.length) {
@@ -1115,7 +1112,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   };
 });
 
-// 把播放状态同步给系统 SMTC（眠屿、音量浮窗、媒体键都从这里读）。
+// 把播放状态同步给系统 SMTC（媒体键、系统媒体浮窗都从这里读）。
 bindMediaSession(usePlayerStore);
 
 // 开发态热更新保护：Vite 的 React Fast Refresh 会经由 App.tsx 重新执行本模块，

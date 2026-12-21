@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 从剪贴板文本识别 B 站视频编号与分享链接
-
 export interface BilibiliShareVideo {
   kind: "video";
   bvid: string;

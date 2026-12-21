@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ B 站视频信息类型与播放曲目构造，供搜索页和分享识别共用
-
 import type { PlayerTrack } from "./playerStore";
 
 export interface BiliVideoPart {

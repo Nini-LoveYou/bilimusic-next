@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 读取剪贴板文本与序列号，供前端识别 B 站分享内容
-
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]

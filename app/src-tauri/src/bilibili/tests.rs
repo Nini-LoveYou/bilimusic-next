@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ B 站客户端既有单元测试与联网回归（从 bilibili.rs 拆出）
-
 use super::download::{audio_download_extension, download_audio_url, download_cover_url};
 use super::favorites::FavoriteCacheStore;
 use super::models::{

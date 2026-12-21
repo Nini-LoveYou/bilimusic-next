@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 歌名/歌手清洗与歌词查询序列：B 站长怪标题 → 核心歌名 + 真歌手
-
 import type { PlayerTrack } from "./playerStore";
 
 export interface SongQuery {

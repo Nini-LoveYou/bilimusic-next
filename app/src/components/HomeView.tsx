@@ -132,8 +132,7 @@ export function HomeView({
   // 第一次定位直接落位，之后才用平滑滚动，免得进页面时列表自己滑一下。
   const queueScrollReady = useRef(false);
 
-  // 队列卡只露 4 行，但整条队列都渲染在里面。切歌时把当前曲目平滑滚到
-  // 第二个位置——原来是把 4 行切片整体挪一格，所以看着像整块跳了一下。
+  // 队列卡只露 4 行，但整条队列都渲染在里面。切歌时把当前曲目平滑滚到第二个位置。
   useLayoutEffect(() => {
     const list = queueListRef.current;
     if (!list || list.children.length === 0) return;

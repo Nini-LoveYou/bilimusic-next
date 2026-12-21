@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-12 ｜ 页面顶部显示进行中的下载任务与进度
-
 import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,

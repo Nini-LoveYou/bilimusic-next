@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 下载完成提示：全部任务完成后弹出，5 秒自动收起
-
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useDownloadStore } from "../downloadStore";

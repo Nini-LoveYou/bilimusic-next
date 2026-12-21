@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 剪贴板识别到 B 站视频时的播放确认弹窗
-
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import {

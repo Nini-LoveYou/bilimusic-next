@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-19 ｜ 自动更新展示辅助：版本格式、下载量与进度文案
-
 import { describe, expect, it } from "vitest";
 import {
   formatUpdateBytes,

@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 在线歌词自动选择：标题/歌手/时长打分，宁缺勿错
-
 import type { LyricCandidate } from "./lyricsOnline";
 import type { PlayerTrack } from "./playerStore";
 import { cleanSongTitle, extractArtist } from "./songQuery";

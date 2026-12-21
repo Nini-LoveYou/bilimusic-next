@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-06 ｜ 本地曲库追加下载歌曲的去重测试
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {

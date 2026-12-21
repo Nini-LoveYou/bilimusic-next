@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-12 ｜ 下载内容页：进行中任务与进度
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

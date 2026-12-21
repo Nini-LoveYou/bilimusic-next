@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 收藏夹读写、分页与本地缓存（从 bilibili.rs 拆出）
-
 use super::models::{
     BiliFavoriteFolder, BiliFavoriteFoldersCache, BiliFavoriteMedia, BiliFavoritePage,
     BiliFavoritePageCache, CreatedFavoriteFolder, FavoriteFolderInfo, FavoriteFolderListData,

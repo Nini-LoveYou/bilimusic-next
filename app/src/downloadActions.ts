@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-06 ｜ 下载并发队列、暂停取消、重试与离线索引
-
 import { invoke } from "@tauri-apps/api/core";
 import {
   createDownloadId,

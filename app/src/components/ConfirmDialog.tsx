@@ -4,7 +4,7 @@ import { ModalOverlay } from "./ModalOverlay";
 
 interface ConfirmDialogProps {
   open: boolean;
-  /** 省略时标题上方不再显示那行小字。 */
+  /** 省略时不显示标题上方的小字。 */
   eyebrow?: string;
   title: string;
   confirmLabel: string;

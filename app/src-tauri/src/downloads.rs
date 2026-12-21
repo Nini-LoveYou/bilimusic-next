@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-06 ｜ 下载设置、暂停取消控制与离线索引
-
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{

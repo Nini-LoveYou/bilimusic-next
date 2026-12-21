@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-06 ｜ jsdom 环境保留原生 DOM，仅 node 环境使用最小桩
-
 class MemoryStorage {
   private data = new Map<string, string>();
 

@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 歌词来源服务层：B 站字幕与在线歌词候选的 invoke 封装
-
 import { invoke } from "@tauri-apps/api/core";
 
 export interface SubtitleChoice {

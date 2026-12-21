@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 前端错误日志落盘、诊断导出、日志目录与数据目录入口
-
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},

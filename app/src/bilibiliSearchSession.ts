@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ B 站搜索会话缓存：视图卸载后回到页面仍保留上一次的搜索现场
-
 import type { BiliVideoDetail, BiliVideoPart } from "./bilibiliTrack";
 
 export interface BiliSearchItem {

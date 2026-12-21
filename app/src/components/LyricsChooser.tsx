@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 歌词挑选器：B 站字幕语言 + 在线候选手动选定存库
-
 import { Fragment, useEffect, useRef, useState } from "react";
 import { buildLyricQueries, cleanSongTitle } from "../songQuery";
 import {

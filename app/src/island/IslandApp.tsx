@@ -1,4 +1,3 @@
-// v2.0 ｜ 2026-12-15 ｜ 胶囊窗：封面+歌词/歌名一行字；悬停只上报，卡片在独立窗
 //
 // 这个组件运行在独立的 "island" 窗口里，绝不能 import playerStore——
 // 那个模块一加载就会 new Audio()，会破坏「全局只有一个播放音频元素」的约束。
@@ -6,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { emit, emitTo, listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Icon, IconSprite } from "../components/Icon";
 import "../App.css";
@@ -14,7 +13,6 @@ import {
   EMPTY_ISLAND_SNAPSHOT,
   ISLAND_BACKGROUND_EVENT,
   ISLAND_READY_EVENT,
-  ISLAND_RESET_EVENT,
   ISLAND_STATE_EVENT,
   type IslandSnapshot,
 } from "./protocol";
@@ -62,29 +60,14 @@ export function IslandApp() {
     const unlistenState = listen<IslandSnapshot>(ISLAND_STATE_EVENT, (event) => {
       setSnapshot(event.payload);
     });
-    const unlistenReset = listen(ISLAND_RESET_EVENT, () => {});
     void emitTo("main", ISLAND_READY_EVENT).catch(() => {});
     return () => {
       disposed = true;
       void unlistenState.then((off) => {
         if (disposed) off();
       });
-      void unlistenReset.then((off) => {
-        if (disposed) off();
-      });
     };
   }, []);
-
-  // 心跳诊断：每 2 秒向 Rust 报一次自身状态，卡死时用来定位是哪层断了。
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      void emit("island:ping", {
-        hasTrack: snapshot.hasTrack,
-        playing: snapshot.isPlaying,
-      }).catch(() => {});
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [snapshot.hasTrack, snapshot.isPlaying]);
 
   const { hasTrack, title, coverUrl, lyric } = snapshot;
   const displayTitle = hasTrack ? title : "未在播放";

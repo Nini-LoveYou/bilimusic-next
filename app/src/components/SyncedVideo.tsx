@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 沉浸式播放页视频画面：muted video 跟随音频主时钟，解码出帧后才淡入
-
 import { memo, useEffect, useRef, useState } from "react";
 import { playbackClock, usePlayerStore } from "../playerStore";
 

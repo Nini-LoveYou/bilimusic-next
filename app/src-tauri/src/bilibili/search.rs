@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ B 站搜索、音乐筛选与相关度重排（从 bilibili.rs 拆出）
-
 use super::models::{BiliSearchItem, BiliSearchPage, SearchData, SearchVideo};
 use super::util::{clean_html, normalize_cover_url, parse_duration, valid_bvid};
 use super::{

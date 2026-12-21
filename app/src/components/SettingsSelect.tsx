@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 设置页下拉：复用播放音质浮层（quality-pop）的视觉语言，替代原生 select
-
 import {
   useEffect,
   useLayoutEffect,

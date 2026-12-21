@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-12 ｜ 标题栏拖动改由自己发送系统消息，避免窗口永久拖不动
-
 use tauri::WebviewWindow;
 
 /// 开始拖动窗口（标题栏拖动区域调用）。
@@ -69,7 +67,6 @@ fn drag(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|error| error.to_string())
 }
 
-// v1.1 ｜ 2026-12-08 ｜ 不透明窗口使用系统圆角，保留 ClearType 文本渲染
 //
 // 透明窗口会让 WebView2 以透明表面合成，Windows 因而退化为灰度抗锯齿，
 // 小字号中文笔画容易发糊。窗口改为不透明后，用 DWM 系统圆角保证边缘平滑。

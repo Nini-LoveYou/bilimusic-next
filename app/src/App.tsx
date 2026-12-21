@@ -1,5 +1,3 @@
-// v1.10 ｜ 2026-12-16 ｜ 窗口快捷键一键收放；单独修饰键按下抬起才触发
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";

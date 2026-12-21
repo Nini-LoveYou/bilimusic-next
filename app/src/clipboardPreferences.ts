@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 剪贴板分享识别的开关读写与跨组件同步
-
 const WATCH_STORAGE_KEY = "bilimusic-clipboard-watch";
 const WATCH_CHANGE_EVENT = "bilimusic-clipboard-watch-change";
 

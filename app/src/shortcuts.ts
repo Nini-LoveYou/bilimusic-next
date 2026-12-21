@@ -1,5 +1,3 @@
-// v1.4 ｜ 2026-12-16 ｜ 窗口动作合并为一键收放；支持单独左右修饰键成绑定
-
 export type ShortcutActionId =
   | "play-pause"
   | "seek-back"

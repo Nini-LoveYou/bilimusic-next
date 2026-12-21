@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ B站页音质选择：自定义浮层面板替代原生 select
-
 import {
   useEffect,
   useLayoutEffect,

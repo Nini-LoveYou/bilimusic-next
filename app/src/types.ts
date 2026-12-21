@@ -1,8 +1,6 @@
-// v1.1 ｜ 2026-12-06 ｜ SourceKey 移除 flac
-
 export type Theme = "light" | "dark";
 
-// 顶栏的两个导入来源。首页不在其中——它已经回到侧栏，跟歌单那些平级。
+// 顶栏的两个导入来源（首页在侧栏，不在其中）。
 export type SourceKey = "bilibili" | "local";
 
 export type RailKey =

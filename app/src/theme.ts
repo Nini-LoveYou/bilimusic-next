@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 主题读写与跨组件同步事件
-
 import type { Theme } from "./types";
 
 const THEME_STORAGE_KEY = "bilimusic-theme";

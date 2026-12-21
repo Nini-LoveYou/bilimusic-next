@@ -1,5 +1,3 @@
-// v1.3 ｜ 2026-12-06 ｜ B 站客户端入口；账号、搜索、播放、下载、收藏夹拆分到子模块
-
 use reqwest::{
     Client, Url,
     cookie::{CookieStore, Jar},

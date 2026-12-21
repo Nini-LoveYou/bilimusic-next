@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-12 ｜ 搜索会话缓存：顶栏请求只消费一次，其余切页沿用快照
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {

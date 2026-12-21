@@ -1,4 +1,3 @@
-// v2.0 ｜ 2026-12-15 ｜ 双窗口：胶囊窗恒定 44px 不resize，卡片窗悬停 show/hide
 //
 // Windows 不允许把外部内容真正嵌进任务栏（Win11 任务栏是 Explorer 的 XAML），
 // 所以胶囊是一个无边框透明置顶小窗，贴在任务栏空白区（默认右侧锚托盘簇左缘，
@@ -56,10 +55,8 @@ pub struct IslandState {
 /// 完成窗口创建——同步跑就是自己等自己，主线程死锁，所有窗口操作全卡死。
 #[tauri::command]
 pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
-    eprintln!("[island] enter: begin");
     let window = ensure_window(&app, Kind::Pill)?;
     let _card = ensure_window(&app, Kind::Card)?;
-    eprintln!("[island] enter: windows ready");
     let state = app.state::<IslandState>();
     state.hover_gen.fetch_add(1, Ordering::SeqCst);
     state.card_x.store(i32::MIN, Ordering::Relaxed);
@@ -72,11 +69,9 @@ pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
     hide_card(&app);
     window.show().map_err(|error| error.to_string())?;
     assert_topmost(&window);
-    eprintln!("[island] enter: island shown");
     if let Some(main) = app.get_webview_window("main") {
         main.hide().map_err(|error| error.to_string())?;
     }
-    eprintln!("[island] enter: main hidden");
     state.active.store(true, Ordering::Relaxed);
     Ok(())
 }
@@ -84,7 +79,6 @@ pub async fn island_enter(app: tauri::AppHandle) -> Result<(), String> {
 /// 点胶囊回主窗口：隐藏两窗，恢复并聚焦主窗口。async 理由同 island_enter。
 #[tauri::command]
 pub async fn island_leave(app: tauri::AppHandle) -> Result<(), String> {
-    eprintln!("[island] leave: begin");
     let state = app.state::<IslandState>();
     state.active.store(false, Ordering::Relaxed);
     state.hover_gen.fetch_add(1, Ordering::SeqCst);
@@ -132,7 +126,7 @@ pub async fn island_hover_enter(
     Ok(())
 }
 
-/// 悬停离开：宽限 180ms 再收卡片，期间任一窗 enter 都取消。
+/// 悬停离开：宽限 HOVER_GRACE_MS 再收卡片，期间任一窗 enter 都取消。
 #[tauri::command]
 pub async fn island_hover_leave(app: tauri::AppHandle) -> Result<(), String> {
     let generation = app.state::<IslandState>().hover_gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -156,7 +150,6 @@ pub async fn island_hover_leave(app: tauri::AppHandle) -> Result<(), String> {
 /// 设置贴边：立即重算两窗位置；右侧锚托盘簇左缘，图标增减由巡检每秒跟随。
 #[tauri::command]
 pub async fn island_set_side(app: tauri::AppHandle, right: bool) -> Result<(), String> {
-    eprintln!("[island] set_side: right={right}");
     app.state::<IslandState>().right.store(right, Ordering::Relaxed);
     if let Some(pill) = app.get_webview_window(ISLAND_LABEL) {
         position(&pill, Kind::Pill);
@@ -237,12 +230,6 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
         right: AtomicBool::new(true),
         card_x: std::sync::atomic::AtomicI32::new(i32::MIN),
     });
-    {
-        use tauri::Listener;
-        app.listen("island:ping", move |event| {
-            eprintln!("[island] ping {}", event.payload());
-        });
-    }
     install_tray(app)?;
     spawn_watcher(app.clone());
     Ok(())
@@ -261,11 +248,9 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
-                eprintln!("[island] tray: show");
                 show_main(app);
             }
             "quit" => {
-                eprintln!("[island] tray: quit");
                 app.exit(0);
             }
             _ => {}
@@ -277,7 +262,6 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                eprintln!("[island] tray: left click");
                 show_main(tray.app_handle());
             }
         });

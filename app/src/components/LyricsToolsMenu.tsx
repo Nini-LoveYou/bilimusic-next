@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-18 ｜ 歌词工具菜单：单字「词」触发，收纳来源、语言、偏移与挑选
-
 import { useEffect, useRef, useState } from "react";
 import type { SubtitleChoice } from "../lyricsOnline";
 import type { LyricsKind } from "../useTrackLyrics";

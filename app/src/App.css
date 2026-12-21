@@ -1,10 +1,7 @@
-/* v1.21 ｜ 2026-12-19 ｜ 「新版本✨」移到设置页头状态胶囊后，仅有新版时显示 */
-
     :root {
       color-scheme: light;
-      /* 外壳三行栅格。播放栏高度单独提出来，提示条和下载面板的位置
-         都从它推算——它们和内容区下边框之间只差 16px 间距，
-         写死像素会正好骑在那条线上。 */
+      /* 外壳三行栅格。播放栏高度单独提出来，提示条和下载面板的定位都从它推算，
+         写死像素容易骑在内容区下边框上。 */
       --shell-top-h: 82px;
       --player-row-h: 92px;
       --shell-gap: 16px;
@@ -12,11 +9,7 @@
       --app-font: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
       --font-scale: 1;
       --canvas: #ffffff;
-      --page-a: #dff1f5;
-      --page-b: #f3f5f1;
-      --page-c: #f8ece8;
       --shell: #ffffff;
-      --shell-border: #edf0ef;
       --panel: #ffffff;
       /* 全站浅底（悬停、分段轨道、快捷键面板、选项等）统一用偏冷的浅灰，
          不再用原来偏绿的 #f5f6f3。列表行 hover 单独用略偏蓝的 --row-hover。 */
@@ -42,7 +35,6 @@
       --accent-soft: hsl(var(--accent-hue) 100% 95.9%);
       --teal: #61d9d0;
       --coral: #ff745f;
-      --lime: #d8f38a;
       /* 品牌标只有线条色随主题走；那个青绿点写死在 .app-logo-dot 里，两种主题同一个色。 */
       --brand-ink: #0d1314;
       --focus: hsl(var(--accent-hue) 81% var(--accent-light) / .28);
@@ -58,11 +50,7 @@
     [data-theme="dark"] {
       color-scheme: dark;
       --canvas: #050505;
-      --page-a: #050505;
-      --page-b: #050505;
-      --page-c: #050505;
       --shell: #0b0b0c;
-      --shell-border: #202023;
       --panel: #101012;
       --panel-soft: #19191c;
       --row-hover: #19191c;
@@ -176,7 +164,6 @@
     .top-tools,
     .search-box,
     .account,
-    .play-state,
     .queue-meta,
     .source-status,
     .player-meta,
@@ -185,7 +172,6 @@
     .track-actions,
     .view-head,
     .player-transport,
-    .lyrics-line,
     .now-flag {
       display: flex;
       align-items: center;
@@ -994,8 +980,6 @@
     }
 
     .rail-item.is-active .badge { border-color: var(--inverse-bg); }
-    .rail-spacer,
-    .rail-divider { display: none; }
 
     .main-panel {
       position: relative;
@@ -2117,17 +2101,6 @@
     .home-playlist-cover.collection-create-cover .icon { width: 32px; height: 32px; }
     .home-playlist-card:hover .collection-create-cover { border-color: var(--accent); }
 
-    .source-pill {
-      align-self: center;
-      padding: 5px 8px;
-      border-radius: 999px;
-      color: var(--muted);
-      background: var(--panel-soft);
-      font-size: 0.75rem;
-      font-weight: 540;
-      white-space: nowrap;
-    }
-
     .source-page {
       min-height: 100%;
       display: flex;
@@ -2135,95 +2108,6 @@
     }
 
     .source-page .view-head { margin-bottom: 24px; }
-
-    .source-stage {
-      position: relative;
-      flex: 1;
-      min-height: 390px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      background:
-        radial-gradient(circle at 50% 10%, var(--accent-soft), transparent 30%),
-        var(--panel-soft);
-      text-align: center;
-    }
-
-    .source-stage::before,
-    .source-stage::after {
-      content: "";
-      position: absolute;
-      width: 280px;
-      height: 280px;
-      border: 1px solid var(--line);
-      border-radius: 50%;
-      pointer-events: none;
-    }
-
-    .source-stage::before { left: -140px; bottom: -150px; }
-    .source-stage::after { right: -150px; top: -160px; }
-
-    .source-symbol {
-      position: relative;
-      display: grid;
-      place-items: center;
-      width: 66px;
-      height: 66px;
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      color: var(--ink);
-      background: var(--panel);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .source-symbol .icon { width: 27px; height: 27px; }
-
-    .source-stage h2 {
-      position: relative;
-      margin: 18px 0 0;
-      font-size: 1.3125rem;
-      letter-spacing: -.025em;
-      font-weight: 670;
-    }
-
-    .source-stage p {
-      position: relative;
-      max-width: 420px;
-      margin: 8px 20px 0;
-      color: var(--muted);
-      font-size: 0.875rem;
-      line-height: 1.65;
-    }
-
-    .stage-action {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 42px;
-      margin-top: 19px;
-      padding: 0 17px;
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      color: var(--ink);
-      background: var(--panel);
-      font-size: 0.8125rem;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .stage-action:hover { border-color: var(--accent); }
-    .stage-action:disabled {
-      cursor: wait;
-      opacity: .62;
-    }
-    .stage-action .icon { width: 15px; height: 15px; }
 
     .bili-page .view-head { margin-bottom: 18px; }
 
@@ -2577,18 +2461,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .bili-part-play {
-      display: grid;
-      place-items: center;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-    }
-
-    .bili-part-play .icon { width: 12px; height: 12px; fill: currentColor; }
-
     /* 搜索结果与「音乐优先 / 全部 B站」并成一条标签轨：
        未搜索时整条不出现，搜索后当前范围用下划线压在这道细线上。 */
     .bili-results-bar {
@@ -2663,16 +2535,6 @@
     .bili-results-tabs button.is-active::after {
       opacity: 1;
       transform: scaleX(1);
-    }
-
-    .bili-anonymous {
-      flex: 0 0 auto;
-      padding: 5px 9px;
-      border-radius: 999px;
-      color: var(--muted);
-      background: var(--panel-soft);
-      font-size: 0.71875rem;
-      white-space: nowrap;
     }
 
     .bili-results-tools {
@@ -2942,42 +2804,6 @@
       padding-right: 6px;
     }
 
-    .bili-result-save,
-    .bili-result-play {
-      display: grid;
-      place-items: center;
-      width: 30px;
-      height: 30px;
-      padding: 0;
-      border-radius: 50%;
-      cursor: pointer;
-      transition: transform .16s ease, opacity .16s ease, background .16s ease;
-    }
-
-    .bili-result-save {
-      border: 1px solid var(--line);
-      color: var(--ink);
-      background: var(--panel);
-      font-size: 1.25rem;
-      font-weight: 350;
-      line-height: 1;
-    }
-
-    .bili-result-play {
-      align-self: center;
-      border: 0;
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-    }
-
-    .bili-result-save:hover,
-    .bili-result-play:hover { transform: scale(1.06); opacity: .88; }
-    .bili-result-save:disabled,
-    .bili-result-play:disabled { cursor: wait; opacity: .55; transform: none; }
-    .bili-result-play .icon { width: 13px; height: 13px; fill: currentColor; }
-    .bili-result-save .bili-spinner,
-    .bili-result-play .bili-spinner { width: 12px; height: 12px; }
-
     .bili-discover,
     .bili-empty {
       display: flex;
@@ -3076,8 +2902,6 @@
       animation: bili-spin .7s linear infinite;
     }
 
-    .bili-part-play .bili-spinner { width: 12px; height: 12px; }
-
     @keyframes bili-spin { to { transform: rotate(360deg); } }
 
     .bili-result-card.is-skeleton {
@@ -3105,244 +2929,6 @@
       from { background-position: 100% 0; }
       to { background-position: -100% 0; }
     }
-
-    .fav-head-actions {
-      display: flex;
-      flex: 0 0 auto;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .fav-refresh {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 34px;
-      padding: 0 13px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      color: var(--ink);
-      background: var(--panel-raised);
-      box-shadow: var(--shadow-sm);
-      font-size: 0.75rem;
-      font-weight: 620;
-      cursor: pointer;
-      transition: border-color .18s ease, background .18s ease, transform .18s ease;
-    }
-
-    .fav-refresh:hover { border-color: var(--line-strong); background: var(--panel-soft); }
-    .fav-refresh:active { transform: scale(.98); }
-    .fav-refresh:disabled { cursor: wait; opacity: .56; }
-    .fav-refresh .icon { width: 14px; height: 14px; }
-
-    .fav-login-state,
-    .fav-loading {
-      display: flex;
-      min-height: 470px;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 32px;
-      border: 1px dashed var(--line-strong);
-      border-radius: 24px;
-      background:
-        radial-gradient(circle at 50% 10%, var(--accent-soft), transparent 38%),
-        var(--panel-soft);
-      text-align: center;
-    }
-
-    .fav-login-icon {
-      display: grid;
-      place-items: center;
-      width: 68px;
-      height: 68px;
-      border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-      border-radius: 24px;
-      color: var(--accent);
-      background: var(--panel-raised);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .fav-login-icon .icon { width: 30px; height: 30px; }
-    .fav-login-state h2 { margin: 4px 0 0; font-size: 1.6875rem; letter-spacing: -.04em; }
-    .fav-login-state p {
-      max-width: 430px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.8125rem;
-      line-height: 1.7;
-    }
-    .fav-login-state .stage-action { margin-top: 6px; }
-    .fav-loading { color: var(--muted); font-size: 0.8125rem; }
-
-    .fav-layout {
-      display: grid;
-      grid-template-columns: 252px minmax(0, 1fr);
-      align-items: start;
-      gap: 16px;
-    }
-
-    .fav-folders {
-      min-width: 0;
-      padding: 12px;
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      background: var(--panel-soft);
-    }
-
-    .fav-folders-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 2px 4px 10px;
-      color: var(--muted);
-      font-size: 0.6875rem;
-      font-weight: 680;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-    }
-
-    .fav-folders-head small { color: var(--muted-2); font-size: 0.6875rem; letter-spacing: 0; }
-
-    .fav-folder-list {
-      display: flex;
-      max-height: 548px;
-      flex-direction: column;
-      gap: 5px;
-      overflow: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--line-strong) transparent;
-    }
-
-    .fav-folder {
-      display: grid;
-      grid-template-columns: 42px minmax(0, 1fr) 13px;
-      align-items: center;
-      gap: 10px;
-      width: 100%;
-      min-width: 0;
-      padding: 8px;
-      border: 1px solid transparent;
-      border-radius: 14px;
-      color: var(--ink);
-      background: transparent;
-      text-align: left;
-      cursor: pointer;
-      transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
-    }
-
-    .fav-folder:hover { background: var(--panel); }
-    .fav-folder.is-active {
-      border-color: var(--line);
-      background: var(--panel);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .fav-folder-cover {
-      display: grid;
-      place-items: center;
-      width: 42px;
-      height: 42px;
-      overflow: hidden;
-      border-radius: 11px;
-      color: var(--muted);
-      background: var(--panel-raised);
-    }
-
-    .fav-folder-cover img { width: 100%; height: 100%; object-fit: cover; }
-    .fav-folder-cover .icon { width: 17px; height: 17px; }
-    .fav-folder-copy { min-width: 0; }
-    .fav-folder-copy strong,
-    .fav-folder-copy small {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .fav-folder-copy strong { font-size: 0.78125rem; font-weight: 650; }
-    .fav-folder-copy small { margin-top: 4px; color: var(--muted); font-size: 0.65625rem; }
-    .fav-folder > .icon { width: 12px; height: 12px; color: var(--muted-2); }
-
-    .fav-content {
-      min-width: 0;
-      padding: 16px;
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      background: var(--panel-raised);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .fav-content-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 18px;
-      padding: 2px 2px 14px;
-      border-bottom: 1px solid var(--line);
-    }
-
-    .fav-content-head > div:first-child { min-width: 0; }
-    .fav-content-head > div:first-child > span {
-      display: block;
-      color: var(--muted);
-      font-size: 0.65625rem;
-      font-weight: 680;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    .fav-content-head h2 {
-      overflow: hidden;
-      margin: 5px 0 0;
-      font-size: 1.375rem;
-      line-height: 1.2;
-      letter-spacing: -.035em;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .fav-content-head p { margin: 5px 0 0; color: var(--muted); font-size: 0.71875rem; }
-
-    .fav-bulk-actions {
-      display: flex;
-      flex: 0 0 auto;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 7px;
-    }
-
-    .fav-bulk-primary,
-    .fav-bulk-secondary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 34px;
-      padding: 0 13px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      font-size: 0.71875rem;
-      font-weight: 650;
-      cursor: pointer;
-      transition: opacity .18s ease, transform .18s ease, border-color .18s ease;
-    }
-    .fav-bulk-primary {
-      border-color: var(--inverse-bg);
-      color: var(--inverse-ink);
-      background: var(--inverse-bg);
-      box-shadow: var(--shadow-sm);
-    }
-    .fav-bulk-secondary { color: var(--ink); background: var(--panel); }
-    .fav-bulk-primary:hover,
-    .fav-bulk-secondary:hover { opacity: .86; transform: translateY(-1px); }
-    .fav-bulk-primary:disabled,
-    .fav-bulk-secondary:disabled { cursor: wait; opacity: .48; transform: none; }
-    .fav-bulk-primary .icon { width: 13px; height: 13px; fill: currentColor; }
 
     .fav-detail {
       margin-top: 13px;
@@ -4347,9 +3933,6 @@
     /* ── 歌单详情列表：没有序号列，行尾三距统一 ──
        行尾依次是「时长 / 加入歌单 / 播放」，三者间距都取 20px；
        在播律动条浮在时长左侧的空白里（absolute），不占栅格也不参与间距计算。 */
-    .collection-page[data-panel="playlists"] .playlist-track-list {
-      gap: 4px;
-    }
     /* 行内左右各留 10px：框到封面、框到时长对称，列表本身不再外扩，
        所以左右两侧空白都是 32px。封面和大封面都退到同一条线上（各缩进 11px）。 */
     .collection-page[data-panel="playlists"] .playlist-track-list {
@@ -7823,21 +7406,6 @@
       white-space: nowrap;
     }
 
-    .download-task-clear {
-      padding: 3px 7px;
-      border: 0;
-      border-radius: 999px;
-      color: var(--muted);
-      background: transparent;
-      font-size: 0.625rem;
-      cursor: pointer;
-    }
-
-    .download-task-clear:hover {
-      color: var(--ink);
-      background: var(--panel-soft);
-    }
-
     .download-task-list {
       display: flex;
       min-height: 0;
@@ -7899,30 +7467,6 @@
     .download-task.is-completed .download-task-stage { color: #3c9b86; }
     .download-task.is-failed .download-task-stage { color: #c65f56; }
     .download-task.is-interrupted .download-task-stage { color: var(--accent); }
-
-    .download-task-dismiss {
-      display: grid;
-      flex: 0 0 20px;
-      width: 20px;
-      height: 20px;
-      place-items: center;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      color: var(--muted-2);
-      background: transparent;
-      cursor: pointer;
-    }
-
-    .download-task-dismiss:hover {
-      color: var(--ink);
-      background: var(--panel-soft);
-    }
-
-    .download-task-dismiss .icon {
-      width: 12px;
-      height: 12px;
-    }
 
     .download-task-progress {
       position: relative;
@@ -9448,8 +8992,6 @@
          浅色任务栏用深字，深色任务栏用白字。 */
       --island-ink: #16181a;
       --island-ink-2: #5a6066;
-      --island-line: rgba(0, 0, 0, .16);
-      --island-fill: rgba(0, 0, 0, .65);
       --island-hover: rgba(0, 0, 0, .08);
       --island-active: rgba(0, 0, 0, .14);
       --island-cover-bg: rgba(0, 0, 0, .08);
@@ -9457,8 +8999,6 @@
     .island-root[data-theme="dark"] {
       --island-ink: #f4f4f4;
       --island-ink-2: #a8a8ac;
-      --island-line: rgba(255, 255, 255, .2);
-      --island-fill: rgba(255, 255, 255, .82);
       --island-hover: rgba(255, 255, 255, .14);
       --island-active: rgba(255, 255, 255, .22);
       --island-cover-bg: rgba(255, 255, 255, .12);
@@ -9526,58 +9066,9 @@
       line-height: 1.2;
       animation: island-title-in .3s ease;
     }
-    .island-artist {
-      font-weight: 400;
-      color: var(--island-ink-2);
-    }
     @keyframes island-title-in {
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
-    }
-    .island-progress {
-      display: block;
-      width: 100%;
-      height: 2px;
-      border-radius: 99px;
-      background: var(--island-line);
-      overflow: hidden;
-    }
-    .island-progress-fill {
-      display: block;
-      height: 100%;
-      border-radius: 99px;
-      background: var(--island-fill);
-    }
-    .island-wave {
-      flex: none;
-      display: flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 14px;
-      padding: 0 2px;
-    }
-    .island-wave i {
-      width: 2.5px;
-      border-radius: 99px;
-      background: var(--island-ink);
-      height: 4px;
-    }
-    .island-root[data-playing="true"] .island-wave i {
-      animation: island-wave 1s ease-in-out infinite;
-    }
-    .island-wave i:nth-child(1) { animation-delay: 0s; }
-    .island-wave i:nth-child(2) { animation-delay: .25s; }
-    .island-wave i:nth-child(3) { animation-delay: .5s; }
-    .island-wave i:nth-child(4) { animation-delay: .12s; }
-    @keyframes island-wave {
-      0%, 100% { height: 4px; }
-      50% { height: 13px; }
-    }
-    .island-controls {
-      flex: none;
-      display: flex;
-      align-items: center;
-      gap: 2px;
     }
     .island-control {
       display: grid;
@@ -9596,7 +9087,6 @@
     .island-control:active { background: var(--island-active); }
     .island-control:disabled { opacity: .35; cursor: default; }
     .island-control:disabled:hover { background: transparent; }
-    .island-control-main { width: 30px; height: 30px; }
     /* 右贴边：胶囊整体靠右贴着托盘间隙收尾，短歌词的透明尾巴甩左侧。 */
     .island-root[data-side="right"] .island-pill { margin-left: auto; }
 

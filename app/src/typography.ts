@@ -1,5 +1,3 @@
-// v2.0 ｜ 2026-12-13 ｜ 移除内置字体（字体文件不再随包分发），只保留界面字号偏好的读写、应用与跨组件同步
-
 export type FontScaleId = "small" | "standard" | "large" | "xlarge";
 
 export interface FontScaleChoice {

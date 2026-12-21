@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 本地歌词读取：同名 .lrc 优先，内嵌歌词兜底
-
 use super::metadata::is_audio;
 use lofty::{config::ParseOptions, file::TaggedFileExt, probe::Probe, tag::ItemKey};
 use serde::Serialize;

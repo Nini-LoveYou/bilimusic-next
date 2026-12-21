@@ -1,4 +1,3 @@
-// v1.4 ｜ 2026-12-15 ｜ 滚动条：仅用户自己滚（滚轮/触摸/键盘/拖轨）时浮出，停手 0.5s 淡出；
 // 程序化滚动（歌词自动跟随等）不浮出。
 //
 // Chromium 的 ::-webkit-scrollbar-thumb 不支持 transition，原生滑块做不到淡出，
@@ -119,7 +118,7 @@ function dim() {
 function onScroll(event: Event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  // 沉浸式播放页整页不画滑块：深色氛围里一根亮条很突兀，歌词区原生槽也已去掉。
+  // 沉浸式播放页整页不画滑块：深色氛围里一根亮条很突兀。
   if (target.closest(".now-playing")) {
     if (activeHost && activeHost.closest(".now-playing")) dim();
     return;

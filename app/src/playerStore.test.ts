@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 四态播放模式、洗牌袋与队列重排测试
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());

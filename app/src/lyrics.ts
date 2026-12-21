@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ LRC 歌词解析与当前行定位
-
 export interface LyricLine {
   /** 秒；纯文本歌词为 -1。 */
   time: number;

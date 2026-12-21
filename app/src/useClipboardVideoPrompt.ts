@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 窗口聚焦时识别剪贴板里的 B 站分享，准备弹窗数据
-
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";

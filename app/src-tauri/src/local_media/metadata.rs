@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 音频元数据、封面提取与标签写入（从 local_media.rs 拆出）
-
 use super::*;
 use crate::{audio_convert, downloads};
 use lofty::{

@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-15 ｜ 歌词加载抽取到 useTrackLyrics，与沉浸式播放页共用
-
 import { useEffect, useRef, useState } from "react";
 import { findActiveLyric } from "../lyrics";
 import { useLyricsStore } from "../lyricsStore";

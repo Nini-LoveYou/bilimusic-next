@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-12 ｜ 删除不再使用的 clearFinished
-
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 

@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 错误日志同步落盘、持久日志读取与诊断导出
-
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 const ERROR_LOG_KEY = ["bilimusic", "error", "log"].join("-");
@@ -108,10 +106,6 @@ export function installGlobalErrorHandlers() {
   });
 }
 
-export function getErrorLog(): ErrorLogEntry[] {
-  return readErrorLog();
-}
-
 function mergeErrorLogs(...logs: ErrorLogEntry[][]) {
   const merged = new Map<string, ErrorLogEntry>();
   for (const entry of logs.flat()) {
@@ -130,16 +124,6 @@ export async function getPersistedErrorLog(): Promise<ErrorLogEntry[]> {
   } catch (error) {
     console.warn("[BiliMusic] 读取落盘错误日志失败", error);
     return [];
-  }
-}
-
-export async function getLogDirectory(): Promise<string> {
-  if (!isTauri()) return "";
-  try {
-    return await invoke<string>("get_log_location");
-  } catch (error) {
-    console.warn("[BiliMusic] 读取日志目录失败", error);
-    return "";
   }
 }
 
@@ -165,11 +149,4 @@ export async function exportDiagnosticReport(error?: Error | null) {
   const entries = mergeErrorLogs(readErrorLog(), await getPersistedErrorLog());
   const report = buildDiagnosticReport(error, entries);
   return invoke<string>("export_diagnostics", { report });
-}
-
-export async function openLogDirectory() {
-  if (!isTauri()) {
-    throw new Error("日志目录只在桌面客户端中可用。");
-  }
-  await invoke("open_log_folder");
 }

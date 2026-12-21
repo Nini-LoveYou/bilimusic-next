@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-15 ｜ 悬停卡片：快照带喜欢/静音/主题，指令加 seek/like/mute
-
 /** 主窗口 → 胶囊：播放状态快照。 */
 export const ISLAND_STATE_EVENT = "island:state";
 /** 胶囊 → 主窗口：控制指令。 */

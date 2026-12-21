@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 下载进度事件订阅改为全局单例
-
 import { listen } from "@tauri-apps/api/event";
 import {
   DOWNLOAD_PROGRESS_EVENT,

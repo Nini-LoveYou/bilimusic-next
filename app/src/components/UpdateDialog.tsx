@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-19 ｜ 更新确认/进度/失败弹窗：去掉眉题与右上角关闭按钮
-
 import type { AvailableUpdate, UpdateProgress } from "../autoUpdate";
 import {
   formatVersion,

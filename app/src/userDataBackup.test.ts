@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-18 ｜ 用户数据 JSON 备份：导出脱敏、导入校验、本地曲目回绑与设置应用
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

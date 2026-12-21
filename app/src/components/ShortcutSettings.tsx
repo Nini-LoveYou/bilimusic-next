@@ -1,5 +1,3 @@
-// v2.0 ｜ 2026-12-18 ｜ 跟随设置页新骨架：分区标题 + 内嵌键位面板，去掉旧卡片外壳
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {

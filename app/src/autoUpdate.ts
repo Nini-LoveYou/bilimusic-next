@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-19 ｜ 应用内自动更新的前端入口、进度事件与展示辅助
-
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 

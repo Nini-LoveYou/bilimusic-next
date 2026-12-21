@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 下载设置：目录与文件名规则
-
 import { invoke } from "@tauri-apps/api/core";
 
 export type DownloadFileNameRule = "artist-title" | "title-artist" | "title";

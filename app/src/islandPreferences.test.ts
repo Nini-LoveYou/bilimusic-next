@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.0 ｜ 2026-12-18 ｜ 灵动岛贴边偏好：默认右侧，左侧为可选项
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readIslandSide, subscribeIslandSideChange, writeIslandSide } from "./islandPreferences";

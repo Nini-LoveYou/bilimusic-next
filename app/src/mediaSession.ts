@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-16 ｜ mediaSession 桥：把歌曲信息/播放状态/进度写给系统 SMTC
-
 import type { PlayerStore, PlayerTrack } from "./playerStore";
 
 interface MediaSessionPlayer {

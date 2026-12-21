@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-15 ｜ 首页与歌单页共用的新建歌单弹窗
-
 import { useLayoutEffect, useState, type FormEvent } from "react";
 import { usePlaylistStore, type MusicPlaylist } from "../playlistStore";
 import { Icon } from "./Icon";

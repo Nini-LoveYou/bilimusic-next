@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 视频分 P、音频流解析与音质选择（从 bilibili.rs 拆出）
-
 use super::models::{
     BiliAudioOption, BiliPart, BiliPlayback, BiliVideo, BiliVideoSource, DashStream, DetailData,
     PlayData,

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.2 ｜ 2026-12-19 ｜ 新版本入口：位于设置页头状态胶囊后，后台自动检查，仅有新版时显示
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

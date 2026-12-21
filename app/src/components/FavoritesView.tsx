@@ -1,5 +1,3 @@
-// v1.2 ｜ 2026-12-12 ｜ 收藏夹列表与详情切换补退场淡出
-
 import { invoke } from "@tauri-apps/api/core";
 import {
   useCallback,

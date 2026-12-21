@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.4 ｜ 2026-12-16 ｜ 窗口一键收放、单独修饰键与系统热键换算测试
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {

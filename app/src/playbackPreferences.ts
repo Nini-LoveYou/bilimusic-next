@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 默认音质选项、读写与跨组件同步
-
 export interface QualityChoice {
   id: number;
   label: string;

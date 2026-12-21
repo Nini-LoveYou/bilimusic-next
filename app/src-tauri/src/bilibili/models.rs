@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ B 站接口数据结构与前端返回类型（从 bilibili.rs 拆出）
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize)]

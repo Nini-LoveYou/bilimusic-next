@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ 本地曲库、下载列表与本地复制命令（从 local_media.rs 拆出）
-
 use super::metadata::{
     TrackMetadata, is_audio, read_metadata, validate_metadata_text, write_local_metadata,
 };

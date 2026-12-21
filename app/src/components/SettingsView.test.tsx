@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// v1.3 ｜ 2026-12-18 ｜ 设置页：精简冗余说明与下载信息，移除运行信息/最近错误分区
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

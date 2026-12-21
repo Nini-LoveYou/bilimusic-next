@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 下载任务行抽出，任务浮层与下载内容页共用
-
 import { cancelDownload, pauseDownload, retryDownload } from "../downloadActions";
 import {
   isFinishedDownload,

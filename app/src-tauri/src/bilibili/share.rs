@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-12 ｜ 展开 B 站分享短链，只允许 bilibili 域名
-
 use super::USER_AGENT;
 use reqwest::{Url, redirect::Policy};
 use std::time::Duration;

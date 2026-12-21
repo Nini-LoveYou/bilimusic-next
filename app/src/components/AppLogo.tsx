@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-14 ｜ 去掉底色和细环，viewBox 收紧到声波本体，线条色随主题反转
-
 export function AppLogo({ className = "" }: { className?: string }) {
   return (
     <svg className={`app-logo ${className}`.trim()} viewBox="108 108 296 296" aria-hidden="true">

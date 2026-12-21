@@ -1,12 +1,9 @@
-// v1.1 ｜ 2026-12-12 ｜ 关闭时先播放退场动画再卸载
-
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useExitPresence } from "../useExitMotion";
 
 interface ModalOverlayProps {
-  /** 省略时按「已打开」处理，保持旧调用点直接按需挂载的写法可用。 */
-  open?: boolean;
+  open: boolean;
   className: string;
   onClose: () => void;
   children: ReactNode;
@@ -41,7 +38,7 @@ function releaseScrollLock() {
 }
 
 export function ModalOverlay({
-  open = true,
+  open,
   className,
   onClose,
   children,
@@ -50,8 +47,7 @@ export function ModalOverlay({
   if (overlayIdRef.current === 0) overlayIdRef.current = ++overlaySequence;
   const { mounted, exiting } = useExitPresence(open);
 
-  // 组件在关闭后仍会保留一帧用于退场，所以副作用要跟着 mounted 走，
-  // 不能像以前那样挂在组件挂载上。
+  // 组件在关闭后仍会保留一帧用于退场，所以副作用要跟着 mounted 走。
   useEffect(() => {
     if (!mounted) return;
     const overlayId = overlayIdRef.current;

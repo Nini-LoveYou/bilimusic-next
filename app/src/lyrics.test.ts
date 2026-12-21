@@ -1,5 +1,3 @@
-// v1.0 ｜ 2026-12-06 ｜ LRC 解析与当前行定位测试
-
 import { describe, expect, it } from "vitest";
 import { findActiveLyric, parseLrc } from "./lyrics";
 

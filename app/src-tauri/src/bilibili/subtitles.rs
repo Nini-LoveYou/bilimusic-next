@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-15 ｜ B 站字幕（CC/AI）作为歌词源：访客身份播放接口 + 字幕 CDN 取行
-
 use super::{API_BASE, BilibiliClient};
 use reqwest::Url;
 use serde::Serialize;

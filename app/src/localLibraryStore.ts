@@ -1,5 +1,3 @@
-// v1.1 ｜ 2026-12-06 ｜ 追加下载歌曲到本地曲库并去重
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { PlayerTrack, TrackMetadataPatch } from "./playerStore";
