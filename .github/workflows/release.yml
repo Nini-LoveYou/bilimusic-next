@@ -84,3 +84,12 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           uploadUpdaterSignatures: true
+
+      - name: Point updater manifest at public release downloads
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          pwsh -NoLogo -NoProfile -File scripts/publish-updater-manifest.ps1 -Repository $env:REPOSITORY -Tag $env:RELEASE_TAG
