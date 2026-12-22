@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseAutomaticLyrics } from "./automaticLyrics";
 import { reportError } from "./errorReporting";
+import { offsetFromSubtitles } from "./lyricsAlign";
 import { parseLrc, type ParsedLyrics } from "./lyrics";
 import {
   fetchOnlineLyrics,
@@ -9,6 +10,7 @@ import {
   getBiliSubtitles,
   searchOnlineLyrics,
   type SubtitleChoice,
+  type SubtitleLine,
 } from "./lyricsOnline";
 import { useLyricsStore, type SavedTrackLyrics } from "./lyricsStore";
 import { usePlayerStore } from "./playerStore";
@@ -66,13 +68,19 @@ export function useTrackLyrics(enabled: boolean) {
   const [error, setError] = useState("");
   const [subtitleChoices, setSubtitleChoices] = useState<SubtitleChoice[]>([]);
   const [subtitleLanguage, setSubtitleLanguage] = useState("");
+  const [aligning, setAligning] = useState(false);
   const localCache = useRef(new Map<string, LoadedLyrics | null>());
   const subtitleCache = useRef(new Map<string, SubtitleChoice[]>());
+  const subtitleLineCache = useRef(new Map<string, SubtitleLine[]>());
   const attempted = useRef(new Set<string>());
   const inFlight = useRef(new Set<string>());
   const requestRef = useRef(0);
 
   const trackId = currentTrack?.id ?? "";
+
+  useEffect(() => {
+    setAligning(false);
+  }, [trackId, enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -90,6 +98,24 @@ export function useTrackLyrics(enabled: boolean) {
     }
     setLoading(true);
     setError("");
+    const bvid = track.bilibili?.bvid ?? "";
+    const cid = track.bilibili?.cid ?? 0;
+    let loadedSubtitleChoices: SubtitleChoice[] = [];
+
+    const loadSubtitleLines = async (language: string, report = true) => {
+      if (!bvid || cid <= 0 || !language) return [] as SubtitleLine[];
+      const cacheKey = `${bvid}:${cid}:${language}`;
+      const cached = subtitleLineCache.current.get(cacheKey);
+      if (cached !== undefined) return cached;
+      try {
+        const lines = await getBiliSubtitleLines(bvid, cid, language);
+        subtitleLineCache.current.set(cacheKey, lines);
+        return lines;
+      } catch (reason) {
+        if (report) reportError("lyrics-subtitle-lines", reason);
+        return null;
+      }
+    };
 
     const applySaved = (entry: SavedTrackLyrics, nextKind: LyricsKind, guard = alive) => {
       if (!guard()) return;
@@ -102,6 +128,41 @@ export function useTrackLyrics(enabled: boolean) {
       setLyrics(null);
       setKind(null);
       setLoading(false);
+    };
+
+    // 有 B 站字幕时，用字幕时间校正在线 LRC 的统一偏移；只在没有手动/已有偏移时写一次。
+    const autoAlignFromSubtitles = (parsed: LoadedLyrics, choices: SubtitleChoice[]) => {
+      if (track.source === "local" || !bvid || cid <= 0) return;
+      if (!parsed.synced || parsed.lines.length < 3 || choices.length === 0) return;
+      const store = useLyricsStore.getState();
+      if (store.bias[track.id] !== undefined || store.biasSource[track.id]) return;
+      const languages: string[] = [];
+      const preferred = preferredSubtitleLanguage(choices);
+      if (preferred) languages.push(preferred);
+      for (const choice of choices) {
+        if (!choice.ai && !languages.includes(choice.language)) languages.push(choice.language);
+      }
+      for (const choice of choices) {
+        if (!languages.includes(choice.language)) languages.push(choice.language);
+      }
+      if (languages.length === 0) return;
+      const startId = track.id;
+      const baseLines = parsed.lines;
+      void (async () => {
+        for (const language of languages) {
+          const lines = await loadSubtitleLines(language, false);
+          if (!alive()) return;
+          if (!lines || lines.length === 0) continue;
+          const offset = offsetFromSubtitles(baseLines, lines);
+          if (offset === null) continue;
+          const latest = useLyricsStore.getState();
+          if (latest.bias[startId] !== undefined || latest.biasSource[startId]) return;
+          const player = usePlayerStore.getState();
+          if ((player.queue[player.currentIndex] ?? null)?.id !== startId) return;
+          latest.setBias(startId, offset, "auto");
+          return;
+        }
+      })();
     };
 
     const autoMatch = async () => {
@@ -148,6 +209,7 @@ export function useTrackLyrics(enabled: boolean) {
         const existing = useLyricsStore.getState().saved[track.id];
         if (existing?.kind === "manual") {
           applySaved(existing, "manual", stillCurrent);
+          autoAlignFromSubtitles(savedToLyrics(existing), loadedSubtitleChoices);
           return;
         }
         const entry: SavedTrackLyrics = {
@@ -161,6 +223,7 @@ export function useTrackLyrics(enabled: boolean) {
         };
         useLyricsStore.getState().save(track.id, entry);
         applySaved(entry, "match", stillCurrent);
+        autoAlignFromSubtitles(savedToLyrics(entry), loadedSubtitleChoices);
       } catch (reason) {
         if (!stillCurrent()) return;
         reportError("lyrics-match", reason);
@@ -172,14 +235,14 @@ export function useTrackLyrics(enabled: boolean) {
     };
 
     const resolve = async () => {
-      // 手动挑选对所有来源最优先：用户选过的词不该被字幕或匹配顶掉。
-      if (saved?.kind === "manual") {
-        setSubtitleChoices([]);
-        applySaved(saved, "manual");
-        return;
-      }
+      const manualSaved = saved?.kind === "manual" ? saved : undefined;
       if (track.source === "local") {
         setSubtitleChoices([]);
+        // 手动挑选对所有来源最优先：本地曲目也一样。
+        if (manualSaved) {
+          applySaved(manualSaved, "manual");
+          return;
+        }
         const path = track.localPath ?? "";
         const cached = path ? localCache.current.get(path) : undefined;
         if (cached !== undefined) {
@@ -213,9 +276,7 @@ export function useTrackLyrics(enabled: boolean) {
         return;
       }
 
-      // B 站曲目：原生字幕优先，其次存库/自动匹配（手动挑选已在入口处理）。
-      const bvid = track.bilibili?.bvid ?? "";
-      const cid = track.bilibili?.cid ?? 0;
+      // B 站曲目：手动挑选 > 原生字幕 > 存库/自动匹配；字幕列表即使不显示也加载，供偏移校准参考。
       let choices: SubtitleChoice[] = [];
       if (bvid && cid > 0) {
         const cacheKey = `${bvid}:${cid}`;
@@ -233,33 +294,38 @@ export function useTrackLyrics(enabled: boolean) {
         }
       }
       if (!alive()) return;
-      setSubtitleChoices(choices);
+      loadedSubtitleChoices = choices;
       const language =
         langOverride === "off" ? "" : langOverride || preferredSubtitleLanguage(choices);
+      if (manualSaved) {
+        // 保持手动歌词原有的工具菜单表现：不因后台字幕多了语言下拉；字幕只用于偏移校准。
+        setSubtitleChoices([]);
+        setSubtitleLanguage(language);
+        applySaved(manualSaved, "manual");
+        autoAlignFromSubtitles(savedToLyrics(manualSaved), choices);
+        return;
+      }
+      setSubtitleChoices(choices);
       setSubtitleLanguage(language);
       if (language) {
-        try {
-          const lines = await getBiliSubtitleLines(bvid, cid, language);
-          if (!alive()) return;
-          if (lines.length > 0) {
-            const label =
-              choices.find((choice) => choice.language === language)?.label ?? language;
-            setLyrics({
-              synced: true,
-              lines: lines.map((line) => ({ time: line.from, text: line.text })),
-              source: `B站字幕 · ${label}`,
-            });
-            setKind("subtitle");
-            setLoading(false);
-            return;
-          }
-        } catch (reason) {
-          if (!alive()) return;
-          reportError("lyrics-subtitle-lines", reason);
+        const lines = await loadSubtitleLines(language);
+        if (!alive()) return;
+        if (lines && lines.length > 0) {
+          const label =
+            choices.find((choice) => choice.language === language)?.label ?? language;
+          setLyrics({
+            synced: true,
+            lines: lines.map((line) => ({ time: line.from, text: line.text })),
+            source: `B站字幕 · ${label}`,
+          });
+          setKind("subtitle");
+          setLoading(false);
+          return;
         }
       }
       if (saved) {
         applySaved(saved, "match");
+        autoAlignFromSubtitles(savedToLyrics(saved), choices);
         return;
       }
       await autoMatch();
@@ -277,11 +343,33 @@ export function useTrackLyrics(enabled: boolean) {
     useLyricsStore.getState().setSubtitleLang(trackId, language);
   };
 
+  const canAlign = Boolean(trackId && lyrics?.synced && lyrics.lines.length > 0);
+  const beginAlign = useCallback(() => {
+    if (canAlign) setAligning(true);
+  }, [canAlign]);
+  const cancelAlign = useCallback(() => setAligning(false), []);
+  const alignLineAt = useCallback(
+    (index: number) => {
+      if (!trackId || !lyrics?.synced) return;
+      const line = lyrics.lines[index];
+      if (!line || line.time < 0) return;
+      const current = usePlayerStore.getState().currentTime;
+      const nextMs = Math.round(((current - line.time) * 1000) / 10) * 10;
+      useLyricsStore.getState().setBias(trackId, nextMs, "manual");
+      setAligning(false);
+    },
+    [trackId, lyrics],
+  );
+
   const adjustBias = (deltaMs: number) => {
-    if (trackId) useLyricsStore.getState().adjustBias(trackId, deltaMs);
+    if (!trackId) return;
+    useLyricsStore.getState().adjustBias(trackId, deltaMs);
+    setAligning(false);
   };
   const resetBias = () => {
-    if (trackId) useLyricsStore.getState().resetBias(trackId);
+    if (!trackId) return;
+    useLyricsStore.getState().resetBias(trackId);
+    setAligning(false);
   };
 
   // 偏移只作用于显示与定位：存库/字幕原文不动，正=歌词延后、负=提前。
@@ -318,6 +406,11 @@ export function useTrackLyrics(enabled: boolean) {
     selectSubtitleLanguage,
     notice,
     biasMs,
+    aligning,
+    canAlign,
+    beginAlign,
+    cancelAlign,
+    alignLineAt,
     adjustBias,
     resetBias,
   };

@@ -5,6 +5,7 @@ import { usePlayerStore } from "../playerStore";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { Icon } from "./Icon";
+import { LyricsAlignBar } from "./LyricsAlignBar";
 import { LyricsChooser } from "./LyricsChooser";
 import { LyricsToolsMenu } from "./LyricsToolsMenu";
 
@@ -32,6 +33,11 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     selectSubtitleLanguage,
     notice,
     biasMs,
+    aligning,
+    canAlign,
+    beginAlign,
+    cancelAlign,
+    alignLineAt,
     adjustBias,
     resetBias,
   } = useTrackLyrics(open);
@@ -46,11 +52,16 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (document.querySelector(".lyrics-chooser-backdrop")) return;
+      if (aligning) {
+        event.preventDefault();
+        cancelAlign();
+        return;
+      }
       onClose();
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [open, onClose]);
+  }, [open, onClose, aligning, cancelAlign]);
 
   const activeIndex =
     lyrics?.synced && open ? findActiveLyric(lyrics.lines, currentTime) : -1;
@@ -144,6 +155,10 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
                   if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
                 }}
                 biasMs={biasMs}
+                aligning={aligning}
+                canAlign={canAlign}
+                onStartAlign={beginAlign}
+                onCancelAlign={cancelAlign}
                 onAdjustBias={adjustBias}
                 onResetBias={resetBias}
               />
@@ -152,6 +167,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
         </header>
 
         <div className="lyrics-drawer-body" ref={lyricsBodyRef}>
+          {aligning && <LyricsAlignBar onCancel={cancelAlign} />}
           {loading ? (
             <div className="lyrics-drawer-state">
               <span>
@@ -188,7 +204,7 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
             <ol
               className={`lyrics-drawer-lines${
                 lyrics.synced ? " is-synced" : ""
-              }`}
+              }${aligning ? " is-aligning" : ""}`}
             >
               {lyrics.lines.map((line, index) => {
                 const active = index === activeIndex;
@@ -202,7 +218,12 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
                       ref={(node) => {
                         lineRefs.current[index] = node;
                       }}
+                      title={aligning ? "把这一句对齐到当前播放时间" : undefined}
                       onClick={() => {
+                        if (aligning) {
+                          alignLineAt(index);
+                          return;
+                        }
                         if (line.time >= 0) seek(line.time);
                       }}
                     >

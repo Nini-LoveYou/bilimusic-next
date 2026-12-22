@@ -12,6 +12,10 @@ interface LyricsToolsMenuProps {
   hasSaved: boolean;
   onClearSaved: () => void;
   biasMs: number;
+  aligning: boolean;
+  canAlign: boolean;
+  onStartAlign: () => void;
+  onCancelAlign: () => void;
   onAdjustBias: (deltaMs: number) => void;
   onResetBias: () => void;
   /** 触发钮的样式类：抽屉复用 window-control，氛围页用 now-playing-icon。 */
@@ -35,6 +39,10 @@ export function LyricsToolsMenu({
   hasSaved,
   onClearSaved,
   biasMs,
+  aligning,
+  canAlign,
+  onStartAlign,
+  onCancelAlign,
   onAdjustBias,
   onResetBias,
   triggerClassName = "window-control",
@@ -131,6 +139,43 @@ export function LyricsToolsMenu({
                 title="重置偏移"
               >
                 重置
+              </button>
+            </span>
+          </div>
+          <div className="lyrics-tools-row">
+            <button
+              className="lyrics-tools-align"
+              type="button"
+              disabled={!aligning && !canAlign}
+              title={
+                aligning
+                  ? "退出歌词校准"
+                  : canAlign
+                    ? "播放到某句开始唱时点那句歌词，自动对齐整首"
+                    : "当前歌词没有时间轴，不能按句对齐"
+              }
+              onClick={() => {
+                setOpen(false);
+                if (aligning) onCancelAlign();
+                else onStartAlign();
+              }}
+            >
+              {aligning ? "取消校准" : "对齐当前句"}
+            </button>
+            <span className="lyrics-tools-bias">
+              <button
+                type="button"
+                title="歌词提前 0.1 秒"
+                onClick={() => onAdjustBias(-100)}
+              >
+                −0.1s
+              </button>
+              <button
+                type="button"
+                title="歌词延后 0.1 秒"
+                onClick={() => onAdjustBias(100)}
+              >
+                +0.1s
               </button>
             </span>
           </div>

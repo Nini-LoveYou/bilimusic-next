@@ -22,6 +22,7 @@ import { CoverCarousel, type CoverOriginRect } from "./CoverCarousel";
 import { useCoverImage } from "./CoverImage";
 import { Icon } from "./Icon";
 import { LikeHeart } from "./LikeHeart";
+import { LyricsAlignBar } from "./LyricsAlignBar";
 import { LyricsChooser } from "./LyricsChooser";
 import { LyricsToolsMenu } from "./LyricsToolsMenu";
 import { PLAY_MODE_LABELS } from "./Player";
@@ -141,6 +142,11 @@ export function NowPlayingView({
     selectSubtitleLanguage,
     notice,
     biasMs,
+    aligning,
+    canAlign,
+    beginAlign,
+    cancelAlign,
+    alignLineAt,
     adjustBias,
     resetBias,
   } = useTrackLyrics(open);
@@ -331,11 +337,16 @@ export function NowPlayingView({
       // 轮播在场时 Esc 只关轮播（它自己在捕获阶段处理），不能连播放页一起收。
       if (carouselOpen) return;
       if (document.querySelector(UPPER_OVERLAYS)) return;
+      if (aligning) {
+        event.preventDefault();
+        cancelAlign();
+        return;
+      }
       onClose();
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [open, onClose, carouselOpen]);
+  }, [open, onClose, carouselOpen, aligning, cancelAlign]);
 
   useEffect(() => {
     if (!open) return;
@@ -693,14 +704,18 @@ export function NowPlayingView({
                   subtitleLanguage={subtitleLanguage}
                   onSelectLanguage={selectSubtitleLanguage}
                   onOpenChooser={() => setChooserOpen(true)}
-                  hasSaved={hasSavedLyrics}
-                  onClearSaved={() => {
-                    if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
-                  }}
-                  biasMs={biasMs}
-                  onAdjustBias={adjustBias}
-                  onResetBias={resetBias}
-                />
+                hasSaved={hasSavedLyrics}
+                onClearSaved={() => {
+                  if (currentTrack) useLyricsStore.getState().clear(currentTrack.id);
+                }}
+                biasMs={biasMs}
+                aligning={aligning}
+                canAlign={canAlign}
+                onStartAlign={beginAlign}
+                onCancelAlign={cancelAlign}
+                onAdjustBias={adjustBias}
+                onResetBias={resetBias}
+              />
               )}
             </div>
           </div>
@@ -865,6 +880,7 @@ export function NowPlayingView({
           onTouchMove={pauseLyricsFollow}
           onScroll={handleLyricsScroll}
         >
+          {aligning && <LyricsAlignBar onCancel={cancelAlign} />}
           {loading ? (
             <div className="now-playing-lyrics-state">
               <strong>正在读取歌词…</strong>
@@ -890,7 +906,9 @@ export function NowPlayingView({
             </div>
           ) : (
             <ol
-              className={`now-playing-lines${lyrics.synced ? " is-synced" : ""}`}
+              className={`now-playing-lines${lyrics.synced ? " is-synced" : ""}${
+                aligning ? " is-aligning" : ""
+              }`}
             >
               {lyrics.lines.map((line, index) => {
                 const active = index === activeIndex;
@@ -904,7 +922,12 @@ export function NowPlayingView({
                       ref={(node) => {
                         lineRefs.current[index] = node;
                       }}
+                      title={aligning ? "把这一句对齐到当前播放时间" : undefined}
                       onClick={() => {
+                        if (aligning) {
+                          alignLineAt(index);
+                          return;
+                        }
                         if (line.time < 0) return;
                         seek(line.time);
                         resumeLyricsFollow();

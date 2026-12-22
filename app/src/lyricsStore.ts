@@ -12,21 +12,30 @@ export interface SavedTrackLyrics {
   savedAt: number;
 }
 
+export type BiasSource = "auto" | "manual";
+
 interface LyricsStore {
   saved: Record<string, SavedTrackLyrics>;
   /** 按曲目覆盖字幕语言；空串表示跟随全局偏好。 */
   subtitleLang: Record<string, string>;
   /** 按曲目歌词偏移（毫秒）：正=歌词延后，负=歌词提前。 */
   bias: Record<string, number>;
+  /** 偏移来源：manual 锁住自动字幕对齐，auto 允许被手动修改覆盖。旧数据缺省按已有偏移处理。 */
+  biasSource: Record<string, BiasSource>;
   save: (trackId: string, entry: SavedTrackLyrics) => void;
   clear: (trackId: string) => void;
   setSubtitleLang: (trackId: string, language: string) => void;
+  setBias: (trackId: string, ms: number, source: BiasSource) => void;
   adjustBias: (trackId: string, deltaMs: number) => void;
   resetBias: (trackId: string) => void;
 }
 
 const MAX_SAVED_ENTRIES = 500;
 const MAX_BIAS_MS = 60_000;
+
+function clampBias(ms: number) {
+  return Math.max(-MAX_BIAS_MS, Math.min(MAX_BIAS_MS, Math.round(ms)));
+}
 
 function prune(saved: Record<string, SavedTrackLyrics>) {
   const entries = Object.entries(saved);
@@ -41,6 +50,7 @@ export const useLyricsStore = create<LyricsStore>()(
       saved: {},
       subtitleLang: {},
       bias: {},
+      biasSource: {},
       save: (trackId, entry) =>
         set((state) => ({
           saved: prune({ ...state.saved, [trackId]: entry }),
@@ -55,19 +65,24 @@ export const useLyricsStore = create<LyricsStore>()(
         set((state) => ({
           subtitleLang: { ...state.subtitleLang, [trackId]: language },
         })),
+      setBias: (trackId, ms, source) =>
+        set((state) => ({
+          bias: { ...state.bias, [trackId]: clampBias(ms) },
+          biasSource: { ...state.biasSource, [trackId]: source },
+        })),
       adjustBias: (trackId, deltaMs) =>
-        set((state) => {
-          const next = Math.max(
-            -MAX_BIAS_MS,
-            Math.min(MAX_BIAS_MS, (state.bias[trackId] ?? 0) + deltaMs),
-          );
-          return { bias: { ...state.bias, [trackId]: next } };
-        }),
+        set((state) => ({
+          bias: {
+            ...state.bias,
+            [trackId]: clampBias((state.bias[trackId] ?? 0) + deltaMs),
+          },
+          biasSource: { ...state.biasSource, [trackId]: "manual" },
+        })),
       resetBias: (trackId) =>
         set((state) => {
           const bias = { ...state.bias };
           delete bias[trackId];
-          return { bias };
+          return { bias, biasSource: { ...state.biasSource, [trackId]: "manual" } };
         }),
     }),
     {
@@ -77,6 +92,7 @@ export const useLyricsStore = create<LyricsStore>()(
         saved: state.saved,
         subtitleLang: state.subtitleLang,
         bias: state.bias,
+        biasSource: state.biasSource,
       }),
     },
   ),

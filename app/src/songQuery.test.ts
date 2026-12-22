@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { chooseAutomaticLyrics } from "./automaticLyrics";
 import type { PlayerTrack } from "./playerStore";
-import { buildLyricQueries, cleanSongTitle, extractArtist } from "./songQuery";
+import {
+  buildLyricQueries,
+  cleanSongTitle,
+  extractArtist,
+  songTitleCandidates,
+} from "./songQuery";
 
 function biliTrack(title: string, uploader: string): PlayerTrack {
   return {
@@ -81,6 +86,173 @@ describe("songQuery", () => {
       bilibili: null,
     };
     expect(buildLyricQueries(track)[0]).toEqual({ title: "想自由", artist: "林宥嘉" });
+  });
+
+  it("prefers the 《》 song name over a quoted lyric placed before it", () => {
+    const track = biliTrack(
+      "“可我们最后在这错位时空，终成空”《错位时空》/AI東 雪蓮",
+      "东洋雪莲",
+    );
+    expect(cleanSongTitle(track.title).core).toBe("错位时空");
+    track.durationSeconds = 205;
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "qq",
+        id: "cuowei",
+        title: "错位时空",
+        artist: "王楚珂",
+        album: "",
+        durationSeconds: 205,
+        synced: false,
+      },
+    ]);
+    expect(chosen?.id).toBe("cuowei");
+  });
+
+  it("scores the cleaned core title for a decorated B 站 title", () => {
+    const track = biliTrack("【阿梓歌】《花海》！！！纯享版！", "CC无名酱");
+    track.durationSeconds = 251;
+    expect(buildLyricQueries(track)[0]).toEqual({ title: "花海", artist: "阿梓歌" });
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "lrclib",
+        id: "huahai",
+        title: "花海",
+        artist: "周杰伦",
+        album: "",
+        durationSeconds: 264,
+        synced: true,
+      },
+    ]);
+    expect(chosen?.id).toBe("huahai");
+  });
+
+  it("leaves a bracket work name out of candidates when the real song follows it", () => {
+    const title = "4K收藏级！《未闻花名》secret base ~君がくれたもの~ - Silent Siren（cove)";
+    expect(cleanSongTitle(title).core).toBe("secret base ~君がくれたもの~");
+    expect(songTitleCandidates(title)).toEqual(["secret base ~君がくれたもの~"]);
+    const track = biliTrack(title, "4K侠");
+    track.durationSeconds = 311;
+    expect(buildLyricQueries(track)[0]).toEqual({
+      title: "secret base ~君がくれたもの~",
+      artist: "",
+    });
+    expect(
+      chooseAutomaticLyrics(track, [
+        {
+          provider: "lrclib",
+          id: "wrong-homonym",
+          title: "未闻花名（有人说这生命如长河）",
+          artist: "初月",
+          album: "",
+          durationSeconds: 213,
+          synced: true,
+        },
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("collects title candidates from 「」 and after a 丨 separator", () => {
+    expect(songTitleCandidates("【4K修复】「花海」 - 周杰伦")).toContain("花海");
+    const piped = songTitleCandidates("【4K修复】丨花海 - 周杰伦");
+    expect(piped).toContain("花海");
+    expect(piped).toContain("周杰伦");
+    const track = biliTrack("【4K修复】丨花海 - 周杰伦", "音乐搬运工");
+    track.durationSeconds = 251;
+    expect(buildLyricQueries(track).some((query) => query.title === "花海")).toBe(true);
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "qq",
+        id: "piped-huahai",
+        title: "花海",
+        artist: "周杰伦",
+        album: "",
+        durationSeconds: 249,
+        synced: false,
+      },
+    ]);
+    expect(chosen?.id).toBe("piped-huahai");
+  });
+
+  it("does not accept a same-name synced candidate whose duration drifts too far", () => {
+    const track = biliTrack("《未闻花名》", "某UP主");
+    track.durationSeconds = 311;
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "lrclib",
+        id: "far-synced",
+        title: "未闻花名",
+        artist: "佚名",
+        album: "",
+        durationSeconds: 213,
+        synced: true,
+      },
+    ]);
+    expect(chosen).toBeUndefined();
+  });
+
+  it("accepts an exact-title QQ cover with several seconds of duration drift", () => {
+    const track = biliTrack("《花海》", "某UP主");
+    track.durationSeconds = 251;
+    const chosen = chooseAutomaticLyrics(track, [
+      {
+        provider: "qq",
+        id: "qq-cover",
+        title: "花海",
+        artist: "某翻唱",
+        album: "",
+        durationSeconds: 262,
+        synced: false,
+      },
+    ]);
+    expect(chosen?.id).toBe("qq-cover");
+  });
+
+  it("falls back to the closest cover when the track title is only a lyric hook", () => {
+    const track = biliTrack("DJ！愿为你放下~万千的荣华~", "果宝Official");
+    track.durationSeconds = 236;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "qq", id: "dj", title: "无情画", artist: "DJ阿智", album: "", durationSeconds: 165, synced: false },
+      { provider: "qq", id: "studio", title: "无情画", artist: "王唯旖", album: "", durationSeconds: 325, synced: false },
+      { provider: "qq", id: "cover", title: "无情画", artist: "缘为冰", album: "", durationSeconds: 230, synced: false },
+      { provider: "qq", id: "slow", title: "无情画0.8X", artist: "缘为冰", album: "", durationSeconds: 245, synced: false },
+    ]);
+    expect(chosen?.id).toBe("cover");
+  });
+
+  it("consensus fallback allows cover duration drift beyond the strict scoring window", () => {
+    const track = biliTrack("DJ！愿为你放下~万千的荣华~", "果宝Official");
+    track.durationSeconds = 236;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "qq", id: "dj", title: "无情画", artist: "DJ阿智", album: "", durationSeconds: 165, synced: false },
+      { provider: "qq", id: "drifted", title: "无情画", artist: "缘为冰", album: "", durationSeconds: 214, synced: false },
+      { provider: "qq", id: "studio", title: "无情画", artist: "王唯旖", album: "", durationSeconds: 325, synced: false },
+    ]);
+    expect(chosen?.id).toBe("drifted");
+  });
+
+  it("consensus fallback rejects mixed candidate titles below two thirds", () => {
+    const track = biliTrack("DJ！愿为你放下~万千的荣华~", "果宝Official");
+    track.durationSeconds = 236;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "qq", id: "a1", title: "无情画", artist: "甲", album: "", durationSeconds: 230, synced: false },
+      { provider: "qq", id: "a2", title: "无情画", artist: "乙", album: "", durationSeconds: 236, synced: false },
+      { provider: "qq", id: "a3", title: "无情画", artist: "丙", album: "", durationSeconds: 240, synced: false },
+      { provider: "qq", id: "b1", title: "愿为你放下 万千的荣华", artist: "丁", album: "", durationSeconds: 22, synced: false },
+      { provider: "qq", id: "b2", title: "愿为你放下 万千的荣华", artist: "戊", album: "", durationSeconds: 61, synced: false },
+    ]);
+    expect(chosen).toBeUndefined();
+  });
+
+  it("consensus fallback rejects a consistent title when no version is within the cover window", () => {
+    const track = biliTrack("DJ！愿为你放下~万千的荣华~", "果宝Official");
+    track.durationSeconds = 236;
+    const chosen = chooseAutomaticLyrics(track, [
+      { provider: "qq", id: "c1", title: "无情画", artist: "甲", album: "", durationSeconds: 130, synced: false },
+      { provider: "qq", id: "c2", title: "无情画", artist: "乙", album: "", durationSeconds: 320, synced: false },
+      { provider: "qq", id: "c3", title: "无情画", artist: "丙", album: "", durationSeconds: 325, synced: false },
+    ]);
+    expect(chosen).toBeUndefined();
   });
 
   it("accepts singer-confirmed title inclusion despite intro-length drift", () => {

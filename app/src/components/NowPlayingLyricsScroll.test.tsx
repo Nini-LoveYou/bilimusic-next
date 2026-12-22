@@ -53,6 +53,11 @@ const mocks = vi.hoisted(() => {
     selectSubtitleLanguage: vi.fn(),
     notice: "",
     biasMs: 0,
+    aligning: false,
+    canAlign: true,
+    beginAlign: vi.fn(),
+    cancelAlign: vi.fn(),
+    alignLineAt: vi.fn(),
     adjustBias: vi.fn(),
     resetBias: vi.fn(),
   };
@@ -108,6 +113,10 @@ const rect = (top: number, bottom: number, left = 0, right = 500): DOMRect =>
 
 beforeEach(() => {
   mocks.scrollTo.mockClear();
+  mocks.playerState.seek.mockClear();
+  mocks.lyricsState.alignLineAt.mockClear();
+  mocks.lyricsState.cancelAlign.mockClear();
+  mocks.lyricsState.aligning = false;
   mocks.playerState.currentTime = 5;
   mocks.lyricsState.loading = false;
   mocks.lyricsState.lyrics = mocks.lyrics;
@@ -286,5 +295,21 @@ describe("沉浸页歌词定位", () => {
     rerender(view(true));
     expect(mocks.scrollTo).toHaveBeenCalledTimes(1);
     expect(mocks.scrollTo.mock.calls[0][0]).toMatchObject({ behavior: "smooth" });
+  });
+
+  it("校准模式下点任意歌词句只写入对齐，不跳播放进度", async () => {
+    mocks.lyricsState.aligning = true;
+    const { rerender } = render(view(false));
+    rerender(view(true));
+    await waitFor(() => expect(mocks.scrollTo).toHaveBeenCalledTimes(1));
+
+    expect(document.querySelector(".now-playing-lines.is-aligning")).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("校准歌词");
+    fireEvent.click(screen.getByRole("button", { name: "第三句" }));
+    expect(mocks.lyricsState.alignLineAt).toHaveBeenCalledWith(2);
+    expect(mocks.playerState.seek).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(mocks.lyricsState.cancelAlign).toHaveBeenCalled();
   });
 });

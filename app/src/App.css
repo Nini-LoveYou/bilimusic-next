@@ -6385,6 +6385,11 @@
       font-size: 0.9375rem;
       font-weight: 650;
     }
+    .lyrics-drawer-lines.is-aligning .lyrics-drawer-line { cursor: crosshair; }
+    .lyrics-drawer-lines.is-aligning .lyrics-drawer-line:hover {
+      color: var(--ink);
+      background: var(--panel-soft);
+    }
     .lyrics-drawer-state {
       display: flex;
       min-height: 100%;
@@ -6913,6 +6918,63 @@
       cursor: default;
     }
     .lyrics-tools-bias button:disabled:hover { border-color: var(--line); }
+    .lyrics-tools-align {
+      padding: 4px 10px;
+      border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+      color: var(--ink);
+      font-size: .72rem;
+      cursor: pointer;
+    }
+    .lyrics-tools-align:hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent-soft) 100%, transparent);
+    }
+    .lyrics-tools-align:disabled { opacity: .45; cursor: default; }
+    .lyrics-tools-align:disabled:hover { border-color: var(--line); }
+    /* 校准提示条：sticky 浮在歌词滚动区顶部但不占布局高度；点哪句，整首就按那句对齐。 */
+    .lyrics-align-bar {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 0 -44px;
+      padding: 8px 10px 8px 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+      border-radius: 12px;
+      background: var(--panel-raised);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+      font-size: .75rem;
+      line-height: 1.4;
+    }
+    .lyrics-align-bar button {
+      flex: none;
+      padding: 4px 10px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--panel-soft);
+      color: var(--ink);
+      font-size: .72rem;
+      cursor: pointer;
+    }
+    .lyrics-align-bar button:hover { background: var(--line); }
+    .now-playing .lyrics-align-bar {
+      border-color: rgba(255, 255, 255, .18);
+      background: rgba(20, 18, 16, .8);
+      color: #fff;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .36);
+      backdrop-filter: blur(12px);
+    }
+    .now-playing .lyrics-align-bar button {
+      background: rgba(255, 255, 255, .12);
+      color: #fff;
+    }
+    .now-playing .lyrics-align-bar button:hover { background: rgba(255, 255, 255, .22); }
     .lyrics-tools-item {
       padding: 7px 10px;
       border: 0;
@@ -7278,6 +7340,8 @@
     .now-playing-lines.is-synced .now-playing-line:hover { color: rgba(255, 255, 255, .72); }
     .now-playing-line:disabled { cursor: default; }
     .now-playing-line.is-active { color: #fff; transform: scale(1.02); }
+    .now-playing-lines.is-aligning .now-playing-line { cursor: crosshair; }
+    .now-playing-lines.is-aligning .now-playing-line:hover { color: #fff; }
     /* 手动翻看歌词暂停跟随时的回位按钮：固定在歌词可视区的中线右侧（与当前句自动
        居中时的位置齐平），sticky 让它不随歌词滚走；箭头指向当前句在视口的上/下方。
        与左下收起按钮同款方块箭头；hover 提亮成浅白，而不是压暗。 */
@@ -8031,8 +8095,11 @@
       }
     }
 
+    /* 减少动态效果：时长压到一帧内，并且只跑一轮。只压时长不限轮次时，
+       infinite 动画（首页歌名、选歌单弹窗标题的跑马灯）会被压成每秒空转十万圈，
+       看起来就是歌名滚动飞快。 */
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
 
     /* 应用错误兜底 */
