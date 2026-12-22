@@ -93,7 +93,7 @@ export function LyricsToolsMenu({
             </span>
             {notice ? <span className="lyrics-source-notice">{notice}</span> : null}
           </div>
-          {subtitleChoices.length > 1 && (
+          {subtitleChoices.length > 0 && (
             <label className="lyrics-tools-row">
               <span>字幕语言</span>
               <select

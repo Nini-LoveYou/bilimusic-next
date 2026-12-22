@@ -164,13 +164,17 @@ export function extractArtist(raw: string) {
   const okArtist = (candidate: string) =>
     candidate.length > 0 &&
     candidate.length <= 24 &&
-    !/[\[\]【】（）()]/.test(candidate) &&
+    /[\p{L}\p{N}]/u.test(candidate) &&
+    !/[\[\]【】（）()《》「」『』“”‘’"']/.test(candidate) &&
     !MARKETING_BRACKET.test(candidate) &&
     !VERSION_WORDS.test(candidate);
   const coreIndex = plain.search(/《|「|“/);
-  if (coreIndex > 0) {
+  // 「完整版“歌词”《歌名》」前面的完整版/和声说明不是歌手，先跳过这段前缀；
+  // 否则会拿它去搜，搜出一串同名但歌词完全不同的歌。
+  const lyricBeforeSongName = /[“"][^”"]*[”"]\s*(?:《|「|『)/.test(plain);
+  if (coreIndex > 0 && !lyricBeforeSongName) {
     const left = plain.slice(0, coreIndex);
-    const tokens = left.split(/[\s\-–—|/、,，]+/).filter(Boolean);
+    const tokens = left.split(/[\s\-–—|｜丨/、,，]+/).filter(Boolean);
     const candidate = tokens[tokens.length - 1];
     if (candidate && okArtist(candidate)) return candidate;
   }

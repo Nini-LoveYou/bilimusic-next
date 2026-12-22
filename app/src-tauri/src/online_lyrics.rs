@@ -221,35 +221,45 @@ async fn search_netease(title: &str, artist: &str) -> Result<Vec<OnlineLyricCand
         .cloned()
         .unwrap_or_default();
     // 搜索不预取歌词（延迟大头）：synced 待选中实取时再判，lrclib 搜索响应自带 synced。
-    Ok(songs
+    Ok(songs.iter().filter_map(parse_netease_song).collect())
+}
+
+fn parse_netease_song(song: &serde_json::Value) -> Option<OnlineLyricCandidate> {
+    let id = song["id"].as_i64()?;
+    let title = song["name"].as_str()?.to_string();
+    // /api/search/get/web 当前返回 artists / duration（毫秒）/ album，
+    // 另一套响应是 ar / dt / al；两种都给新响应留兼容，别让空字段混进匹配证据。
+    let artist = ["ar", "artists"]
         .into_iter()
-        .filter_map(|song| {
-            let id = song["id"].as_i64()?;
-            let title = song["name"].as_str()?.to_string();
-            let artist = song["ar"]
-                .as_array()
-                .map(|credits| {
-                    credits
-                        .iter()
-                        .filter_map(|credit| credit["name"].as_str())
-                        .collect::<Vec<_>>()
-                        .join(" / ")
-                })
-                .unwrap_or_default();
-            let album = song["al"]["name"].as_str().unwrap_or_default().to_string();
-            // dt 是毫秒。
-            let duration = song["dt"].as_f64().unwrap_or(0.0) / 1000.0;
-            Some(OnlineLyricCandidate {
-                provider: "netease".into(),
-                id: id.to_string(),
-                title,
-                artist,
-                album,
-                duration_seconds: duration,
-                synced: false,
-            })
+        .filter_map(|field| song[field].as_array())
+        .map(|credits| {
+            credits
+                .iter()
+                .filter_map(|credit| credit["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(" / ")
         })
-        .collect())
+        .find(|name| !name.is_empty())
+        .unwrap_or_default();
+    let album = song["al"]["name"]
+        .as_str()
+        .or_else(|| song["album"]["name"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    let duration = song["dt"]
+        .as_f64()
+        .or_else(|| song["duration"].as_f64())
+        .unwrap_or(0.0)
+        / 1000.0;
+    Some(OnlineLyricCandidate {
+        provider: "netease".into(),
+        id: id.to_string(),
+        title,
+        artist,
+        album,
+        duration_seconds: duration,
+        synced: false,
+    })
 }
 
 async fn netease_lyric_text(id: i64) -> Result<String, String> {
@@ -520,7 +530,7 @@ pub async fn fetch_online_lyrics(provider: String, id: String) -> Result<OnlineL
 
 #[cfg(test)]
 mod tests {
-    use super::{has_lrc_timing, qq_search_signature, usable_text};
+    use super::{has_lrc_timing, parse_netease_song, qq_search_signature, usable_text};
 
     #[test]
     fn detects_lrc_timing_and_rejects_plain_text() {
@@ -535,6 +545,35 @@ mod tests {
         assert!(usable_text("[00:01.00]词").is_some());
         assert!(usable_text("没有括号的行").is_none());
         assert!(usable_text("   ").is_none());
+    }
+
+    #[test]
+    fn parses_netease_search_candidates_in_both_response_shapes() {
+        let current = serde_json::json!({
+            "id": 1444879856,
+            "name": "泡泡",
+            "artists": [{"name": "牛佳钰"}],
+            "duration": 217333,
+            "album": {"name": "泡泡"}
+        });
+        let candidate = parse_netease_song(&current).expect("current shape should parse");
+        assert_eq!(candidate.title, "泡泡");
+        assert_eq!(candidate.artist, "牛佳钰");
+        assert_eq!(candidate.album, "泡泡");
+        assert!((candidate.duration_seconds - 217.333).abs() < 0.001);
+
+        let legacy = serde_json::json!({
+            "id": 42,
+            "name": "夜曲",
+            "ar": [{"name": "周杰伦"}],
+            "dt": 225500,
+            "al": {"name": "十一月的萧邦"}
+        });
+        let candidate = parse_netease_song(&legacy).expect("legacy shape should parse");
+        assert_eq!(candidate.title, "夜曲");
+        assert_eq!(candidate.artist, "周杰伦");
+        assert_eq!(candidate.album, "十一月的萧邦");
+        assert!((candidate.duration_seconds - 225.5).abs() < 0.001);
     }
 
     #[test]
@@ -583,4 +622,5 @@ mod tests {
             started.elapsed()
         );
     }
+
 }

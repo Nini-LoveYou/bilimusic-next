@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { chooseAutomaticLyrics } from "./automaticLyrics";
+import { rankAutomaticLyrics } from "./automaticLyrics";
 import { reportError } from "./errorReporting";
-import { offsetFromSubtitles } from "./lyricsAlign";
+import { offsetFromSubtitles, offsetFromSubtitleRhythm } from "./lyricsAlign";
 import { parseLrc, type ParsedLyrics } from "./lyrics";
 import {
   fetchOnlineLyrics,
@@ -28,6 +28,7 @@ interface LyricsResponse {
 }
 
 const SUBTITLE_LANG_KEY = "bilimusic-lyrics-subtitle-lang";
+const MAX_LYRICS_FETCH_ATTEMPTS = 6;
 
 function preferredSubtitleLanguage(choices: SubtitleChoice[]) {
   const stored = localStorage.getItem(SUBTITLE_LANG_KEY);
@@ -153,7 +154,8 @@ export function useTrackLyrics(enabled: boolean) {
           const lines = await loadSubtitleLines(language, false);
           if (!alive()) return;
           if (!lines || lines.length === 0) continue;
-          const offset = offsetFromSubtitles(baseLines, lines);
+          const offset =
+            offsetFromSubtitles(baseLines, lines) ?? offsetFromSubtitleRhythm(baseLines, lines);
           if (offset === null) continue;
           const latest = useLyricsStore.getState();
           if (latest.bias[startId] !== undefined || latest.biasSource[startId]) return;
@@ -181,8 +183,10 @@ export function useTrackLyrics(enabled: boolean) {
         const state = usePlayerStore.getState();
         return (state.queue[state.currentIndex] ?? null)?.id === startId;
       };
+      const tried = new Set<string>();
+      const failedProviders = new Set<string>();
+      let attempts = 0;
       try {
-        let chosen = undefined as ReturnType<typeof chooseAutomaticLyrics>;
         for (const query of buildLyricQueries(track)) {
           const candidates = await searchOnlineLyrics(
             query.title,
@@ -190,40 +194,59 @@ export function useTrackLyrics(enabled: boolean) {
             track.durationSeconds,
           );
           if (!stillCurrent()) return;
-          chosen = chooseAutomaticLyrics(track, candidates);
-          if (chosen) break;
+          const pending = rankAutomaticLyrics(track, candidates).filter(
+            (candidate) => !tried.has(`${candidate.provider}:${candidate.id}`),
+          );
+          while (pending.length > 0 && attempts < MAX_LYRICS_FETCH_ATTEMPTS) {
+            // 网络往返期间用户可能手动选过：手动选择永远不被自动匹配覆盖。
+            const existingBefore = useLyricsStore.getState().saved[track.id];
+            if (existingBefore?.kind === "manual") {
+              applySaved(existingBefore, "manual", stillCurrent);
+              autoAlignFromSubtitles(savedToLyrics(existingBefore), loadedSubtitleChoices);
+              return;
+            }
+            // 某个源刚取词失败时先换其它源试，别被同名源的一串候选拖住。
+            let index = pending.findIndex((candidate) => !failedProviders.has(candidate.provider));
+            if (index < 0) index = 0;
+            const [chosen] = pending.splice(index, 1);
+            const fetchKey = `${chosen.provider}:${chosen.id}`;
+            if (tried.has(fetchKey)) continue;
+            tried.add(fetchKey);
+            attempts += 1;
+            let fetched: { text: string };
+            try {
+              fetched = await fetchOnlineLyrics(chosen.provider, chosen.id);
+            } catch (reason) {
+              if (!stillCurrent()) return;
+              reportError("lyrics-match", reason);
+              failedProviders.add(chosen.provider);
+              continue;
+            }
+            if (!stillCurrent()) return;
+            if (!fetched.text.trim()) continue;
+            const existing = useLyricsStore.getState().saved[track.id];
+            if (existing?.kind === "manual") {
+              applySaved(existing, "manual", stillCurrent);
+              autoAlignFromSubtitles(savedToLyrics(existing), loadedSubtitleChoices);
+              return;
+            }
+            const entry: SavedTrackLyrics = {
+              kind: "auto",
+              provider: chosen.provider,
+              candidateId: chosen.id,
+              title: chosen.title,
+              artist: chosen.artist,
+              rawText: fetched.text,
+              savedAt: Date.now(),
+            };
+            useLyricsStore.getState().save(track.id, entry);
+            applySaved(entry, "match", stillCurrent);
+            autoAlignFromSubtitles(savedToLyrics(entry), loadedSubtitleChoices);
+            return;
+          }
         }
-        if (!chosen) {
-          attempted.current.add(startId);
-          applyNone(stillCurrent);
-          return;
-        }
-        const fetched = await fetchOnlineLyrics(chosen.provider, chosen.id);
-        if (!stillCurrent()) return;
-        if (!fetched.text.trim()) {
-          attempted.current.add(startId);
-          applyNone(stillCurrent);
-          return;
-        }
-        // 网络往返期间用户可能手动选过：手动选择永远不被自动匹配覆盖。
-        const existing = useLyricsStore.getState().saved[track.id];
-        if (existing?.kind === "manual") {
-          applySaved(existing, "manual", stillCurrent);
-          autoAlignFromSubtitles(savedToLyrics(existing), loadedSubtitleChoices);
-          return;
-        }
-        const entry: SavedTrackLyrics = {
-          kind: "auto",
-          provider: chosen.provider,
-          candidateId: chosen.id,
-          title: chosen.title,
-          artist: chosen.artist,
-          rawText: fetched.text,
-          savedAt: Date.now(),
-        };
-        useLyricsStore.getState().save(track.id, entry);
-        applySaved(entry, "match", stillCurrent);
-        autoAlignFromSubtitles(savedToLyrics(entry), loadedSubtitleChoices);
+        attempted.current.add(startId);
+        applyNone(stillCurrent);
       } catch (reason) {
         if (!stillCurrent()) return;
         reportError("lyrics-match", reason);
@@ -295,8 +318,12 @@ export function useTrackLyrics(enabled: boolean) {
       }
       if (!alive()) return;
       loadedSubtitleChoices = choices;
+      const requestedLanguage =
+        langOverride && langOverride !== "off"
+          ? choices.find((choice) => choice.language === langOverride)?.language
+          : undefined;
       const language =
-        langOverride === "off" ? "" : langOverride || preferredSubtitleLanguage(choices);
+        langOverride === "off" ? "" : requestedLanguage || preferredSubtitleLanguage(choices);
       if (manualSaved) {
         // 保持手动歌词原有的工具菜单表现：不因后台字幕多了语言下拉；字幕只用于偏移校准。
         setSubtitleChoices([]);

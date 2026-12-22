@@ -54,4 +54,18 @@ describe("LyricsToolsMenu", () => {
     fireEvent.click(align);
     expect(props.onStartAlign).not.toHaveBeenCalled();
   });
+
+  it("shows the subtitle language control even with a single AI subtitle track", () => {
+    const props = {
+      ...baseProps(),
+      subtitleChoices: [{ language: "ai-zh", label: "中文", ai: true }],
+      subtitleLanguage: "ai-zh",
+    };
+    render(<LyricsToolsMenu {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "歌词工具" }));
+    const select = screen.getByLabelText("字幕语言") as HTMLSelectElement;
+    expect(select.value).toBe("ai-zh");
+    fireEvent.change(select, { target: { value: "off" } });
+    expect(props.onSelectLanguage).toHaveBeenCalledWith("off");
+  });
 });

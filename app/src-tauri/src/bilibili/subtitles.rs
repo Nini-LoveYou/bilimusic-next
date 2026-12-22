@@ -85,6 +85,53 @@ fn is_ai(entry: &SubtitleEntry) -> bool {
     entry.ai_type == 1 || entry.lan.to_ascii_lowercase().starts_with("ai-")
 }
 
+/// 字幕选择的唯一键：作者字幕用语言码（zh/en…），AI 字幕独立为 ai-zh，
+/// 避免同一视频同时有作者中文和 AI 中文时被语言归一化合并成一条。
+fn subtitle_choice_language(entry: &SubtitleEntry) -> String {
+    let base = language_key(&entry.lan);
+    if is_ai(entry) {
+        format!("ai-{base}")
+    } else {
+        base
+    }
+}
+
+fn subtitle_choices_from_entries(entries: &[SubtitleEntry]) -> Vec<BiliSubtitleChoice> {
+    let mut choices: Vec<BiliSubtitleChoice> = Vec::new();
+    for entry in entries {
+        if entry.lan.trim().is_empty() || entry.subtitle_url.trim().is_empty() {
+            continue;
+        }
+        let language = subtitle_choice_language(entry);
+        if choices.iter().any(|choice| choice.language == language) {
+            continue;
+        }
+        choices.push(BiliSubtitleChoice {
+            label: if entry.lan_doc.trim().is_empty() {
+                entry.lan.clone()
+            } else {
+                entry.lan_doc.clone()
+            },
+            ai: is_ai(entry),
+            language,
+        });
+    }
+    // 作者上传的字幕优先展示，AI 字幕排在后面。
+    choices.sort_by_key(|choice| choice.ai);
+    choices
+}
+
+fn choose_subtitle_entry<'a>(
+    entries: &'a [SubtitleEntry],
+    language: &str,
+) -> Option<&'a SubtitleEntry> {
+    entries.iter().find(|entry| {
+        !entry.lan.trim().is_empty()
+            && !entry.subtitle_url.trim().is_empty()
+            && subtitle_choice_language(entry) == language
+    })
+}
+
 fn subtitle_host_allowed(url: &Url) -> bool {
     if url.scheme() != "https" {
         return false;
@@ -116,26 +163,7 @@ impl BilibiliClient {
         cid: i64,
     ) -> Result<Vec<BiliSubtitleChoice>, String> {
         let entries = self.player_subtitle_list(bvid, cid).await?;
-        let mut choices: Vec<BiliSubtitleChoice> = Vec::new();
-        for entry in entries {
-            if entry.lan.trim().is_empty() || entry.subtitle_url.trim().is_empty() {
-                continue;
-            }
-            let language = language_key(&entry.lan);
-            if choices.iter().any(|choice| choice.language == language) {
-                continue;
-            }
-            choices.push(BiliSubtitleChoice {
-                label: if entry.lan_doc.trim().is_empty() {
-                    entry.lan.clone()
-                } else {
-                    entry.lan_doc.clone()
-                },
-                ai: is_ai(&entry),
-                language,
-            });
-        }
-        Ok(choices)
+        Ok(subtitle_choices_from_entries(&entries))
     }
 
     pub(super) async fn subtitle_lines(
@@ -145,10 +173,7 @@ impl BilibiliClient {
         language: &str,
     ) -> Result<Vec<BiliSubtitleLine>, String> {
         let entries = self.player_subtitle_list(bvid, cid).await?;
-        let entry = entries
-            .into_iter()
-            .find(|entry| language_key(&entry.lan) == language);
-        let Some(entry) = entry else {
+        let Some(entry) = choose_subtitle_entry(&entries, language) else {
             return Err("这个视频没有该语言的字幕。".into());
         };
         let mut subtitle_url = entry.subtitle_url.clone();
@@ -221,4 +246,65 @@ pub async fn get_bilibili_subtitle_lines(
     language: String,
 ) -> Result<Vec<BiliSubtitleLine>, String> {
     client.subtitle_lines(&bvid, cid, &language).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{choose_subtitle_entry, subtitle_choice_language, subtitle_choices_from_entries, SubtitleEntry};
+
+    fn entry(lan: &str, lan_doc: &str, ai_type: u64) -> SubtitleEntry {
+        SubtitleEntry {
+            lan: lan.into(),
+            lan_doc: lan_doc.into(),
+            subtitle_url: "https://example.hdslb.com/subtitle.json".into(),
+            ai_type,
+        }
+    }
+
+    #[test]
+    fn keeps_author_and_ai_subtitles_as_separate_choices_with_author_first() {
+        let entries = vec![
+            entry("ai-zh", "中文", 0),
+            entry("zh-CN", "中文", 0),
+            entry("en-US", "English", 0),
+            entry("ai-en", "English", 0),
+            entry("zh-Hans", "中文（重复）", 0),
+        ];
+        let choices = subtitle_choices_from_entries(&entries);
+        let summary: Vec<(&str, &str, bool)> = choices
+            .iter()
+            .map(|choice| (choice.language.as_str(), choice.label.as_str(), choice.ai))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("zh", "中文", false),
+                ("en", "English", false),
+                ("ai-zh", "中文", true),
+                ("ai-en", "English", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn selects_subtitle_entry_by_exact_choice_key() {
+        let entries = vec![entry("ai-zh", "中文 AI", 0), entry("zh-CN", "中文", 0)];
+        assert_eq!(subtitle_choice_language(&entries[0]), "ai-zh");
+        assert_eq!(
+            subtitle_choice_language(choose_subtitle_entry(&entries, "zh").unwrap()),
+            "zh"
+        );
+        assert_eq!(
+            subtitle_choice_language(choose_subtitle_entry(&entries, "ai-zh").unwrap()),
+            "ai-zh"
+        );
+        assert!(choose_subtitle_entry(&entries, "ai-en").is_none());
+    }
+
+    #[test]
+    fn ai_only_video_has_no_plain_language_zh_entry() {
+        let entries = vec![entry("ai-zh", "中文", 0)];
+        assert!(choose_subtitle_entry(&entries, "zh").is_none());
+        assert!(choose_subtitle_entry(&entries, "ai-zh").is_some());
+    }
 }

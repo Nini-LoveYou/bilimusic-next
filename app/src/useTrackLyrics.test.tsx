@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -82,6 +82,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -143,5 +144,93 @@ describe("useTrackLyrics subtitle alignment", () => {
 
     act(() => result.current.adjustBias(-100));
     expect(useLyricsStore.getState().bias[mocks.track.id]).toBe(4900);
+  });
+
+  it("falls back to another provider when fetching the top candidate fails", async () => {
+    useLyricsStore.setState({ saved: {}, subtitleLang: {}, bias: {}, biasSource: {} });
+    vi.mocked(searchOnlineLyrics).mockImplementation(async (title) => {
+      if (title !== "测试翻唱") return [];
+      return [
+        {
+          provider: "lrclib",
+          id: "lr-top",
+          title: "测试翻唱",
+          artist: "原唱",
+          album: "",
+          durationSeconds: 236,
+          synced: true,
+        },
+        {
+          provider: "qq",
+          id: "qq-backup",
+          title: "测试翻唱",
+          artist: "原唱",
+          album: "",
+          durationSeconds: 236,
+          synced: false,
+        },
+      ];
+    });
+    vi.mocked(fetchOnlineLyrics).mockImplementation(async (provider) => {
+      if (provider === "lrclib") throw new Error("LRCLIB 歌词请求失败，请稍后重新搜索");
+      return { text: "[00:01.00]第一句\n[00:02.00]第二句\n[00:03.00]第三句" };
+    });
+
+    const { result } = renderHook(() => useTrackLyrics(true));
+    await waitFor(() =>
+      expect(useLyricsStore.getState().saved[mocks.track.id]?.provider).toBe("qq"),
+    );
+    expect(vi.mocked(fetchOnlineLyrics).mock.calls.map(([provider]) => provider)).toEqual([
+      "lrclib",
+      "qq",
+    ]);
+    await waitFor(() => expect(result.current.kind).toBe("match"));
+    expect(result.current.lyrics?.lines.map((line) => line.text)).toEqual([
+      "第一句",
+      "第二句",
+      "第三句",
+    ]);
+  });
+
+  it("tries the next candidate from the same provider when the top one has no lyrics", async () => {
+    useLyricsStore.setState({ saved: {}, subtitleLang: {}, bias: {}, biasSource: {} });
+    vi.mocked(searchOnlineLyrics).mockImplementation(async (title) => {
+      if (title !== "测试翻唱") return [];
+      return [
+        {
+          provider: "qq" as const,
+          id: "qq-empty",
+          title: "测试翻唱",
+          artist: "原唱",
+          album: "",
+          durationSeconds: 236,
+          synced: false,
+        },
+        {
+          provider: "qq" as const,
+          id: "qq-good",
+          title: "测试翻唱",
+          artist: "原唱",
+          album: "",
+          durationSeconds: 236,
+          synced: false,
+        },
+      ];
+    });
+    vi.mocked(fetchOnlineLyrics).mockImplementation(async (_provider, id) => {
+      if (id === "qq-empty") throw new Error("这条候选没有歌词文本。");
+      return { text: "[00:01.00]第一句\n[00:02.00]第二句\n[00:03.00]第三句" };
+    });
+
+    const { result } = renderHook(() => useTrackLyrics(true));
+    await waitFor(() =>
+      expect(useLyricsStore.getState().saved[mocks.track.id]?.candidateId).toBe("qq-good"),
+    );
+    expect(vi.mocked(fetchOnlineLyrics).mock.calls.map(([, id]) => id)).toEqual([
+      "qq-empty",
+      "qq-good",
+    ]);
+    expect(useLyricsStore.getState().saved[mocks.track.id]?.kind).toBe("auto");
+    expect(result.current.kind).toBe("match");
   });
 });

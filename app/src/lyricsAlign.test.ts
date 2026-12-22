@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAlignText, offsetFromSubtitles } from "./lyricsAlign";
+import {
+  normalizeAlignText,
+  offsetFromSubtitles,
+  offsetFromSubtitleRhythm,
+} from "./lyricsAlign";
 import type { LyricLine } from "./lyrics";
 import type { SubtitleLine } from "./lyricsOnline";
 
@@ -100,5 +104,50 @@ describe("offsetFromSubtitles", () => {
       lyric(-1, "第三句"),
     ];
     expect(offsetFromSubtitles(plain, [subtitle(1, "第一句"), subtitle(2, "第二句"), subtitle(3, "第三句")])).toBeNull();
+  });
+});
+
+describe("offsetFromSubtitleRhythm", () => {
+  it("recovers the 9.43s offset of 定玄 from cue starts even though AI subtitle text matches zero lines", () => {
+    const lyricTimes = [
+      16.89, 20.39, 23.5, 27.89, 32.27, 35.65, 38.69, 42.69, 47.23, 51, 56.66, 63.19, 70.58,
+      78.09, 85.64, 104, 107.41, 110.39, 114.81, 118.92, 122.61, 125.53, 129.25, 134.1, 137.82,
+      143.63, 148.15, 155.52, 163.16, 170.7, 203.09, 210.75, 218.18, 225.89,
+    ];
+    const subtitleStarts = [
+      26.42, 27.98, 30.08, 33.03, 35.75, 41.49, 43.61, 44.83, 48.109, 49.889, 51.749, 54.609,
+      58.24, 60.64, 63.26, 66.12, 72.38, 80.17, 83.11, 88.21, 91.12, 92.72, 113.34, 117, 119.929,
+      124.18, 125.78, 128.26, 132.099, 135.04, 137.1, 143.51, 147.17, 148.91, 153.07, 153.81,
+      157.85, 158.85, 162.15, 165.21, 168.109, 172.289, 175.4, 180.17, 183.45, 186.63, 212.26,
+      214.24, 219.84, 223.12, 227.07, 230.96, 234.93, 240.17, 244.68,
+    ];
+    const lines = lyricTimes.map((time, index) => lyric(time, `歌詞第${index}句`));
+    const subs = subtitleStarts.map((from, index) => subtitle(from, `谐音字幕${index}`));
+    expect(offsetFromSubtitles(lines, subs)).toBeNull();
+    expect(offsetFromSubtitleRhythm(lines, subs)).toBe(9430);
+  });
+
+  it("uses cue starts and tolerates garbled text and extra split captions", () => {
+    const lines = [10, 20.3, 32.7, 43.1, 56.4, 68.9].map((time, index) =>
+      lyric(time, `原词${index}`),
+    );
+    const subs = [12, 15.3, 22.3, 25.1, 34.7, 39.2, 45.1, 49.9, 58.4, 62.3, 70.9, 73.5].map(
+      (from, index) => subtitle(from, `♪ 错字片段 ${index} ♪`),
+    );
+    expect(offsetFromSubtitleRhythm(lines, subs)).toBe(2000);
+  });
+
+  it("refuses ambiguous rhythms with competing peaks of similar strength", () => {
+    const lines = [0, 10, 20, 30, 40, 50].map((time, index) => lyric(time, `L${index}`));
+    const subs = [1, 6, 11, 16, 21, 26, 31, 36, 41, 46].map((from, index) =>
+      subtitle(from, `S${index}`),
+    );
+    expect(offsetFromSubtitleRhythm(lines, subs)).toBeNull();
+  });
+
+  it("refuses when there are fewer than four timed lyric lines", () => {
+    const lines = [10, 20, 30].map((time, index) => lyric(time, `L${index}`));
+    const subs = [12, 22, 32].map((from, index) => subtitle(from, `S${index}`));
+    expect(offsetFromSubtitleRhythm(lines, subs)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chooseAutomaticLyrics } from "./automaticLyrics";
+import { chooseAutomaticLyrics, rankAutomaticLyrics } from "./automaticLyrics";
+import type { LyricCandidate } from "./lyricsOnline";
 import type { PlayerTrack } from "./playerStore";
 import {
   buildLyricQueries,
@@ -20,6 +21,16 @@ function biliTrack(title: string, uploader: string): PlayerTrack {
     source: "bilibili",
     bilibili: { bvid: "BV1test", cid: 1 },
   };
+}
+
+function candidate(
+  provider: LyricCandidate["provider"],
+  id: string,
+  title: string,
+  artist: string,
+  durationSeconds: number,
+): LyricCandidate {
+  return { provider, id, title, artist, album: "", durationSeconds, synced: false };
 }
 
 describe("songQuery", () => {
@@ -109,6 +120,25 @@ describe("songQuery", () => {
     expect(chosen?.id).toBe("cuowei");
   });
 
+  it("does not use a decoration before a quoted lyric as the singer", () => {
+    const title = "全轨和声完整版“雪白的天空等待彩虹出现~”《那天下雨了》/AI東 雪蓮";
+    expect(cleanSongTitle(title).core).toBe("那天下雨了");
+    expect(extractArtist(title)).toBe("");
+    const queries = buildLyricQueries(biliTrack(title, "东洋雪莲"));
+    expect(queries[0]).toEqual({ title: "那天下雨了", artist: "" });
+    expect(queries.some((query) => query.artist === "全轨和声完整版")).toBe(false);
+    expect(extractArtist("“雪白的天空等待彩虹出现~”《那天下雨了》 - 周杰伦")).toBe("周杰伦");
+  });
+
+  it("does not use a full-width separator or trailing quoted lyric as the singer", () => {
+    const title = "【𝐇𝐢-𝐑𝐞𝐬无损音质】｜《海屿你》- 马_Crabbit -‘即便是青春的懵懂 但是我们渐行渐远’";
+    expect(cleanSongTitle(title).core).toBe("海屿你");
+    expect(extractArtist(title)).toBe("");
+    const queries = buildLyricQueries(biliTrack(title, "VV音乐局"));
+    expect(queries[0]).toEqual({ title: "海屿你", artist: "" });
+    expect(queries.some((query) => query.artist === "｜" || query.artist.includes("懵懂"))).toBe(false);
+  });
+
   it("scores the cleaned core title for a decorated B 站 title", () => {
     const track = biliTrack("【阿梓歌】《花海》！！！纯享版！", "CC无名酱");
     track.durationSeconds = 251;
@@ -172,6 +202,36 @@ describe("songQuery", () => {
       },
     ]);
     expect(chosen?.id).toBe("piped-huahai");
+  });
+
+  it("ranks other accepted providers as fetch fallbacks for a 鸣潮 / 定玄 title", () => {
+    const track = biliTrack("《鸣潮》玄方主题曲 MV | 定玄", "鸣潮");
+    track.durationSeconds = 265;
+    const candidates = [
+      {
+        provider: "qq" as const,
+        id: "qq-dingxuan",
+        title: "定玄",
+        artist: "鸣潮先约电台 / 黄霄雲 / 杨秉音",
+        album: "",
+        durationSeconds: 256,
+        synced: false,
+      },
+      {
+        provider: "lrclib" as const,
+        id: "lr-dingxuan",
+        title: "定玄",
+        artist: "Wuthering Waves、黃霄雲和楊秉音",
+        album: "",
+        durationSeconds: 256,
+        synced: true,
+      },
+    ];
+    expect(rankAutomaticLyrics(track, candidates).map((candidate) => candidate.id)).toEqual([
+      "lr-dingxuan",
+      "qq-dingxuan",
+    ]);
+    expect(chooseAutomaticLyrics(track, candidates)?.id).toBe("lr-dingxuan");
   });
 
   it("does not accept a same-name synced candidate whose duration drifts too far", () => {
@@ -253,6 +313,45 @@ describe("songQuery", () => {
       { provider: "qq", id: "c3", title: "无情画", artist: "丙", album: "", durationSeconds: 325, synced: false },
     ]);
     expect(chosen).toBeUndefined();
+  });
+
+  it("does not treat missing artist or duration as matching evidence", () => {
+    const track = biliTrack("😈是不是嘛，对不对嘛！！！", "小芙ProMax");
+    track.durationSeconds = 199;
+    expect(
+      chooseAutomaticLyrics(track, [
+        candidate("netease", "broken-metadata", "是不是嘛 对不对嘛", "", 0),
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("uses a single-source title consensus when the video title is only a lyric hook", () => {
+    const track = biliTrack("😈是不是嘛，对不对嘛！！！", "小芙ProMax");
+    track.durationSeconds = 199;
+    const candidates: LyricCandidate[] = [
+      candidate("netease", "ne-jingwei", "精卫", "30年前，50年后", 176.181),
+      candidate("netease", "ne-duet", "泡泡（对唱）", "老番茄 / 牛佳钰", 177.333),
+      candidate("netease", "ne-paopao", "泡泡", "牛佳钰", 217.333),
+      candidate("netease", "ne-hey-kong", "Hey Kong (Live)", "KEY.L刘聪", 243.124),
+      candidate("netease", "ne-qiangwei", "蔷薇", "丁丁", 215.65),
+      candidate("netease", "ne-guai-dao", "帮帮我，怪盗小姐！", "奥莉安多幻想曲", 185.909),
+      candidate("netease", "ne-chuanshuo", "我只是个传说", "小沈阳", 186.093),
+      candidate("netease", "ne-wanju", "玩具", "4444 / 不要杀死我的爱", 215.04),
+      candidate("qq", "qq-261904721", "泡泡", "牛佳钰", 217),
+      candidate("qq", "qq-714391933", "泡泡 (是不是嘛 对不对嘛)", "高姗姗", 77),
+      candidate("qq", "qq-717850694", "是不是嘛对不对嘛", "TF", 88),
+      candidate("qq", "qq-263588615", "泡泡", "牛佳钰", 206),
+      candidate("qq", "qq-275912279", "泡泡", "牛佳钰 / Chemino", 252),
+      candidate("qq", "qq-713473427", "泡泡", "Suxiao", 206),
+      candidate("qq", "qq-713270851", "是不是嘛 对不对嘛", "小糖", 175),
+      candidate("qq", "qq-337952473", "泡泡", "牛佳钰", 87),
+    ];
+    expect(rankAutomaticLyrics(track, candidates).map((item) => item.id)).toEqual([
+      "qq-263588615",
+      "qq-713473427",
+      "qq-261904721",
+    ]);
+    expect(chooseAutomaticLyrics(track, candidates)?.title).toBe("泡泡");
   });
 
   it("accepts singer-confirmed title inclusion despite intro-length drift", () => {
