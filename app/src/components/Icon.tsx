@@ -223,20 +223,23 @@ export function IconSprite() {
         <symbol id="i-close" viewBox="0 0 24 24">
           <path d="m7 7 10 10M17 7 7 17" />
         </symbol>
+        <symbol id="i-dl-close" viewBox="0 0 24 24">
+          <path d="m4 4 16 16M20 4 4 20" />
+        </symbol>
         <symbol id="i-chevron-down" viewBox="0 0 24 24">
           <path d="m6.5 9.5 5.5 5 5.5-5" />
         </symbol>
         <symbol id="i-lock" viewBox="0 0 24 24">
-          <rect x="5" y="10.5" width="14" height="9.5" rx="2.4" />
-          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+          <rect x="4" y="10" width="16" height="11.4" rx="3.2" />
+          <path d="M7.4 10V7.4a4.6 4.6 0 0 1 9.2 0V10" />
         </symbol>
         <symbol id="i-font-minus" viewBox="0 0 24 24">
-          <path d="m4.5 17.2 4.6-10.4h1.1l4.6 10.4M6.4 13.4h6.5" />
-          <path d="M16.2 12.2h4.6" />
+          <path d="M3.2 20 8.7 4h2.2L16.4 20M5.4 14.6h8.8" />
+          <path d="M17.4 14.6h5" />
         </symbol>
         <symbol id="i-font-plus" viewBox="0 0 24 24">
-          <path d="m3.8 17.2 4.6-10.4h1.1l4.6 10.4M5.7 13.4h6.5" />
-          <path d="M18.5 9.8v4.8M16.1 12.2h4.8" />
+          <path d="M2.6 20 8.1 4h2.2L15.8 20M4.8 14.6h8.8" />
+          <path d="M19.7 9.4v7.8M15.8 13.3h7.8" />
         </symbol>
         {/* 桌面歌词：显示器外框里写一个「词」字，和歌词气泡图标区分开。 */}
         <symbol id="i-desktop-lyrics" viewBox="0 0 24 24">
@@ -257,11 +260,11 @@ export function IconSprite() {
           </text>
         </symbol>
         <symbol id="i-palette" viewBox="0 0 24 24">
-          <path d="M12 3.6a8.4 8.4 0 1 0 0 16.8c1.2 0 1.9-.8 1.9-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.8-1.7 1.8-1.7h2a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.3-8.5-7.3Z" />
-          <circle cx="7.7" cy="11.4" r="1" fill="currentColor" stroke="none" />
-          <circle cx="10.3" cy="8" r="1" fill="currentColor" stroke="none" />
-          <circle cx="14.3" cy="7.7" r="1" fill="currentColor" stroke="none" />
-          <circle cx="17.1" cy="10.6" r="1" fill="currentColor" stroke="none" />
+          <path d="M12 2.8a9.2 9.2 0 1 0 0 18.4c1.3 0 2.1-.8 2.1-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.7-.5-1.2 0-1 .9-1.8 1.9-1.8h2.2a4.2 4.2 0 0 0 4.2-4.2c0-4.4-4.2-8-9.4-8Z" />
+          <circle cx="7.1" cy="11.6" r="1.1" fill="currentColor" stroke="none" />
+          <circle cx="9.9" cy="7.8" r="1.1" fill="currentColor" stroke="none" />
+          <circle cx="14.5" cy="7.4" r="1.1" fill="currentColor" stroke="none" />
+          <circle cx="17.6" cy="10.7" r="1.1" fill="currentColor" stroke="none" />
         </symbol>
       </defs>
     </svg>

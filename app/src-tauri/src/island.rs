@@ -277,8 +277,8 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         &[
             &show,
             &lyrics_separator,
-            &lyrics_show,
             &lyrics_lock,
+            &lyrics_show,
             &lyrics_reset,
             &quit_separator,
             &quit,

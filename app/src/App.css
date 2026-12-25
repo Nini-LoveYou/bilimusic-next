@@ -9422,7 +9422,7 @@
     .dl-root {
       --dl-hue: 222;
       --dl-color: #ffffff;
-      --dl-font-size: 34px;
+      --dl-font-size: 38px;
       --dl-line-height: calc(var(--dl-font-size) * 1.3);
       position: relative;
       width: 100%;
@@ -9478,7 +9478,25 @@
     }
     .dl-card > * { position: relative; z-index: 1; }
     .dl-card:active { cursor: grabbing; }
-    .dl-root.is-locked .dl-card { cursor: default; opacity: .86; }
+    /* 锁定后鼠标穿透，WebView 收不到 mouseleave，:hover 会停在点锁定那一刻；
+       这里强制退回纯文字态，不把雾面背景、描边、投影和元信息一起锁在屏幕上。 */
+    .dl-root.is-locked .dl-card,
+    .dl-root.is-locked .dl-card:hover,
+    .dl-root.is-locked .dl-card:focus-within {
+      cursor: default;
+      opacity: .86;
+      border-color: rgba(255, 255, 255, 0);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0);
+    }
+    .dl-root.is-locked .dl-card::before,
+    .dl-root.is-locked .dl-card:hover::before,
+    .dl-root.is-locked .dl-card:focus-within::before { opacity: 0; }
+    .dl-root.is-locked .dl-meta,
+    .dl-root.is-locked .dl-card:hover .dl-meta,
+    .dl-root.is-locked .dl-card:focus-within .dl-meta {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
     .dl-root.is-locked .dl-card:active { cursor: default; }
 
     .dl-meta {
@@ -9486,9 +9504,10 @@
       display: flex;
       align-items: center;
       gap: 7px;
+      width: calc(50% - 153px);
       height: 22px;
       min-width: 0;
-      padding-right: 258px;
+      padding-right: 0;
       color: rgba(255, 255, 255, .82);
       font-size: 12.5px;
       line-height: 1;
@@ -9564,36 +9583,62 @@
       justify-content: center;
       gap: 4px;
       width: 100%;
+      transition: padding-top .18s ease;
     }
+    /* 打开自定义调色盘时把歌词区域下移，调色盘与歌词各占上下区域、不互相遮挡。 */
+    .dl-card.is-custom-coloring .dl-stage { padding-top: 168px; }
     .dl-line-slot {
       position: relative;
       width: 100%;
       height: var(--dl-line-height);
     }
     .dl-line { position: absolute; inset: 0; }
+    /* 换句：旧句边向上滑边淡出；新句从下一句预告的位置（下移 38px、缩到 72%）
+       一边上移一边放大到当前句原位。换句期间下一句预告暂时淡出，避免重叠。 */
     .dl-line-current {
-      animation: dl-line-in .3s cubic-bezier(.22, .8, .28, 1) both;
+      animation: dl-line-in .38s cubic-bezier(.2, .75, .25, 1) both;
     }
     @keyframes dl-line-in {
-      from { opacity: 0; transform: translateY(9px) scale(.985); filter: blur(4px); }
-      to { opacity: 1; transform: none; filter: blur(0); }
+      0% { opacity: 0; transform: translateY(38px) scale(.72); }
+      35% { opacity: 1; }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
     .dl-line-leaving {
-      animation: dl-line-out .2s ease-in both;
+      animation: dl-line-out .22s cubic-bezier(.4, 0, .7, .3) both;
     }
     @keyframes dl-line-out {
-      from { opacity: 1; transform: none; filter: blur(0); }
-      to { opacity: 0; transform: translateY(-8px) scale(.985); filter: blur(4px); }
+      0% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-28px); }
     }
-    /* 未唱层带固定的深色描影保证纯文字状态下也清晰；已唱层只叠加纯文字颜色、
-       没有阴影/发光，clip-path 遮罩只改变字形颜色，不会再扫出一块变色的背景。
-       扫光固定在 0.45 秒内自下而上完成，只做换句入场，不随歌词快慢推进。 */
-    .dl-line-text {
+    /* 可视窗口：短句居中静止；放不下的长句由 JS 按本句持续时间（到下一句时间戳）
+       线性从起点滚到末尾，下一句开始时刚好滚完，不循环、不回头。
+       未唱层与已唱层在同一 track 里一起平移，扫光遮罩永远对齐。 */
+    .dl-line-viewport {
       position: absolute;
       inset: 0;
-      display: block;
-      width: 100%;
+      display: flex;
+      justify-content: center;
       overflow: hidden;
+    }
+    .dl-line-viewport.is-marquee {
+      justify-content: flex-start;
+      mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    }
+    .dl-line-track {
+      position: relative;
+      flex: none;
+      height: 100%;
+      width: max-content;
+      white-space: nowrap;
+    }
+    .dl-line-viewport.is-marquee .dl-line-track {
+      will-change: transform;
+    }
+    /* 未唱层带固定的深色描影保证纯文字状态下也清晰；已唱层只叠加纯文字颜色、
+       没有阴影/发光，直接全色显示，不做扫光。 */
+    .dl-line-text {
+      display: block;
       color: color-mix(in srgb, var(--dl-color) 46%, transparent);
       font-size: var(--dl-font-size);
       font-weight: 700;
@@ -9601,21 +9646,16 @@
       letter-spacing: .015em;
       text-align: center;
       white-space: nowrap;
-      text-overflow: ellipsis;
       text-shadow:
         0 2px 6px rgba(0, 0, 0, .55),
         0 0 16px rgba(0, 0, 0, .28);
     }
     .dl-line-sung {
+      position: absolute;
+      inset: 0;
       color: var(--dl-color);
       text-shadow: none;
-      clip-path: inset(0 0 0 0);
       pointer-events: none;
-      animation: dl-line-sweep .45s cubic-bezier(.22, .7, .3, 1) both;
-    }
-    @keyframes dl-line-sweep {
-      from { clip-path: inset(100% 0 0 0); }
-      to { clip-path: inset(0 0 0 0); }
     }
     .dl-line-leaving .dl-line-text {
       color: var(--dl-color);
@@ -9640,158 +9680,316 @@
       text-shadow: 0 1px 4px rgba(0, 0, 0, .45);
       white-space: nowrap;
       text-overflow: ellipsis;
+      transition: opacity .16s ease .12s, transform .16s ease .12s;
+    }
+    .dl-stage.is-changing .dl-next-line {
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity .1s ease, transform .1s ease;
     }
 
     .dl-toolbar {
       position: absolute;
-      top: 10px;
-      right: 12px;
+      top: 8px;
+      left: 50%;
       display: flex;
       align-items: center;
       gap: 2px;
       padding: 4px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 999px;
-      background: rgba(18, 19, 25, .82);
-      box-shadow: 0 8px 22px rgba(0, 0, 0, .34);
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 16px;
+      background: rgba(20, 21, 28, .76);
+      box-shadow:
+        0 10px 26px rgba(0, 0, 0, .38),
+        inset 0 1px 0 rgba(255, 255, 255, .08);
+      backdrop-filter: blur(20px) saturate(1.2);
+      -webkit-backdrop-filter: blur(20px) saturate(1.2);
       opacity: 0;
-      transform: translateY(-4px) scale(.96);
-      transform-origin: 100% 50%;
+      transform: translate(-50%, -6px);
+      transform-origin: 50% 0;
       pointer-events: none;
-      transition: opacity .2s ease, transform .2s ease;
+      transition: opacity .18s ease, transform .18s ease;
     }
     .dl-card:hover .dl-toolbar,
     .dl-card:focus-within .dl-toolbar {
       opacity: 1;
-      transform: none;
+      transform: translate(-50%, 0);
       pointer-events: auto;
     }
     .dl-root.is-locked .dl-toolbar { display: none; }
     .dl-control {
       display: grid;
       place-items: center;
-      width: 26px;
-      height: 26px;
+      width: 30px;
+      height: 30px;
       padding: 0;
       border: 0;
-      border-radius: 50%;
+      border-radius: 9px;
       background: transparent;
-      color: rgba(255, 255, 255, .72);
+      color: rgba(255, 255, 255, .74);
       cursor: pointer;
-      transition: background .15s ease, color .15s ease, transform .12s ease, opacity .15s ease;
+      transition: background .15s ease, color .15s ease, transform .1s ease, opacity .15s ease, box-shadow .15s ease;
     }
-    .dl-control:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #fff; }
-    .dl-control:active:not(:disabled) { transform: scale(.9); }
-    .dl-control:disabled { opacity: .32; cursor: default; }
-    .dl-control .icon { width: 13px; height: 13px; }
-    .dl-control-main {
-      width: 28px;
-      height: 28px;
-      background: hsl(var(--dl-hue) 88% 62%);
+    .dl-control:hover:not(:disabled) {
+      background: rgba(255, 255, 255, .1);
       color: #fff;
-      box-shadow: 0 4px 14px hsl(var(--dl-hue) 90% 55% / .42);
     }
-    .dl-control-main:hover:not(:disabled) { background: hsl(var(--dl-hue) 88% 68%); color: #fff; }
+    .dl-control:active:not(:disabled) { transform: scale(.92); }
+    .dl-control:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px hsl(var(--dl-hue) 92% 68% / .75);
+    }
+    .dl-control:disabled { opacity: .28; cursor: default; }
+    .dl-control .icon { width: 18px; height: 18px; stroke-width: 1.6; }
+    .dl-control-main {
+      width: 34px;
+      border-radius: 10px;
+      background: hsl(var(--dl-hue) 82% 60% / .94);
+      color: #fff;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .24),
+        0 2px 8px hsl(var(--dl-hue) 85% 55% / .3);
+    }
+    .dl-control-main:hover:not(:disabled) {
+      background: hsl(var(--dl-hue) 86% 65%);
+      color: #fff;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .28),
+        0 3px 10px hsl(var(--dl-hue) 88% 58% / .38);
+    }
     .dl-control-main:disabled { box-shadow: none; }
-    .dl-control-main .icon { width: 12px; height: 12px; }
-    .dl-control-close:hover:not(:disabled) { background: rgba(255, 90, 90, .24); color: #ffb4b4; }
-    .dl-color-trigger.is-active { background: rgba(255, 255, 255, .14); color: #fff; }
+    .dl-control-main .icon { width: 17px; height: 17px; }
+    .dl-control-close:hover:not(:disabled) { background: rgba(255, 86, 86, .2); color: #ffb8b8; }
+    .dl-color-trigger.is-active { background: rgba(255, 255, 255, .12); color: #fff; }
+    .dl-resize-handle {
+      position: absolute;
+      right: 8px;
+      bottom: 7px;
+      z-index: 4;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: rgba(255, 255, 255, .5);
+      cursor: nwse-resize;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, color .15s ease, background .15s ease;
+    }
+    .dl-card:hover .dl-resize-handle,
+    .dl-card:focus-within .dl-resize-handle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .dl-resize-handle:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+    .dl-root.is-locked .dl-resize-handle { display: none; }
 
+    /* 颜色面板占用顶部区域（打开时隐藏工具条），歌词下移让出位置，不互相遮挡。 */
+    .dl-card.is-coloring .dl-toolbar,
+    .dl-card.is-coloring .dl-meta,
+    .dl-card.is-coloring .dl-resize-handle {
+      opacity: 0;
+      pointer-events: none;
+    }
     .dl-color-popover {
       position: absolute;
-      top: 46px;
-      right: 12px;
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      width: 236px;
-      padding: 10px 12px 12px;
+      top: 8px;
+      left: 50%;
+      z-index: 6;
+      width: max-content;
+      max-width: calc(100% - 24px);
+      padding: 4px 6px 4px 10px;
       border: 1px solid rgba(255, 255, 255, .12);
-      border-radius: 18px;
-      background: rgba(18, 19, 25, .96);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, .42);
+      border-radius: 16px;
+      background: rgba(19, 20, 27, .92);
+      box-shadow:
+        0 12px 30px rgba(0, 0, 0, .44),
+        inset 0 1px 0 rgba(255, 255, 255, .08);
+      backdrop-filter: blur(20px) saturate(1.2);
+      -webkit-backdrop-filter: blur(20px) saturate(1.2);
       opacity: 0;
-      transform: translateY(-4px) scale(.97);
-      transform-origin: 100% 0;
+      transform: translate(-50%, -4px);
+      transform-origin: 50% 0;
       pointer-events: none;
       transition: opacity .18s ease, transform .18s ease;
     }
-    .dl-card:hover .dl-color-popover.is-open,
-    .dl-card:focus-within .dl-color-popover.is-open {
+    .dl-color-popover.is-custom {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 276px;
+      padding: 12px 14px 14px;
+      border-radius: 18px;
+      box-shadow:
+        0 18px 42px rgba(0, 0, 0, .48),
+        inset 0 1px 0 rgba(255, 255, 255, .09);
+    }
+    .dl-card:hover .dl-color-popover,
+    .dl-card:focus-within .dl-color-popover {
       opacity: 1;
-      transform: none;
+      transform: translate(-50%, 0);
       pointer-events: auto;
     }
     .dl-root.is-locked .dl-color-popover { display: none; }
+    .dl-color-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+    }
     .dl-color-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      color: rgba(255, 255, 255, .74);
+      height: 24px;
+    }
+    .dl-color-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dl-color-back {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, .56);
+      font-family: inherit;
       font-size: 11.5px;
       font-weight: 600;
       line-height: 1;
+      cursor: pointer;
+      transition: color .15s ease;
     }
-    .dl-color-current {
-      color: rgba(255, 255, 255, .42);
-      font-size: 10.5px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: .03em;
+    .dl-color-back:hover { color: #fff; }
+    .dl-color-title {
+      color: rgba(255, 255, 255, .86);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .dl-color-done {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+    }
+    .dl-color-done .icon { width: 14px; height: 14px; }
+    .dl-color-custom {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      margin-left: 4px;
+      padding: 0 6px 0 9px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .05);
+      color: rgba(255, 255, 255, .76);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease, border-color .15s ease;
+    }
+    .dl-color-custom:hover {
+      background: rgba(255, 255, 255, .1);
+      border-color: rgba(255, 255, 255, .18);
+      color: #fff;
+    }
+    .dl-color-preview {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      border: 1px solid rgba(255, 255, 255, .3);
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16);
+    }
+    .dl-color-body {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+    }
+    .dl-sv-picker {
+      position: relative;
+      flex: none;
+      width: 220px;
+      height: 140px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 12px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .dl-sv-pointer {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .4);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .dl-hue-picker {
+      position: relative;
+      flex: none;
+      width: 16px;
+      height: 140px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 999px;
+      background: linear-gradient(to bottom, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
+      cursor: pointer;
+      touch-action: none;
+      outline: none;
+    }
+    .dl-hue-picker:focus-visible {
+      box-shadow: 0 0 0 2px hsl(var(--dl-hue) 92% 68% / .75);
+    }
+    .dl-hue-pointer {
+      position: absolute;
+      left: 50%;
+      width: 22px;
+      height: 10px;
+      border: 2px solid #fff;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .16);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .4), 0 1px 4px rgba(0, 0, 0, .35);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
     }
     .dl-color-swatches {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
+      gap: 5px;
     }
     .dl-swatch {
       flex: none;
-      width: 21px;
-      height: 21px;
+      width: 22px;
+      height: 22px;
       padding: 0;
       border: 2px solid transparent;
       border-radius: 50%;
       cursor: pointer;
-      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14);
       transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
     }
     .dl-swatch:hover { transform: scale(1.12); }
     .dl-swatch.is-active {
       border-color: #fff;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, .2);
-    }
-    .dl-color-custom {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: rgba(255, 255, 255, .52);
-      font-size: 11px;
-      line-height: 1;
-      cursor: pointer;
-    }
-    .dl-color-input {
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      border: 1px solid rgba(255, 255, 255, .24);
-      border-radius: 50%;
-      background: transparent;
-      cursor: pointer;
-      appearance: none;
-      -webkit-appearance: none;
-    }
-    .dl-color-input::-webkit-color-swatch-wrapper { padding: 0; }
-    .dl-color-input::-webkit-color-swatch {
-      border: 0;
-      border-radius: 50%;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, .18);
     }
     .dl-toolbar-divider {
       width: 1px;
-      height: 14px;
+      height: 16px;
       margin: 0 3px;
-      background: rgba(255, 255, 255, .14);
+      background: rgba(255, 255, 255, .12);
     }
 
     .dl-badge {

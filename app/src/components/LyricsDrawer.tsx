@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { findActiveLyric } from "../lyrics";
 import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
+import { useActiveLyricIndex } from "../useActiveLyricIndex";
 import { useExitPresence } from "../useExitMotion";
 import { useTrackLyrics } from "../useTrackLyrics";
 import { Icon } from "./Icon";
@@ -18,7 +18,6 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
   const currentTrack = usePlayerStore(
     (state) => state.queue[state.currentIndex] ?? null,
   );
-  const currentTime = usePlayerStore((state) => state.currentTime);
   const seek = usePlayerStore((state) => state.seek);
   const drawerRef = useRef<HTMLElement>(null);
   const lyricsBodyRef = useRef<HTMLDivElement>(null);
@@ -63,8 +62,10 @@ export function LyricsDrawer({ open, onClose }: LyricsDrawerProps) {
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [open, onClose, aligning, cancelAlign]);
 
-  const activeIndex =
-    lyrics?.synced && open ? findActiveLyric(lyrics.lines, currentTime) : -1;
+  const activeIndex = useActiveLyricIndex(
+    lyrics?.synced ? lyrics.lines : null,
+    open,
+  );
 
   useEffect(() => {
     if (!open || activeIndex < 0) return;

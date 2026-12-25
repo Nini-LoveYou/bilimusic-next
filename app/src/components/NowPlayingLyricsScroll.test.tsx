@@ -71,7 +71,10 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("../playerStore", () => {
   const usePlayerStore = (selector: (state: typeof mocks.playerState) => unknown) =>
     selector(mocks.playerState);
-  return { usePlayerStore: Object.assign(usePlayerStore, { getState: () => mocks.playerState }) };
+  return {
+    usePlayerStore: Object.assign(usePlayerStore, { getState: () => mocks.playerState }),
+    playbackClock: (fallback = 0) => mocks.playerState.currentTime ?? fallback,
+  };
 });
 vi.mock("../useTrackLyrics", () => ({ useTrackLyrics: () => mocks.lyricsState }));
 vi.mock("./CoverCarousel", () => ({ CoverCarousel: () => null }));

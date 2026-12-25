@@ -1,6 +1,6 @@
 //
 // 桌面歌词窗口只是显示器：音频与播放逻辑留在主窗口，这里把播放器状态与同步歌词
-// 压成快照推过去。进度变化最多每秒一条，歌词窗靠 rAF 插值把逐字填充补平滑；
+// 压成快照推过去。进度变化最多每秒一条，歌词窗靠 rAF 插值在整句时间点精确切句；
 // 曲目、歌词、播放态、强调色变化立即推。
 
 import { invoke } from "@tauri-apps/api/core";
@@ -23,7 +23,7 @@ import {
   type DesktopLyricsPreference,
   type DesktopLyricsSnapshot,
 } from "./desktopLyrics/protocol";
-import { usePlayerStore } from "./playerStore";
+import { playbackClock, usePlayerStore } from "./playerStore";
 
 const TARGET_LABEL = "desktop-lyrics";
 const PROGRESS_PUSH_INTERVAL_MS = 1000;
@@ -48,10 +48,14 @@ function buildSnapshot(): DesktopLyricsSnapshot {
     artist: track?.artist ?? "",
     coverUrl: track?.coverUrl ?? null,
     isPlaying: state.isPlaying,
-    currentTime: state.currentTime,
+    isLoading: state.isLoading,
+    // 直接读音频元素：store 的 currentTime 由 timeupdate 驱动，可能滞后约 250ms，
+    // 在切句边界附近会让歌词窗先切到新句、随后快照又把时间拉回旧句闪一下。
+    currentTime: playbackClock(state.currentTime),
     duration: state.duration,
     lines,
     accentHue: readStoredAccentHue(),
+    sentAt: Date.now(),
   };
 }
 
@@ -156,4 +160,9 @@ export function ensureDesktopLyricsBridge() {
 
   subscribeIslandLyrics(() => pushNow());
   subscribeAccentChange(() => pushNow());
+
+  // 主窗口刷新/重载后主动补一份当前快照：如果桌面歌词窗的 ready 事件先于
+  // 这里注册监听发出（或歌词窗没有跟着重载），只靠 ready 会等到下一次播放状态
+  // 变化才推送，期间歌词窗会一直空着。
+  if (readDesktopLyricsEnabled()) pushNow(true);
 }

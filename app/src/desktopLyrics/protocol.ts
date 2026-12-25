@@ -20,12 +20,15 @@ export interface DesktopLyricsSnapshot {
   artist: string;
   coverUrl: string | null;
   isPlaying: boolean;
+  isLoading: boolean;
   currentTime: number;
   duration: number;
   /** 已按当前曲目偏移校准过的同步歌词；纯文本或无歌词时为 null。 */
   lines: LyricLine[] | null;
   /** 主窗口当前强调色色相，歌词发光与点缀色跟着变。 */
   accentHue: number;
+  /** 快照发送时的系统时间戳（毫秒），歌词窗用来补偿跨窗口传输延迟。 */
+  sentAt: number;
 }
 
 export type DesktopLyricsControlAction = "toggle" | "next" | "previous";
@@ -46,8 +49,10 @@ export const EMPTY_DESKTOP_LYRICS_SNAPSHOT: DesktopLyricsSnapshot = {
   artist: "",
   coverUrl: null,
   isPlaying: false,
+  isLoading: false,
   currentTime: 0,
   duration: 0,
   lines: null,
   accentHue: 222,
+  sentAt: 0,
 };

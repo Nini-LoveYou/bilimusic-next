@@ -101,4 +101,5 @@ export type IconName =
   | "font-minus"
   | "font-plus"
   | "desktop-lyrics"
-  | "palette";
+  | "palette"
+  | "dl-close";

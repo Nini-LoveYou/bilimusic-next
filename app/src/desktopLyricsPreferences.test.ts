@@ -6,16 +6,20 @@ import {
   clearDesktopLyricsPosition,
   DEFAULT_DESKTOP_LYRICS_COLOR,
   DEFAULT_DESKTOP_LYRICS_FONT_SIZE,
-  MAX_DESKTOP_LYRICS_FONT_SIZE,
+  desktopLyricsFontSizeStep,
+  desktopLyricsHsvToHex,
+  hexToDesktopLyricsHsv,
   normalizeDesktopLyricsColor,
   readDesktopLyricsColor,
   readDesktopLyricsEnabled,
   readDesktopLyricsFontSize,
   readDesktopLyricsPosition,
+  readDesktopLyricsSize,
   writeDesktopLyricsColor,
   writeDesktopLyricsEnabled,
   writeDesktopLyricsFontSize,
   writeDesktopLyricsPosition,
+  writeDesktopLyricsSize,
 } from "./desktopLyricsPreferences";
 
 beforeEach(() => {
@@ -56,13 +60,41 @@ describe("desktopLyricsPreferences", () => {
     expect(readDesktopLyricsColor()).toBe(DEFAULT_DESKTOP_LYRICS_COLOR);
   });
 
-  it("字号限制在 24–48 并记住调整结果", () => {
+  it("字号只限制下限 24、不设上限，并记住调整结果", () => {
     expect(readDesktopLyricsFontSize()).toBe(DEFAULT_DESKTOP_LYRICS_FONT_SIZE);
     expect(clampDesktopLyricsFontSize(10)).toBe(24);
-    expect(clampDesktopLyricsFontSize(100)).toBe(MAX_DESKTOP_LYRICS_FONT_SIZE);
+    expect(clampDesktopLyricsFontSize(100)).toBe(100);
+    expect(clampDesktopLyricsFontSize(360)).toBe(360);
     expect(clampDesktopLyricsFontSize(Number.NaN)).toBe(DEFAULT_DESKTOP_LYRICS_FONT_SIZE);
-    expect(writeDesktopLyricsFontSize(46)).toBe(true);
-    expect(readDesktopLyricsFontSize()).toBe(46);
+    expect(writeDesktopLyricsFontSize(120)).toBe(true);
+    expect(readDesktopLyricsFontSize()).toBe(120);
+  });
+
+  it("字号步长随当前字号增大但保持偶数且最小 2px", () => {
+    expect(desktopLyricsFontSizeStep(10)).toBe(2);
+    expect(desktopLyricsFontSizeStep(24)).toBe(4);
+    expect(desktopLyricsFontSizeStep(38)).toBe(6);
+    expect(desktopLyricsFontSizeStep(50)).toBe(8);
+    expect(desktopLyricsFontSizeStep(80)).toBe(12);
+    expect(desktopLyricsFontSizeStep(120)).toBe(18);
+  });
+
+  it("桌面歌词窗口尺寸以逻辑像素 JSON 保存和读取", () => {
+    expect(readDesktopLyricsSize()).toBeNull();
+    expect(writeDesktopLyricsSize({ width: 1400.4, height: 260.6 })).toBe(true);
+    expect(readDesktopLyricsSize()).toEqual({ width: 1400, height: 261 });
+    expect(writeDesktopLyricsSize({ width: 0, height: 200 })).toBe(false);
+    localStorage.setItem("bilimusic-desktop-lyrics-size", "{broken");
+    expect(readDesktopLyricsSize()).toBeNull();
+  });
+
+  it("调色盘的 HSV 与十六进制颜色互转", () => {
+    expect(hexToDesktopLyricsHsv("#ffffff")).toEqual({ h: 0, s: 0, v: 100 });
+    expect(hexToDesktopLyricsHsv("#000000")).toEqual({ h: 0, s: 0, v: 0 });
+    expect(desktopLyricsHsvToHex(0, 100, 100)).toBe("#ff0000");
+    expect(desktopLyricsHsvToHex(120, 100, 100)).toBe("#00ff00");
+    expect(desktopLyricsHsvToHex(240, 100, 100)).toBe("#0000ff");
+    expect(hexToDesktopLyricsHsv("#e8f59a")).toEqual({ h: 69, s: 37, v: 96 });
   });
 
   it("窗口位置以物理坐标 JSON 保存、读取和清除", () => {

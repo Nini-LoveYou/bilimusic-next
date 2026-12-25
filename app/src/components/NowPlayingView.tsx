@@ -11,9 +11,9 @@ import {
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { findActiveLyric } from "../lyrics";
 import { useLyricsStore } from "../lyricsStore";
 import { usePlayerStore } from "../playerStore";
+import { useActiveLyricIndex } from "../useActiveLyricIndex";
 import { useExitPresence } from "../useExitMotion";
 import { useLikePulse } from "../useLikePulse";
 import { useTrackLyrics } from "../useTrackLyrics";
@@ -369,8 +369,11 @@ export function NowPlayingView({
 
   // 拖动期间显示纯预览、精确跟手；松手才 seek，避免播放进度推着 UI「加速跑」。
   const displayTime = scrubbing ? scrubTime : currentTime;
-  const activeIndex =
-    lyrics?.synced && open ? findActiveLyric(lyrics.lines, displayTime) : -1;
+  const activeIndex = useActiveLyricIndex(
+    lyrics?.synced ? lyrics.lines : null,
+    open,
+    scrubbing ? scrubTime : null,
+  );
 
   const measureLyricsReturnDirection = useCallback((): "up" | "down" | null => {
     const box = lyricsScrollRef.current;

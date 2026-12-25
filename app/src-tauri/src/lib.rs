@@ -108,6 +108,7 @@ pub fn run() {
             desktop_lyrics::desktop_lyrics_set_enabled,
             desktop_lyrics::desktop_lyrics_set_locked,
             desktop_lyrics::desktop_lyrics_set_position,
+            desktop_lyrics::desktop_lyrics_set_size,
             desktop_lyrics::desktop_lyrics_status,
             global_hotkey::set_restore_hotkey,
             diagnostics::log_frontend_error,

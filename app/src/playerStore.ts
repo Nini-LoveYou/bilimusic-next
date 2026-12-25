@@ -78,9 +78,11 @@ const PROGRESS_SAVE_INTERVAL_MS = 3000;
 const audio = new Audio();
 audio.preload = "metadata";
 
-/** 视频画面同步用的主时钟：直接读音频元素，比 store 的 timeupdate 更新更密。 */
-export function playbackClock() {
-  return Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+/** 视频画面同步用的主时钟：直接读音频元素，比 store 的 timeupdate 更新更密。
+ *  音频尚未加载元数据时返回 fallback（默认 0），避免把未就绪的 0 当真实进度。 */
+export function playbackClock(fallback = 0) {
+  if (!audio.src || audio.readyState === 0) return fallback;
+  return Number.isFinite(audio.currentTime) ? audio.currentTime : fallback;
 }
 
 function setAudioTime(seconds: number) {
