@@ -50,6 +50,22 @@ jobs:
           }
           Write-Host "发布版本：$env:RELEASE_TAG"
 
+      - name: Build release notes from changelog
+        id: release_notes
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $notesFile = Join-Path $env:RUNNER_TEMP "bilimusic-release-notes-$env:RELEASE_TAG.md"
+          pwsh -NoLogo -NoProfile -File scripts/release-notes.ps1 -Tag $env:RELEASE_TAG -OutFile $notesFile
+          if ($LASTEXITCODE -ne 0) { throw "无法从 变更日志.md 生成 $env:RELEASE_TAG 的发行说明，已停止发布。" }
+          $notes = (Get-Content -LiteralPath $notesFile -Raw -Encoding utf8).Trim()
+          if ([string]::IsNullOrWhiteSpace($notes)) { throw "发行说明为空，已停止发布。" }
+          $delimiter = "BILIMUSIC_RELEASE_NOTES_$([guid]::NewGuid().ToString('N'))"
+          @("notes<<$delimiter", $notes, $delimiter) | Out-File -LiteralPath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "发行说明："
+          Write-Host $notes
+
       - name: Install frontend dependencies
         working-directory: app
         run: npm ci
@@ -75,10 +91,7 @@ jobs:
           args: --bundles nsis
           tagName: ${{ github.ref_name }}
           releaseName: "BiliMusic Next ${{ github.ref_name }}"
-          releaseBody: |
-            Windows 正式版。进入设置页后会自动检查更新；有新版本时，页头「本地客户端」状态胶囊后会显示「新版本✨」，点击并确认即可自动下载、安装并重启。
-
-            完整的版本改动见仓库的 变更日志.md。
+          releaseBody: ${{ steps.release_notes.outputs.notes }}
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
