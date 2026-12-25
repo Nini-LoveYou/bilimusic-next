@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  readDesktopLyricsEnabled,
+  subscribeDesktopLyricsEnabledChange,
+  writeDesktopLyricsEnabled,
+} from "../desktopLyricsPreferences";
 import { usePlayerStore, type PlayMode } from "../playerStore";
 import { useLikePulse } from "../useLikePulse";
 import { usePlayIconSwap } from "../usePlayIconSwap";
@@ -82,6 +88,23 @@ export function Player({
 
   const [volumeHudVisible, setVolumeHudVisible] = useState(false);
   const [volumePulse, setVolumePulse] = useState(0);
+  const [desktopLyricsEnabled, setDesktopLyricsEnabled] = useState(readDesktopLyricsEnabled);
+
+  useEffect(
+    () => subscribeDesktopLyricsEnabledChange(setDesktopLyricsEnabled),
+    [],
+  );
+
+  const toggleDesktopLyrics = () => {
+    const next = !desktopLyricsEnabled;
+    if (!writeDesktopLyricsEnabled(next)) {
+      onNotify("设置保存失败，请稍后重试。");
+      return;
+    }
+    setDesktopLyricsEnabled(next);
+    void invoke("desktop_lyrics_set_enabled", { enabled: next }).catch(() => {});
+    onNotify(next ? "已开启桌面歌词" : "已关闭桌面歌词");
+  };
   const volumeHudTimer = useRef<number | null>(null);
   const volumeInputRef = useRef<HTMLInputElement>(null);
 
@@ -320,6 +343,16 @@ export function Player({
           onClick={onOpenLyrics}
         >
           <Icon name="lyrics" />
+        </button>
+        <button
+          className={`icon-button desktop-lyrics-toggle${desktopLyricsEnabled ? " is-active" : ""}`}
+          type="button"
+          aria-label={desktopLyricsEnabled ? "关闭桌面歌词" : "开启桌面歌词"}
+          aria-pressed={desktopLyricsEnabled}
+          title={desktopLyricsEnabled ? "关闭桌面歌词" : "开启桌面歌词"}
+          onClick={toggleDesktopLyrics}
+        >
+          <Icon name="desktop-lyrics" />
         </button>
         <div className="volume-wrap">
           <button

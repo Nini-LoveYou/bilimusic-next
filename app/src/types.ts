@@ -96,4 +96,9 @@ export type IconName =
   | "minimize"
   | "maximize"
   | "close"
-  | "chevron-down";
+  | "chevron-down"
+  | "lock"
+  | "font-minus"
+  | "font-plus"
+  | "desktop-lyrics"
+  | "palette";

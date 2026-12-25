@@ -5882,6 +5882,19 @@
     .player-actions { justify-content: flex-end; gap: 6px; }
     .player-actions .icon-button { width: 40px; height: 40px; }
     .player-actions .icon-button .icon { width: 22px; height: 22px; }
+    /* 桌面歌词开关：只靠图标颜色表达开关态，不做悬停底色。 */
+    .player-actions .desktop-lyrics-toggle,
+    .player-actions .desktop-lyrics-toggle:hover,
+    .player-actions .desktop-lyrics-toggle:active {
+      background: transparent;
+      color: var(--muted);
+    }
+    .player-actions .desktop-lyrics-toggle.is-active,
+    .player-actions .desktop-lyrics-toggle.is-active:hover,
+    .player-actions .desktop-lyrics-toggle.is-active:active {
+      background: transparent;
+      color: var(--accent);
+    }
 
     .volume-wrap { display: flex; align-items: center; gap: 6px; margin-left: 2px; color: var(--muted); }
     /* 实心模板满幅，22px 会比旁边 22px 线框歌词钮大一圈；17px 的可见宽高约 18×16，和它齐平。 */
@@ -9395,3 +9408,417 @@
       background: var(--card-hover);
     }
     .island-card-volume .volume-icon { font-size: 15px; }
+
+    /* ── 桌面歌词：独立 "desktop-lyrics" 窗口，无边框透明置顶 ──
+       常态只留歌词文字悬浮在桌面上，不画背景框、不显示元信息；鼠标悬停/键盘聚焦时
+       才淡入深色雾面卡片、元信息行和工具条。固定深色配色不跟主窗口主题走；
+       歌词颜色由 --dl-color 控制（窗口内可选并记住），强调色相 --dl-hue 只用于
+       悬停卡片柔光、播放圆点和播放键。 */
+    html[data-desktop-lyrics],
+    html[data-desktop-lyrics] body {
+      background: transparent;
+      color-scheme: dark;
+    }
+    .dl-root {
+      --dl-hue: 222;
+      --dl-color: #ffffff;
+      --dl-font-size: 34px;
+      --dl-line-height: calc(var(--dl-font-size) * 1.3);
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 20px;
+      font-family: var(--app-font);
+    }
+    .dl-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 28px 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0);
+      border-radius: 30px;
+      background: transparent;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0);
+      color: #fff;
+      cursor: grab;
+      transition: opacity .24s ease, border-color .24s ease, box-shadow .24s ease;
+      animation: dl-card-in .34s cubic-bezier(.22, .8, .28, 1) both;
+    }
+    @keyframes dl-card-in {
+      from { opacity: 0; transform: translateY(10px) scale(.98); }
+      to { opacity: 1; transform: none; }
+    }
+    /* 悬停才出现的雾面底：用伪元素整体淡入，渐变背景没法直接过渡。 */
+    .dl-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      background:
+        radial-gradient(60% 130% at 16% 0%, hsl(var(--dl-hue) 90% 58% / .24), transparent 70%),
+        radial-gradient(48% 110% at 90% 100%, hsl(calc(var(--dl-hue) + 48) 88% 62% / .14), transparent 72%),
+        linear-gradient(140deg, rgba(22, 23, 30, .92), rgba(9, 10, 14, .86));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13);
+      opacity: 0;
+      transition: opacity .22s ease;
+    }
+    .dl-card:hover::before,
+    .dl-card:focus-within::before { opacity: 1; }
+    .dl-card:hover,
+    .dl-card:focus-within {
+      border-color: rgba(255, 255, 255, .13);
+      box-shadow:
+        0 10px 26px rgba(0, 0, 0, .42),
+        inset 0 1px 0 rgba(255, 255, 255, .13);
+    }
+    .dl-card > * { position: relative; z-index: 1; }
+    .dl-card:active { cursor: grabbing; }
+    .dl-root.is-locked .dl-card { cursor: default; opacity: .86; }
+    .dl-root.is-locked .dl-card:active { cursor: default; }
+
+    .dl-meta {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 22px;
+      min-width: 0;
+      padding-right: 258px;
+      color: rgba(255, 255, 255, .82);
+      font-size: 12.5px;
+      line-height: 1;
+      opacity: 0;
+      transform: translateY(-3px);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .dl-card:hover .dl-meta,
+    .dl-card:focus-within .dl-meta {
+      opacity: 1;
+      transform: none;
+    }
+    .dl-cover {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      overflow: hidden;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .12);
+      color: rgba(255, 255, 255, .66);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    }
+    .dl-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .dl-status-dot {
+      flex: none;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .28);
+      transition: background .25s ease, box-shadow .25s ease;
+    }
+    .dl-root[data-playing="true"] .dl-status-dot {
+      background: hsl(var(--dl-hue) 100% 72%);
+      box-shadow: 0 0 10px hsl(var(--dl-hue) 100% 66% / .85);
+      animation: dl-dot-pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes dl-dot-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(.72); opacity: .66; }
+    }
+    .dl-title {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .dl-meta-sep { flex: none; color: rgba(255, 255, 255, .28); }
+    .dl-artist {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 42%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: rgba(255, 255, 255, .46);
+    }
+
+    .dl-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+    }
+    .dl-line-slot {
+      position: relative;
+      width: 100%;
+      height: var(--dl-line-height);
+    }
+    .dl-line { position: absolute; inset: 0; }
+    .dl-line-current {
+      animation: dl-line-in .3s cubic-bezier(.22, .8, .28, 1) both;
+    }
+    @keyframes dl-line-in {
+      from { opacity: 0; transform: translateY(9px) scale(.985); filter: blur(4px); }
+      to { opacity: 1; transform: none; filter: blur(0); }
+    }
+    .dl-line-leaving {
+      animation: dl-line-out .2s ease-in both;
+    }
+    @keyframes dl-line-out {
+      from { opacity: 1; transform: none; filter: blur(0); }
+      to { opacity: 0; transform: translateY(-8px) scale(.985); filter: blur(4px); }
+    }
+    /* 未唱层带固定的深色描影保证纯文字状态下也清晰；已唱层只叠加纯文字颜色、
+       没有阴影/发光，clip-path 遮罩只改变字形颜色，不会再扫出一块变色的背景。
+       扫光固定在 0.45 秒内自下而上完成，只做换句入场，不随歌词快慢推进。 */
+    .dl-line-text {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      color: color-mix(in srgb, var(--dl-color) 46%, transparent);
+      font-size: var(--dl-font-size);
+      font-weight: 700;
+      line-height: var(--dl-line-height);
+      letter-spacing: .015em;
+      text-align: center;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      text-shadow:
+        0 2px 6px rgba(0, 0, 0, .55),
+        0 0 16px rgba(0, 0, 0, .28);
+    }
+    .dl-line-sung {
+      color: var(--dl-color);
+      text-shadow: none;
+      clip-path: inset(0 0 0 0);
+      pointer-events: none;
+      animation: dl-line-sweep .45s cubic-bezier(.22, .7, .3, 1) both;
+    }
+    @keyframes dl-line-sweep {
+      from { clip-path: inset(100% 0 0 0); }
+      to { clip-path: inset(0 0 0 0); }
+    }
+    .dl-line-leaving .dl-line-text {
+      color: var(--dl-color);
+      opacity: .85;
+    }
+    .dl-line-current.is-steady .dl-line-text {
+      color: var(--dl-color);
+      font-size: calc(var(--dl-font-size) * .82);
+      font-weight: 600;
+      letter-spacing: .03em;
+    }
+    .dl-next-line {
+      width: 100%;
+      height: 20px;
+      overflow: hidden;
+      color: color-mix(in srgb, var(--dl-color) 42%, transparent);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 20px;
+      letter-spacing: .02em;
+      text-align: center;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .dl-toolbar {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 999px;
+      background: rgba(18, 19, 25, .82);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, .34);
+      opacity: 0;
+      transform: translateY(-4px) scale(.96);
+      transform-origin: 100% 50%;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .dl-card:hover .dl-toolbar,
+    .dl-card:focus-within .dl-toolbar {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+    .dl-root.is-locked .dl-toolbar { display: none; }
+    .dl-control {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(255, 255, 255, .72);
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease, transform .12s ease, opacity .15s ease;
+    }
+    .dl-control:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #fff; }
+    .dl-control:active:not(:disabled) { transform: scale(.9); }
+    .dl-control:disabled { opacity: .32; cursor: default; }
+    .dl-control .icon { width: 13px; height: 13px; }
+    .dl-control-main {
+      width: 28px;
+      height: 28px;
+      background: hsl(var(--dl-hue) 88% 62%);
+      color: #fff;
+      box-shadow: 0 4px 14px hsl(var(--dl-hue) 90% 55% / .42);
+    }
+    .dl-control-main:hover:not(:disabled) { background: hsl(var(--dl-hue) 88% 68%); color: #fff; }
+    .dl-control-main:disabled { box-shadow: none; }
+    .dl-control-main .icon { width: 12px; height: 12px; }
+    .dl-control-close:hover:not(:disabled) { background: rgba(255, 90, 90, .24); color: #ffb4b4; }
+    .dl-color-trigger.is-active { background: rgba(255, 255, 255, .14); color: #fff; }
+
+    .dl-color-popover {
+      position: absolute;
+      top: 46px;
+      right: 12px;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 236px;
+      padding: 10px 12px 12px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 18px;
+      background: rgba(18, 19, 25, .96);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, .42);
+      opacity: 0;
+      transform: translateY(-4px) scale(.97);
+      transform-origin: 100% 0;
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .dl-card:hover .dl-color-popover.is-open,
+    .dl-card:focus-within .dl-color-popover.is-open {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+    .dl-root.is-locked .dl-color-popover { display: none; }
+    .dl-color-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: rgba(255, 255, 255, .74);
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1;
+    }
+    .dl-color-current {
+      color: rgba(255, 255, 255, .42);
+      font-size: 10.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .03em;
+    }
+    .dl-color-swatches {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .dl-swatch {
+      flex: none;
+      width: 21px;
+      height: 21px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16);
+      transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
+    }
+    .dl-swatch:hover { transform: scale(1.12); }
+    .dl-swatch.is-active {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, .2);
+    }
+    .dl-color-custom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: rgba(255, 255, 255, .52);
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .dl-color-input {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, .24);
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    .dl-color-input::-webkit-color-swatch-wrapper { padding: 0; }
+    .dl-color-input::-webkit-color-swatch {
+      border: 0;
+      border-radius: 50%;
+    }
+    .dl-toolbar-divider {
+      width: 1px;
+      height: 14px;
+      margin: 0 3px;
+      background: rgba(255, 255, 255, .14);
+    }
+
+    .dl-badge {
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 999px;
+      background: rgba(26, 27, 34, .94);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .36);
+      color: rgba(255, 255, 255, .9);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      animation: dl-badge-cycle 2.4s ease both;
+    }
+    .dl-badge .icon { width: 13px; height: 13px; color: rgba(255, 255, 255, .7); }
+    @keyframes dl-badge-cycle {
+      0% { opacity: 0; transform: translate(-50%, -8px); }
+      12% { opacity: 1; transform: translate(-50%, 0); }
+      82% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -6px); }
+    }

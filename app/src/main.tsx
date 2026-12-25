@@ -9,10 +9,19 @@ installGlobalErrorHandlers();
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
-// 灵动岛胶囊走独立入口：不能静态 import App，否则 playerStore 会在胶囊
-// 窗口里也 new Audio()，破坏「全局只有一个播放音频元素」的约束。
-const islandParam = new URLSearchParams(window.location.search);
-if (islandParam.has("islandcard")) {
+// 灵动岛胶囊与桌面歌词窗走独立入口：不能静态 import App，否则 playerStore 会在
+// 这些窗口里也 new Audio()，破坏「全局只有一个播放音频元素」的约束。
+const windowParam = new URLSearchParams(window.location.search);
+if (windowParam.has("desktoplyrics")) {
+  document.documentElement.dataset.desktopLyrics = "true";
+  void import("./desktopLyrics/DesktopLyricsApp").then(({ DesktopLyricsApp }) => {
+    root.render(
+      <React.StrictMode>
+        <DesktopLyricsApp />
+      </React.StrictMode>,
+    );
+  });
+} else if (windowParam.has("islandcard")) {
   document.documentElement.dataset.island = "true";
   void import("./island/IslandCardApp").then(({ IslandCardApp }) => {
     root.render(
@@ -21,7 +30,7 @@ if (islandParam.has("islandcard")) {
       </React.StrictMode>,
     );
   });
-} else if (islandParam.has("island")) {
+} else if (windowParam.has("island")) {
   document.documentElement.dataset.island = "true";
   void import("./island/IslandApp").then(({ IslandApp }) => {
     root.render(

@@ -236,12 +236,54 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem};
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let lyrics_separator = PredefinedMenuItem::separator(app)?;
+    let lyrics_enabled = crate::desktop_lyrics::is_enabled(app);
+    let lyrics_show = CheckMenuItem::with_id(
+        app,
+        "desktop-lyrics-show",
+        "显示桌面歌词",
+        true,
+        lyrics_enabled,
+        None::<&str>,
+    )?;
+    let lyrics_lock = CheckMenuItem::with_id(
+        app,
+        "desktop-lyrics-lock",
+        "锁定桌面歌词",
+        lyrics_enabled,
+        crate::desktop_lyrics::is_locked(app),
+        None::<&str>,
+    )?;
+    let lyrics_reset = MenuItem::with_id(
+        app,
+        "desktop-lyrics-reset",
+        "重置歌词位置",
+        true,
+        None::<&str>,
+    )?;
+    let quit_separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    crate::desktop_lyrics::bind_tray_items(
+        app,
+        lyrics_show.clone(),
+        lyrics_lock.clone(),
+    );
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show,
+            &lyrics_separator,
+            &lyrics_show,
+            &lyrics_lock,
+            &lyrics_reset,
+            &quit_separator,
+            &quit,
+        ],
+    )?;
     let mut builder = TrayIconBuilder::with_id("island-tray")
         .tooltip("BiliMusic Next")
         .menu(&menu)
@@ -249,6 +291,26 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
                 show_main(app);
+            }
+            "desktop-lyrics-show" => {
+                let app = app.clone();
+                let next = !crate::desktop_lyrics::is_enabled(&app);
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::desktop_lyrics::apply_enabled(&app, next).await;
+                });
+            }
+            "desktop-lyrics-lock" => {
+                let app = app.clone();
+                let next = !crate::desktop_lyrics::is_locked(&app);
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::desktop_lyrics::apply_locked(&app, next).await;
+                });
+            }
+            "desktop-lyrics-reset" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::desktop_lyrics::reset_position(&app).await;
+                });
             }
             "quit" => {
                 app.exit(0);

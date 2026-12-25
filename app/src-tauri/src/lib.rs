@@ -1,6 +1,7 @@
 mod audio_convert;
 mod bilibili;
 mod clipboard;
+mod desktop_lyrics;
 mod diagnostics;
 mod downloads;
 mod global_hotkey;
@@ -79,6 +80,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window_shell::install(&window);
             }
+            desktop_lyrics::install(app.handle());
             island::install(app.handle())?;
             global_hotkey::track_main_window(app.handle());
             // 主窗配置为先隐藏，window-state 在窗口就绪时恢复上次的位置、尺寸和最大化状态，
@@ -103,6 +105,10 @@ pub fn run() {
             island::island_hover_enter,
             island::island_hover_leave,
             island::island_set_side,
+            desktop_lyrics::desktop_lyrics_set_enabled,
+            desktop_lyrics::desktop_lyrics_set_locked,
+            desktop_lyrics::desktop_lyrics_set_position,
+            desktop_lyrics::desktop_lyrics_status,
             global_hotkey::set_restore_hotkey,
             diagnostics::log_frontend_error,
             diagnostics::read_frontend_errors,

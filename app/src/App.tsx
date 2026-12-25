@@ -26,6 +26,7 @@ import { Topbar } from "./components/Topbar";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
 import { useDownloadStore } from "./downloadStore";
 import { ensureDownloadProgressSync } from "./downloadProgressSync";
+import { ensureDesktopLyricsBridge } from "./desktopLyricsBridge";
 import { useGreeting } from "./greeting";
 import { ensureIslandBridge } from "./islandBridge";
 import { IslandLyricsFeed } from "./islandLyrics";
@@ -123,6 +124,7 @@ function App() {
   useEffect(() => {
     ensureDownloadProgressSync();
     ensureIslandBridge();
+    ensureDesktopLyricsBridge();
   }, []);
 
   useEffect(() => subscribeThemeChange(setTheme), []);

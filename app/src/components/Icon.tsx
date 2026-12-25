@@ -226,6 +226,43 @@ export function IconSprite() {
         <symbol id="i-chevron-down" viewBox="0 0 24 24">
           <path d="m6.5 9.5 5.5 5 5.5-5" />
         </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.4" />
+          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+        </symbol>
+        <symbol id="i-font-minus" viewBox="0 0 24 24">
+          <path d="m4.5 17.2 4.6-10.4h1.1l4.6 10.4M6.4 13.4h6.5" />
+          <path d="M16.2 12.2h4.6" />
+        </symbol>
+        <symbol id="i-font-plus" viewBox="0 0 24 24">
+          <path d="m3.8 17.2 4.6-10.4h1.1l4.6 10.4M5.7 13.4h6.5" />
+          <path d="M18.5 9.8v4.8M16.1 12.2h4.8" />
+        </symbol>
+        {/* 桌面歌词：显示器外框里写一个「词」字，和歌词气泡图标区分开。 */}
+        <symbol id="i-desktop-lyrics" viewBox="0 0 24 24">
+          <rect x="2.2" y="3.6" width="19.6" height="13.6" rx="2.4" />
+          <path d="M12 17.2v3.2M8.8 20.4h6.4" />
+          <text
+            x="12"
+            y="10.4"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize="10.6"
+            fontWeight="700"
+            fontFamily="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif"
+            fill="currentColor"
+            stroke="none"
+          >
+            词
+          </text>
+        </symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24">
+          <path d="M12 3.6a8.4 8.4 0 1 0 0 16.8c1.2 0 1.9-.8 1.9-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.8-1.7 1.8-1.7h2a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.3-8.5-7.3Z" />
+          <circle cx="7.7" cy="11.4" r="1" fill="currentColor" stroke="none" />
+          <circle cx="10.3" cy="8" r="1" fill="currentColor" stroke="none" />
+          <circle cx="14.3" cy="7.7" r="1" fill="currentColor" stroke="none" />
+          <circle cx="17.1" cy="10.6" r="1" fill="currentColor" stroke="none" />
+        </symbol>
       </defs>
     </svg>
   );
