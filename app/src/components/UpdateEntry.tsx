@@ -28,13 +28,25 @@ function errorMessage(error: unknown, fallback: string) {
 /**
  * 自动检查不占界面：没有新版或检查失败时只保留版本号，不出现入口。
  * 发现新版时在版本号后显示「新版本✨」；是否安装始终由确认弹窗决定。
+ * 从主面板顶部入口跳进设置时，用 `launchUpdate` 直接打开对应新版本的弹窗。
  */
-export function UpdateEntry() {
+interface UpdateEntryProps {
+  launchUpdate?: AvailableUpdate | null;
+  onLaunchConsumed?: () => void;
+}
+
+export function UpdateEntry({
+  launchUpdate = null,
+  onLaunchConsumed,
+}: UpdateEntryProps = {}) {
   const [state, setState] = useState<UpdateState>({ name: "idle" });
   const checkingRef = useRef(false);
   const installingRef = useRef(false);
   const mountedRef = useRef(true);
   const lastCheckedAtRef = useRef(0);
+  const launchHandledRef = useRef<AvailableUpdate | null>(null);
+  // 带着已发现的新版进入设置页时直接展示弹窗，不再重复请求更新源。
+  const launchedOnMountRef = useRef(launchUpdate !== null);
 
   const checkUpdate = useCallback(async (force = false) => {
     // 静默复查可以被用户确认更新打断，但安装期间不再发起检查。
@@ -76,7 +88,11 @@ export function UpdateEntry() {
 
   useEffect(() => {
     mountedRef.current = true;
-    void checkUpdate(true);
+    if (launchedOnMountRef.current) {
+      lastCheckedAtRef.current = Date.now();
+    } else {
+      void checkUpdate(true);
+    }
     const handleFocus = () => {
       void checkUpdate();
     };
@@ -86,6 +102,14 @@ export function UpdateEntry() {
       window.removeEventListener("focus", handleFocus);
     };
   }, [checkUpdate]);
+
+  useEffect(() => {
+    if (!launchUpdate || launchHandledRef.current === launchUpdate) return;
+    launchHandledRef.current = launchUpdate;
+    if (installingRef.current) return;
+    setState({ name: "available", update: launchUpdate, dialogOpen: true });
+    onLaunchConsumed?.();
+  }, [launchUpdate, onLaunchConsumed]);
 
   const startInstall = async (update: AvailableUpdate) => {
     if (installingRef.current) return;

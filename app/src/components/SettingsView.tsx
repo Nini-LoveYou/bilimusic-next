@@ -65,6 +65,7 @@ import { Icon } from "./Icon";
 import { qualityFaces } from "./QualityPicker";
 import { SettingsSelect, type SettingsSelectOption } from "./SettingsSelect";
 import { ShortcutSettings } from "./ShortcutSettings";
+import type { AvailableUpdate } from "../autoUpdate";
 import { UpdateEntry } from "./UpdateEntry";
 import {
   applyUserDataBackup,
@@ -77,6 +78,8 @@ import {
 
 interface SettingsViewProps {
   onNotify: (message: string) => void;
+  launchUpdate?: AvailableUpdate | null;
+  onLaunchUpdateConsumed?: () => void;
 }
 
 interface AppMeta {
@@ -159,7 +162,11 @@ function formatBackupTime(value: string) {
     : `${date.toLocaleString("zh-CN", { hour12: false })} 的备份`;
 }
 
-export function SettingsView({ onNotify }: SettingsViewProps) {
+export function SettingsView({
+  onNotify,
+  launchUpdate = null,
+  onLaunchUpdateConsumed,
+}: SettingsViewProps) {
   const [meta, setMeta] = useState<AppMeta | null>(null);
   const [exporting, setExporting] = useState(false);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -575,7 +582,10 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             <span className="dot" aria-hidden="true" />
             {meta ? `本地客户端 v${meta.version}` : "正在启动本地服务"}
           </span>
-          <UpdateEntry />
+          <UpdateEntry
+            launchUpdate={launchUpdate}
+            onLaunchConsumed={onLaunchUpdateConsumed}
+          />
         </div>
       </header>
 

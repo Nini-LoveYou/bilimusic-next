@@ -23,7 +23,10 @@ import { SettingsView } from "./components/SettingsView";
 import { SideRail } from "./components/SideRail";
 import { SongContextMenuProvider } from "./components/SongContextMenu";
 import { Topbar } from "./components/Topbar";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { WindowResizeHandles } from "./components/WindowResizeHandles";
+import { checkForUpdate, type AvailableUpdate } from "./autoUpdate";
+import { reportErrorOnce } from "./errorReporting";
 import { useDownloadStore } from "./downloadStore";
 import { ensureDownloadProgressSync } from "./downloadProgressSync";
 import { ensureDesktopLyricsBridge } from "./desktopLyricsBridge";
@@ -99,6 +102,9 @@ function App() {
   const [playlistFocusFromHome, setPlaylistFocusFromHome] = useState(false);
   const [favoritesRailRequest, setFavoritesRailRequest] = useState(0);
   const [favoriteImportPlaylistId, setFavoriteImportPlaylistId] = useState<string | null>(null);
+  const [startupUpdate, setStartupUpdate] = useState<AvailableUpdate | null>(null);
+  const [pendingUpdateLaunch, setPendingUpdateLaunch] =
+    useState<AvailableUpdate | null>(null);
   const toastTimer = useRef<number | null>(null);
   const localDropBusy = useRef(false);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -129,6 +135,20 @@ function App() {
 
   useEffect(() => subscribeThemeChange(setTheme), []);
   useEffect(() => subscribeShortcutBindingsChange(setShortcutBindings), []);
+
+  // 启动时静默检查一次新版本；有新版就在主面板顶部挂出跳转入口。
+  const startupUpdateCheckedRef = useRef(false);
+  useEffect(() => {
+    if (startupUpdateCheckedRef.current) return;
+    startupUpdateCheckedRef.current = true;
+    void checkForUpdate()
+      .then((update) => {
+        if (update) setStartupUpdate(update);
+      })
+      .catch((error) => {
+        reportErrorOnce("settings-auto-update-check", "settings-check-update", error);
+      });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -282,6 +302,18 @@ function App() {
       useDownloadStore.getState().clearCompletionBadge();
     }
     setActiveView(view);
+  };
+
+  const clearPendingUpdateLaunch = useCallback(
+    () => setPendingUpdateLaunch(null),
+    [],
+  );
+
+  // 顶部新版入口：跳到设置页，并让设置页里的更新弹窗直接打开这次发现的新版。
+  const openUpdateFromBanner = () => {
+    if (!startupUpdate) return;
+    setPendingUpdateLaunch(startupUpdate);
+    navigate("settings");
   };
 
   // 首页歌单卡：先走 navigate（它会把上一次的定位清空），再把要展开的歌单补上。
@@ -558,7 +590,13 @@ function App() {
       case "downloads":
         return <DownloadsView onNotify={showToast} />;
       case "settings":
-        return <SettingsView onNotify={showToast} />;
+        return (
+          <SettingsView
+            onNotify={showToast}
+            launchUpdate={pendingUpdateLaunch}
+            onLaunchUpdateConsumed={clearPendingUpdateLaunch}
+          />
+        );
       case "bilibili":
         return (
           <BilibiliView
@@ -620,7 +658,15 @@ function App() {
             data-active-panel={shownViewKey}
             aria-live="polite"
           >
-            {renderView(shownViewKey)}
+            {startupUpdate && activeView !== "settings" ? (
+              <UpdateBanner
+                update={startupUpdate}
+                onClick={openUpdateFromBanner}
+              />
+            ) : null}
+            <div className="main-panel-viewport">
+              {renderView(shownViewKey)}
+            </div>
           </section>
         </main>
 

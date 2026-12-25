@@ -983,6 +983,8 @@
 
     .main-panel {
       position: relative;
+      display: flex;
+      flex-direction: column;
       min-width: 0;
       min-height: 0;
       overflow: hidden;
@@ -991,6 +993,56 @@
       background: var(--panel);
       box-shadow: var(--shadow-md);
     }
+
+    .main-panel-viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    /* 启动后发现新版时放在主面板右上角的小入口，样式与状态胶囊一致。 */
+    .main-update-entry-row {
+      display: flex;
+      justify-content: flex-end;
+      flex: 0 0 auto;
+      padding: 12px 32px 0;
+    }
+
+    .main-update-entry {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      color: var(--muted);
+      background: transparent;
+      font: inherit;
+      font-size: 0.78125rem;
+      font-weight: 520;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .16s ease, transform .16s ease;
+    }
+
+    .main-update-entry .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2e7def;
+      box-shadow: 0 0 0 4px rgba(46, 125, 239, .11);
+    }
+
+    .main-update-entry-text {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .main-update-entry:hover { color: var(--ink); }
+    .main-update-entry:active { transform: scale(.96); }
+    .main-update-entry:focus-visible { outline: none; border-radius: 6px; box-shadow: 0 0 0 3px var(--focus); }
 
     /* 列表滚到中间时，最后一行会被面板下边缘硬切一刀。
        盖一层面板色到透明的渐变，让内容淡出去而不是被切掉；
@@ -7907,6 +7959,7 @@
       .brand-name { display: none; }
       .workspace { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; margin-inline: 14px; }
       .view { padding: 24px; }
+      .main-update-entry-row { padding-right: 24px; }
       .hero-grid { height: auto; grid-template-columns: 1fr; }
       .continue-card { min-height: 235px; }
       .queue-card { min-height: 228px; }
@@ -7951,6 +8004,7 @@
       .side-rail { display: none; }
       .main-panel { border-radius: 20px; }
       .view { padding: 19px 16px 21px; }
+      .main-update-entry-row { padding-right: 16px; }
       .view-head { align-items: flex-start; flex-direction: column; gap: 11px; margin-bottom: 15px; }
       .view-head h1 { font-size: 1.6875rem; }
       .source-status { min-height: 31px; }
@@ -8995,7 +9049,7 @@
       pointer-events: none;
     }
 
-    .main-panel.is-view-exiting > .view,
+    .main-panel.is-view-exiting .main-panel-viewport > .view,
     .view.is-active.is-exiting {
       animation: view-out .11s ease both;
       pointer-events: none;
